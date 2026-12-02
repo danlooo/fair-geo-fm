@@ -60,7 +60,7 @@ tasks are computed from the same job per source.
 
 <SortableTable>
 
-| Source | Credits | CPU | Memory | Processing time |
+| Source | openEO credits | CPU | Memory | Processing time |
 | --- | --: | --: | --: | --: |
 {% for row in benchmark.latest.usage %}
 | {{ row.name }} | {{ row.credits }} | {{ row.cpu }} | {{ row.memory }} | {{ row.processing_time }} |
@@ -113,10 +113,10 @@ GB-hours). Processing time is the back-end's own runtime without queueing.
 
 ## Earlier runs
 
-Balanced accuracy per task and source, with the CDSE credits and duration of
+Balanced accuracy per task and source, with the openEO credits and duration of
 each run.
 
-| Date | Trigger | Ref | Run | Credits | Duration | Balanced accuracy |
+| Date | Trigger | Ref | Run | openEO credits | Duration | Balanced accuracy |
 | --- | --- | --- | --- | --: | --: | --- |
 {% for run in benchmark.history %}
 | {{ run.date }} | {{ run.trigger }} | `{{ run.ref }}` | {{ run.run_link }} | {{ run.credits }} | {{ run.duration }} | {{ run.summary }} |
