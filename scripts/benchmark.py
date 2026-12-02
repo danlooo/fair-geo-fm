@@ -44,11 +44,11 @@ that need few labels. All sources are scored on the same parcels: those every
 successful source has values for.
 
 Reported metrics per task (positive class = the task's ``positive_class``):
-accuracy,
-sensitivity (recall of the positive class), specificity (recall of the
-negative class), balanced accuracy and ROC AUC, each with a 95% bootstrap
-interval over parcels. ``results.json`` also records the credits, CPU, memory,
-processing time and wall time each CDSE job used.
+accuracy, sensitivity (recall of the positive class), specificity (recall of
+the negative class), balanced accuracy and ROC AUC, each the mean over
+``label_draws`` random draws of the training parcels with its standard
+deviation. ``results.json`` also records the credits, CPU, memory, processing
+time and wall time each CDSE job used.
 
 Authentication works as in ``test-models.py`` (OIDC client credentials):
 
@@ -245,8 +245,10 @@ def create_model_job(connection, source: Source, bench: dict, args):
     )
 
 
-def create_baseline_job(connection, bench: dict):
-    """Quarterly cloud-masked median reflectances on the benchmark's 10 m UTM grid."""
+def baseline_cube(connection, bench: dict):
+    """Quarterly cloud-masked median reflectances on the benchmark's 10 m UTM
+    grid, saved as NetCDF. Building it needs no login, so the graph can be
+    inspected with ``cube.to_json()``."""
     cube = connection.load_collection(
         "SENTINEL2_L2A",
         spatial_extent=bench["spatial_extent"],
@@ -268,8 +270,11 @@ def create_baseline_job(connection, bench: dict):
     ]
     cube = cube.aggregate_temporal(intervals=quarters, reducer="median")
     cube = cube.resample_spatial(resolution=10, projection=bench["projection"])
-    return cube.create_job(
-        out_format="NetCDF",
+    return cube.save_result(format="NetCDF")
+
+
+def create_baseline_job(connection, bench: dict):
+    return baseline_cube(connection, bench).create_job(
         title=f"ci_benchmark_{BASELINE_ID}",
         description=f"Benchmark baseline on {bench['id']}",
     )
@@ -515,28 +520,32 @@ def scores(y: np.ndarray, probability: np.ndarray) -> dict[str, float]:
 
 
 def evaluate(features: pd.DataFrame, y: np.ndarray, groups: np.ndarray, bench: dict) -> dict:
-    seed = int(bench.get("seed", 0))
-    probability = predict_out_of_fold(
-        features.to_numpy(dtype=np.float64), y, groups, bench
-    )
-    metrics = scores(y, probability)
+    """Mean and standard deviation of every metric over ``label_draws`` runs.
 
-    rng = np.random.default_rng(seed)
-    samples = {name: [] for name in METRICS}
-    for _ in range(int(bench.get("bootstrap", 1000))):
-        index = rng.integers(0, len(y), len(y))
-        for name, value in scores(y[index], probability[index]).items():
-            samples[name].append(value)
-    intervals = {
-        name: [
-            round(float(np.nanpercentile(values, 2.5)), 4),
-            round(float(np.nanpercentile(values, 97.5)), 4),
-        ]
-        for name, values in samples.items()
-    }
+    Each run repeats the spatial cross-validation with a different random draw
+    of the training parcels (and of the inner folds). One draw alone is
+    noisy when only a fraction of the labels is used: the standard deviation
+    between draws is about as large as the differences between the best
+    models. Draw ``d`` uses seed ``seed + d`` for every source, so all sources
+    see the same training parcels.
+    """
+    matrix = features.to_numpy(dtype=np.float64)
+    seed = int(bench.get("seed", 0))
+    draws = int(bench.get("label_draws", 1))
+    per_draw = [
+        scores(y, predict_out_of_fold(matrix, y, groups, {**bench, "seed": seed + draw}))
+        for draw in range(draws)
+    ]
     return {
-        "metrics": {name: round(value, 4) for name, value in metrics.items()},
-        "ci95": intervals,
+        "metrics": {
+            name: round(float(np.nanmean([s[name] for s in per_draw])), 4)
+            for name in METRICS
+        },
+        "sd": {
+            name: round(float(np.nanstd([s[name] for s in per_draw])), 4)
+            for name in METRICS
+        },
+        "draws": draws,
     }
 
 
@@ -798,13 +807,15 @@ def main() -> None:
             "block_size_m": bench["block_size_m"],
             "folds": bench["folds"],
             "train_fraction": bench.get("train_fraction", 1.0),
+            "label_draws": bench.get("label_draws", 1),
         },
         "classifier": (
             "median imputation, standardization and L2 logistic regression "
             "(class-balanced, C from an inner cross-validation), trained on "
             f"{bench.get('train_fraction', 1.0):.0%} of each fold's training parcels; "
             f"outer cross-validation over {bench['folds']} folds of "
-            f"{bench['block_size_m']} m spatial blocks"
+            f"{bench['block_size_m']} m spatial blocks, repeated with "
+            f"{bench.get('label_draws', 1)} random draws of the training parcels"
         ),
         "total_credits": round(sum(credits), 3) if credits else None,
         "duration_seconds": round(time.monotonic() - started),

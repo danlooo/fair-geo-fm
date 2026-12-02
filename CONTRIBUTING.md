@@ -540,10 +540,12 @@ labeled parcels in `benchmarks/labels.geojson` and evaluates every source on
 each of the config's `tasks` (binary splits of the parcels by crop code, so all
 tasks share one CDSE job per source) with the same linear probe: median
 imputation, standardization and a class-balanced L2 logistic regression. The
-probe is cross-validated over spatial blocks, trains on only `train_fraction`
-of each fold's training parcels, and reports accuracy, sensitivity,
-specificity, balanced accuracy and ROC AUC with bootstrap intervals, plus each
-job's CDSE usage. Adding a task only needs crop codes in the config; changing
+probe is cross-validated over spatial blocks and trains on only
+`train_fraction` of each fold's training parcels. Because one draw of so few
+labels is noisy, the cross-validation is repeated `label_draws` times with
+different draws (the same for every source), and accuracy, sensitivity,
+specificity, balanced accuracy and ROC AUC are reported as the mean and
+standard deviation over the draws, plus each job's CDSE usage. Adding a task only needs crop codes in the config; changing
 the area needs new labels.
 
 The task is sized for about 15 minutes and a few hundred credits per run, so a

@@ -117,8 +117,9 @@ jobs:
               print("| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | AUC |")
               print("| --- | --- | --- | --- | --- | --- |")
               for r in task["results"]:
-                  m = r.get("metrics") or {}
-                  cells = [f"{m[k]:.3f}" if m.get(k) is not None else "—" for k in
+                  m, sd = r.get("metrics") or {}, r.get("sd") or {}
+                  cells = [(f"{m[k]:.3f} ± {sd[k]:.3f}" if sd.get(k) is not None else f"{m[k]:.3f}")
+                           if m.get(k) is not None else "—" for k in
                            ("accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc")]
                   name = r["name"] if r["status"] == "ok" else f"{r['name']} (failed)"
                   print(f"| {name} | {' | '.join(cells)} |")

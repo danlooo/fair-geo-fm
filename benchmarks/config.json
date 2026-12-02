@@ -26,19 +26,6 @@
   ],
   "tasks": [
     {
-      "id": "maize",
-      "name": "Maize vs. other crops",
-      "description": "Separate maize from all other grassland and arable parcels.",
-      "positive_class": "maize",
-      "negative_class": "other",
-      "positive_crop_codes": [
-        259,
-        316,
-        317,
-        1935
-      ]
-    },
-    {
       "id": "grassland",
       "name": "Permanent vs. temporary grassland",
       "description": "Separate permanent grassland from temporary grassland, which is ploughed and resown as part of a crop rotation. Both are grass, so they differ mainly in management and history rather than in what grows.",
@@ -56,7 +43,7 @@
   "min_area_ha": 0.25,
   "block_size_m": 1000,
   "folds": 5,
-  "train_fraction": 0.5,
-  "bootstrap": 1000,
+  "train_fraction": 0.2,
+  "label_draws": 20,
   "seed": 0
 }

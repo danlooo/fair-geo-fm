@@ -1,26 +1,28 @@
 # Benchmarks
 
-How well does each model's embedding tell crops apart when every embedding
-goes through the same simple classifier? The benchmark runs every model as an
+How well does each model's embedding tell permanent from temporary grassland
+when every embedding goes through the same simple classifier? The benchmark runs every model as an
 openEO batch job on the Copernicus Data Space Ecosystem for one small area and
 year, and compares the embeddings with a Sentinel-2 baseline built from raw
 reflectances.
 
-- **Tasks:** two binary tasks on parcels from an official crop register:
-  maize against all other crops, and the harder permanent against temporary
-  grassland, which differ in management rather than in what grows.
+- **Task:** permanent against temporary grassland, labeled from an official
+  crop register. Temporary grassland is ploughed and resown as part of a crop
+  rotation, so the two differ in management and history rather than in what
+  grows.
 - **Embeddings:** every model runs as one openEO batch job on CDSE for the
   area and year with its default parameters. Next to them, a baseline of
   quarterly median Sentinel-2 reflectances shows what the raw data achieve.
 - **Features:** each parcel gets the mean of the pixels inside it, after
   shrinking it to keep field edges out.
 - **Classifier:** the same linear probe for every source: standardized
-  features and a class-balanced logistic regression, trained on only half of
+  features and a class-balanced logistic regression, trained on only 20% of
   the available training parcels so that embeddings needing few labels stand
   out.
 - **Evaluation:** cross-validation over spatial blocks, so a parcel is never
-  tested next to its training neighbors. Accuracy, sensitivity, specificity,
-  balanced accuracy and ROC AUC come with 95% bootstrap intervals.
+  tested next to its training neighbors, repeated with 20 random draws of the
+  training labels. Accuracy, sensitivity, specificity, balanced accuracy and
+  ROC AUC are averaged over the draws, with their standard deviation.
 
 The [methods](#methods) give the data and exact settings.
 
@@ -34,8 +36,8 @@ The [methods](#methods) give the data and exact settings.
 `{{ benchmark.latest.ref }}`
 ([{{ benchmark.latest.commit }}]({{ benchmark.latest.commit_url }}), {{ benchmark.latest.run_link }}).
 Sources are sorted by balanced accuracy; click a column header to sort by
-another column. The small range under each value is its 95% bootstrap
-interval over parcels.
+another column. The second line of each value is
+{{ benchmark.latest.uncertainty }}.
 
 {% for task in benchmark.latest.tasks %}
 <SortableTable>
@@ -47,8 +49,7 @@ interval over parcels.
 {% endfor %}
 ## Resource usage
 
-What each CDSE batch job of this run used, as reported by the back-end. Both
-tasks are computed from the same job per source.
+What each CDSE batch job of this run used, as reported by the back-end.
 
 <SortableTable>
 
@@ -85,8 +86,11 @@ GB-hours). Processing time is the back-end's own runtime without queueing.
    the capacity of the classifier.
 4. **Few labels.** Each fold trains on a random
    {{ benchmark.latest.train_fraction }} of its training parcels, drawn per
-   class and identical for every source. Fewer labels make the tasks harder
-   and reward embeddings that need little training data.
+   class and identical for every source. Fewer labels make the task harder
+   and reward embeddings that need little training data. A single draw is
+   noisy, so the whole cross-validation is repeated with
+   {{ benchmark.latest.label_draws }} different draws; every value is the
+   mean over the draws, with their standard deviation.
 5. **Evaluation.** Parcels are grouped into square blocks of
    {{ benchmark.latest.block_size_m }} m. A
    {{ benchmark.latest.folds }}-fold cross-validation holds out whole blocks,
@@ -103,7 +107,7 @@ GB-hours). Processing time is the back-end's own runtime without queueing.
 
 ## Earlier runs
 
-Balanced accuracy per task and source, with the openEO credits and duration of
+Balanced accuracy per source, with the openEO credits and duration of
 each run.
 
 | Date | Trigger | Ref | Run | openEO credits | Duration | Balanced accuracy |

@@ -1034,9 +1034,12 @@ function isNumber(value) {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function formatMetric(value, interval) {
+// A metric with its uncertainty on a second line: the standard deviation over
+// label draws, or for runs from before those, a 95% bootstrap interval.
+function formatMetric(value, sd, interval) {
   if (!isNumber(value)) return "—";
   const text = value.toFixed(2);
+  if (isNumber(sd)) return `${text}<br><small>± ${sd.toFixed(2)}</small>`;
   if (!Array.isArray(interval) || !interval.every(isNumber)) return text;
   return `${text}<br><small>${interval[0].toFixed(2)}–${interval[1].toFixed(2)}</small>`;
 }
@@ -1180,7 +1183,9 @@ function resultsTable(results, modelPages) {
   const rows = orderedResults(results).map((result) => {
     const ok = result.status === "ok";
     const metric = (name) =>
-      ok ? formatMetric(result.metrics?.[name], result.ci95?.[name]) : "—";
+      ok
+        ? formatMetric(result.metrics?.[name], result.sd?.[name], result.ci95?.[name])
+        : "—";
     const label = result.kind === "baseline" ? " <small>(baseline)</small>" : "";
     const cells = [
       `${sourceName(result, modelPages)}${label}${ok ? "" : " <small>(failed)</small>"}`,
@@ -1224,6 +1229,8 @@ function benchmarkTemplateValues({ latest, history, empty }, modelPages = new Se
       block_size_m: "",
       folds: "",
       train_fraction: "",
+      label_draws: "",
+      uncertainty: "",
       extent: "",
       period: "",
       label_source: "",
@@ -1255,6 +1262,12 @@ function benchmarkTemplateValues({ latest, history, empty }, modelPages = new Se
     block_size_m: prose(area.block_size_m),
     folds: prose(area.folds),
     train_fraction: `${Math.round(fraction * 100)}%`,
+    label_draws: prose(isNumber(area.label_draws) ? area.label_draws : 1),
+    uncertainty: latest.tasks.some((task) =>
+      (task.results ?? []).some((result) => result.sd),
+    )
+      ? `its standard deviation over the ${prose(area.label_draws)} random draws of training labels`
+      : "its 95% bootstrap interval over parcels",
     extent: ["west", "south", "east", "north"]
       .map((key) => prose(extent[key]))
       .join(", "),
