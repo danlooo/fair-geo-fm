@@ -1,22 +1,25 @@
 # Benchmarks
 
-How well does each model's embedding tell one crop apart from all other fields
-when every embedding goes through the same simple classifier? The benchmark
-runs every model as an openEO batch job on the Copernicus Data Space Ecosystem
-for one small area and year, and compares the embeddings with a Sentinel-2
-baseline built from raw reflectances.
+How well does each model's embedding tell crops apart when every embedding
+goes through the same simple classifier? The benchmark runs every model as an
+openEO batch job on the Copernicus Data Space Ecosystem for one small area and
+year, and compares the embeddings with a Sentinel-2 baseline built from raw
+reflectances.
 
 ## Methods
 
-- **Labels:** parcels from an official crop register, one crop against all
-  other grassland and arable parcels (see [Task](#task)).
+- **Tasks:** two binary tasks on parcels from an official crop register:
+  maize against all other crops, and the harder permanent against temporary
+  grassland, which differ in management rather than in what grows.
 - **Embeddings:** every model runs as one openEO batch job on CDSE for the
   area and year with its default parameters. Next to them, a baseline of
   quarterly median Sentinel-2 reflectances shows what the raw data achieve.
 - **Features:** each parcel gets the mean of the pixels inside it, after
   shrinking it to keep field edges out.
 - **Classifier:** the same linear probe for every source: standardized
-  features and a class-balanced logistic regression.
+  features and a class-balanced logistic regression, trained on only half of
+  the available training parcels so that embeddings needing few labels stand
+  out.
 - **Evaluation:** cross-validation over spatial blocks, so a parcel is never
   tested next to its training neighbors. Accuracy, sensitivity, specificity,
   balanced accuracy and ROC AUC come with 95% bootstrap intervals.
@@ -29,51 +32,53 @@ The [method details](#method-details) give the exact settings.
 {% if benchmark.has_runs %}
 ## Results
 
-{{ benchmark.latest.task_name }}. {{ benchmark.latest.trigger }} run on
-{{ benchmark.latest.date }} for `{{ benchmark.latest.ref }}`
+{{ benchmark.latest.trigger }} run on {{ benchmark.latest.date }} for
+`{{ benchmark.latest.ref }}`
 ([{{ benchmark.latest.commit }}]({{ benchmark.latest.commit_url }}), {{ benchmark.latest.run_link }}).
-
-<SortableTable>
-
-| Source | Features | Accuracy | Sensitivity | Specificity | Balanced accuracy | ROC AUC |
-| --- | --: | --: | --: | --: | --: | --: |
-{% for row in benchmark.latest.rows %}
-| {{ row.name }} | {{ row.features }} | {{ row.accuracy }} | {{ row.sensitivity }} | {{ row.specificity }} | {{ row.balanced_accuracy }} | {{ row.roc_auc }} |
-{% endfor %}
-
-</SortableTable>
-
 Sources are sorted by balanced accuracy; click a column header to sort by
 another column. The small range under each value is its 95% bootstrap
 interval over parcels.
 
-## Resource usage
+{% for task in benchmark.latest.tasks %}
+### {{ task.name }}
 
-What each CDSE batch job of this run used, as reported by the back-end.
+{{ task.description }} Positive class: {{ task.positive_class }}
+({{ task.positives }} parcels); negative class: {{ task.negative_class }}
+({{ task.negatives }} parcels), in {{ task.blocks }} spatial blocks.
 
 <SortableTable>
 
-| Source | Credits | CPU | Memory | Processing time | Wall time |
-| --- | --: | --: | --: | --: | --: |
+{{ task.table }}
+
+</SortableTable>
+
+{% endfor %}
+## Resource usage
+
+What each CDSE batch job of this run used, as reported by the back-end. Both
+tasks are computed from the same job per source.
+
+<SortableTable>
+
+| Source | Credits | CPU | Memory | Processing time |
+| --- | --: | --: | --: | --: |
 {% for row in benchmark.latest.usage %}
-| {{ row.name }} | {{ row.credits }} | {{ row.cpu }} | {{ row.memory }} | {{ row.processing_time }} | {{ row.job_time }} |
+| {{ row.name }} | {{ row.credits }} | {{ row.cpu }} | {{ row.memory }} | {{ row.processing_time }} |
 {% endfor %}
 
 </SortableTable>
 
 CPU and memory are integrated over the job's runtime (CPU-hours and
-GB-hours). Processing time is the back-end's own runtime without queueing;
-wall time runs from submission to the final status and includes queueing.
+GB-hours). Processing time is the back-end's own runtime without queueing.
 
-## Task
+## Data
 
-{{ benchmark.latest.task_description }}
+{{ benchmark.latest.area_description }}
 
-- **Positive class:** {{ benchmark.latest.positive_class }}
-- **Parcels:** {{ benchmark.latest.parcels }} ({{ benchmark.latest.positives }} positive, {{ benchmark.latest.negatives }} negative), [labels]({{ benchmark.latest.labels_url }})
 - **Area (WGS84 west, south, east, north):** {{ benchmark.latest.extent }}
 - **Period:** {{ benchmark.latest.period }}
 - **Label source:** {{ benchmark.latest.label_source }}
+- **Labeled parcels:** [labels.geojson]({{ benchmark.latest.labels_url }})
 
 ## Method details
 
@@ -85,11 +90,15 @@ wall time runs from submission to the final status and includes queueing.
    edges. Its feature vector is the mean of the pixels inside it.
 3. **Classifier.** The same pipeline for every source: median imputation,
    standardization and a class-balanced L2 logistic regression whose
-   regularization strength is chosen by an inner 5-fold cross-validation.
-   This linear probe measures how much of the class the embedding already
-   separates, not the capacity of the classifier.
-4. **Evaluation.** Parcels are grouped into {{ benchmark.latest.blocks }}
-   square blocks of {{ benchmark.latest.block_size_m }} m. A
+   regularization strength is chosen by an inner cross-validation. This linear
+   probe measures how much of the class the embedding already separates, not
+   the capacity of the classifier.
+4. **Few labels.** Each fold trains on a random
+   {{ benchmark.latest.train_fraction }} of its training parcels, drawn per
+   class and identical for every source. Fewer labels make the tasks harder
+   and reward embeddings that need little training data.
+5. **Evaluation.** Parcels are grouped into square blocks of
+   {{ benchmark.latest.block_size_m }} m. A
    {{ benchmark.latest.folds }}-fold cross-validation holds out whole blocks,
    so neighboring parcels are never split between training and testing. Every
    parcel is predicted once, by the model that did not see its block.
@@ -104,7 +113,8 @@ wall time runs from submission to the final status and includes queueing.
 
 ## Earlier runs
 
-Balanced accuracy per source, with the CDSE credits and duration of each run.
+Balanced accuracy per task and source, with the CDSE credits and duration of
+each run.
 
 | Date | Trigger | Ref | Run | Credits | Duration | Balanced accuracy |
 | --- | --- | --- | --- | --: | --: | --- |

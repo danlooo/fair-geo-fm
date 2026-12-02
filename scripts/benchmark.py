@@ -16,13 +16,15 @@
 #     "xarray",
 # ]
 # ///
-"""Benchmark every model's embeddings on one labeled classification task.
+"""Benchmark every model's embeddings on labeled classification tasks.
 
-The task is described by ``benchmarks/config.json`` and its labeled parcels in
-``benchmarks/labels.geojson`` (see ``scripts/build-benchmark-labels.py``). For
-every model directory the process graph is rendered exactly as
-``test-models.py`` renders it, the task's area and year are substituted for
-the example values, and the graph runs as a CDSE batch job. A Sentinel-2 L2A
+The area, year and tasks are described by ``benchmarks/config.json`` and the
+labeled parcels (with their crop codes) in ``benchmarks/labels.geojson`` (see
+``scripts/build-benchmark-labels.py``). Every task is a binary split of those
+parcels by crop code, so all tasks share one raster per source. For every
+model directory the process graph is rendered exactly as ``test-models.py``
+renders it, the benchmark's area and year are substituted for the example
+values, and the graph runs as a CDSE batch job. A Sentinel-2 L2A
 baseline (quarterly median reflectances) runs next to the models, so the table
 shows whether an embedding beats the raw data it was computed from. All jobs
 run in parallel; the run is sized to finish in about 15 minutes.
@@ -33,13 +35,16 @@ classifier:
 
     median imputation -> standardization -> L2 logistic regression
 
-The regularization strength is chosen by an inner 5-fold cross-validation on
-the training parcels. Parcels are grouped into square spatial blocks and the
+The regularization strength is chosen by an inner cross-validation on the
+training parcels. Parcels are grouped into square spatial blocks and the
 outer cross-validation holds out whole blocks, so neighboring parcels never
-end up on both sides of a split. All sources are scored on the same parcels:
-those every successful source has values for.
+end up on both sides of a split. Each fold trains on only ``train_fraction``
+of its training parcels, which makes the tasks harder and rewards embeddings
+that need few labels. All sources are scored on the same parcels: those every
+successful source has values for.
 
-Reported metrics (positive class = ``task.positive_class``): accuracy,
+Reported metrics per task (positive class = the task's ``positive_class``):
+accuracy,
 sensitivity (recall of the positive class), specificity (recall of the
 negative class), balanced accuracy and ROC AUC, each with a 95% bootstrap
 interval over parcels. ``results.json`` also records the credits, CPU, memory,
@@ -92,7 +97,7 @@ from pyproj import CRS
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegressionCV
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import GroupKFold, StratifiedKFold, cross_val_predict
+from sklearn.model_selection import GroupKFold, StratifiedKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -148,14 +153,30 @@ class Outcome:
     error: str = ""
 
 
-def load_task() -> tuple[dict, gpd.GeoDataFrame]:
-    task = json.loads((TASK_DIR / "config.json").read_text(encoding="utf-8"))
-    labels = gpd.read_file(TASK_DIR / task["labels"])
-    if labels.crs is None:
-        labels = labels.set_crs(4326)
-    labels = labels.sort_values("parcel_id").reset_index(drop=True)
-    labels["label"] = labels["label"].astype(int)
-    return task, labels
+def load_benchmark() -> tuple[dict, gpd.GeoDataFrame]:
+    """The benchmark area with its tasks, and every labeled parcel in it."""
+    bench = json.loads((TASK_DIR / "config.json").read_text(encoding="utf-8"))
+    parcels = gpd.read_file(TASK_DIR / bench["labels"])
+    if parcels.crs is None:
+        parcels = parcels.set_crs(4326)
+    parcels = parcels.sort_values("parcel_id").reset_index(drop=True)
+    parcels["gewascode"] = parcels["gewascode"].astype(int)
+    return bench, parcels
+
+
+def task_labels(task: dict, parcels: gpd.GeoDataFrame) -> pd.Series:
+    """1 for the task's positive crops, 0 for its negative ones, NaN otherwise.
+
+    A task without ``negative_crop_codes`` takes every other parcel as
+    negative; one with them ignores parcels of any other crop.
+    """
+    positive = parcels["gewascode"].isin(task["positive_crop_codes"])
+    negative_codes = task.get("negative_crop_codes")
+    negative = parcels["gewascode"].isin(negative_codes) if negative_codes else ~positive
+    labels = pd.Series(np.nan, index=parcels.index)
+    labels[negative] = 0
+    labels[positive] = 1
+    return labels
 
 
 def discover_sources(selected: list[str] | None, baseline: bool) -> list[Source]:
@@ -170,13 +191,13 @@ def discover_sources(selected: list[str] | None, baseline: bool) -> list[Source]
     return sources
 
 
-def model_parameters(config: dict, task: dict) -> dict:
-    """The documented example values, with the task's area and year."""
+def model_parameters(config: dict, bench: dict) -> dict:
+    """The documented example values, with the benchmark area and year."""
     values = test_models.parameter_values(config)
-    values["spatial_extent"] = task["spatial_extent"]
-    values["temporal_extent"] = task["temporal_extent"]
+    values["spatial_extent"] = bench["spatial_extent"]
+    values["temporal_extent"] = bench["temporal_extent"]
     if "projection" in values:
-        values["projection"] = task["projection"]
+        values["projection"] = bench["projection"]
     return values
 
 
@@ -208,28 +229,28 @@ def wait_for_archives(source: Source, graph: dict, attempts: int = 8, delay: flo
             time.sleep(delay)
 
 
-def create_model_job(connection, source: Source, task: dict, args):
+def create_model_job(connection, source: Source, bench: dict, args):
     _text, graph, _url, _archive = render(
         source.process_dir, args.base_url, version=args.version
     )
     wait_for_archives(source, graph)
     process_graph = test_models.substitute_parameters(
-        graph["process_graph"], model_parameters(source.config, task)
+        graph["process_graph"], model_parameters(source.config, bench)
     )
     return connection.create_job(
         {"process_graph": process_graph},
         title=f"ci_benchmark_{source.id}",
-        description=f"Benchmark of {source.id} on {task['id']}",
+        description=f"Benchmark of {source.id} on {bench['id']}",
         job_options=graph.get("default_job_options") or None,
     )
 
 
-def create_baseline_job(connection, task: dict):
-    """Quarterly cloud-masked median reflectances on the task's 10 m UTM grid."""
+def create_baseline_job(connection, bench: dict):
+    """Quarterly cloud-masked median reflectances on the benchmark's 10 m UTM grid."""
     cube = connection.load_collection(
         "SENTINEL2_L2A",
-        spatial_extent=task["spatial_extent"],
-        temporal_extent=task["temporal_extent"],
+        spatial_extent=bench["spatial_extent"],
+        temporal_extent=bench["temporal_extent"],
         bands=[*BASELINE_BANDS, "SCL"],
         max_cloud_cover=80,
     )
@@ -238,7 +259,7 @@ def create_baseline_job(connection, task: dict):
     for value in BASELINE_MASKED_SCL[1:]:
         cloudy = cloudy | (scl == value)
     cube = cube.filter_bands(BASELINE_BANDS).mask(cloudy)
-    year = int(task["temporal_extent"][0][:4])
+    year = int(bench["temporal_extent"][0][:4])
     quarters = [
         [f"{year}-01-01", f"{year}-04-01"],
         [f"{year}-04-01", f"{year}-07-01"],
@@ -246,15 +267,15 @@ def create_baseline_job(connection, task: dict):
         [f"{year}-10-01", f"{year + 1}-01-01"],
     ]
     cube = cube.aggregate_temporal(intervals=quarters, reducer="median")
-    cube = cube.resample_spatial(resolution=10, projection=task["projection"])
+    cube = cube.resample_spatial(resolution=10, projection=bench["projection"])
     return cube.create_job(
         out_format="NetCDF",
         title=f"ci_benchmark_{BASELINE_ID}",
-        description=f"Benchmark baseline on {task['id']}",
+        description=f"Benchmark baseline on {bench['id']}",
     )
 
 
-def run_source(source: Source, task: dict, args) -> Outcome:
+def run_source(source: Source, bench: dict, args) -> Outcome:
     """Run one CDSE job and download its NetCDF result."""
     outcome = Outcome(source)
     raster = args.output_dir / f"{source.id}.nc"
@@ -269,9 +290,9 @@ def run_source(source: Source, task: dict, args) -> Outcome:
     try:
         connection = test_models.connect(args.backend)
         if source.kind == "model":
-            job = create_model_job(connection, source, task, args)
+            job = create_model_job(connection, source, bench, args)
         else:
-            job = create_baseline_job(connection, task)
+            job = create_baseline_job(connection, bench)
         print(f"[{source.id}] created job {job.job_id}")
         test_models.wait_for_job(job, args.timeout_minutes * 60, args.poll_interval)
         download_dir = args.output_dir / "downloads" / source.id
@@ -416,27 +437,61 @@ def parcel_features(raster: Path, parcels: gpd.GeoDataFrame) -> pd.DataFrame:
 # --- Classifier and metrics ------------------------------------------------
 
 
-def spatial_blocks(parcels: gpd.GeoDataFrame, task: dict) -> np.ndarray:
+def spatial_blocks(parcels: gpd.GeoDataFrame, bench: dict) -> np.ndarray:
     """Square block id of every parcel's representative point."""
-    size = float(task["block_size_m"])
-    points = parcels.to_crs(task["projection"]).geometry.representative_point()
+    size = float(bench["block_size_m"])
+    points = parcels.to_crs(bench["projection"]).geometry.representative_point()
     columns = np.floor(points.x / size).astype(int)
     rows = np.floor(points.y / size).astype(int)
     return np.array([f"{row}_{column}" for row, column in zip(rows, columns)])
 
 
-def classifier(seed: int):
+def classifier(seed: int, inner_folds: int = 5):
     return make_pipeline(
         SimpleImputer(strategy="median"),
         StandardScaler(),
         LogisticRegressionCV(
             Cs=np.logspace(-3, 2, 6),
-            cv=StratifiedKFold(5, shuffle=True, random_state=seed),
+            cv=StratifiedKFold(inner_folds, shuffle=True, random_state=seed),
             scoring="balanced_accuracy",
             class_weight="balanced",
             max_iter=5000,
         ),
     )
+
+
+def subsample(indices: np.ndarray, y: np.ndarray, fraction: float, rng) -> np.ndarray:
+    """A random ``fraction`` of the training parcels, drawn per class."""
+    kept = []
+    for label in np.unique(y[indices]):
+        members = indices[y[indices] == label]
+        count = min(len(members), max(2, round(len(members) * fraction)))
+        kept.append(rng.choice(members, size=count, replace=False))
+    return np.sort(np.concatenate(kept))
+
+
+def predict_out_of_fold(
+    features: np.ndarray, y: np.ndarray, groups: np.ndarray, bench: dict
+) -> np.ndarray:
+    """Probability of the positive class for every parcel from the fold that
+    held out its spatial block.
+
+    Each fold trains on only ``train_fraction`` of its training parcels (drawn
+    per class, the same draw for every source), so the probe has few labels to
+    learn from and embeddings that need fewer labels stand out.
+    """
+    seed = int(bench.get("seed", 0))
+    fraction = float(bench.get("train_fraction", 1.0))
+    rng = np.random.default_rng(seed)
+    probability = np.full(len(y), np.nan)
+    for train, test in GroupKFold(n_splits=int(bench["folds"])).split(features, y, groups):
+        if fraction < 1:
+            train = subsample(train, y, fraction, rng)
+        smallest = int(np.bincount(y[train].astype(int)).min())
+        model = classifier(seed, inner_folds=max(2, min(5, smallest)))
+        model.fit(features[train], y[train])
+        probability[test] = model.predict_proba(features[test])[:, 1]
+    return probability
 
 
 def scores(y: np.ndarray, probability: np.ndarray) -> dict[str, float]:
@@ -459,21 +514,16 @@ def scores(y: np.ndarray, probability: np.ndarray) -> dict[str, float]:
     }
 
 
-def evaluate(features: pd.DataFrame, y: np.ndarray, groups: np.ndarray, task: dict) -> dict:
-    seed = int(task.get("seed", 0))
-    probability = cross_val_predict(
-        classifier(seed),
-        features.to_numpy(dtype=np.float64),
-        y,
-        groups=groups,
-        cv=GroupKFold(n_splits=int(task["folds"])),
-        method="predict_proba",
-    )[:, 1]
+def evaluate(features: pd.DataFrame, y: np.ndarray, groups: np.ndarray, bench: dict) -> dict:
+    seed = int(bench.get("seed", 0))
+    probability = predict_out_of_fold(
+        features.to_numpy(dtype=np.float64), y, groups, bench
+    )
     metrics = scores(y, probability)
 
     rng = np.random.default_rng(seed)
     samples = {name: [] for name in METRICS}
-    for _ in range(int(task.get("bootstrap", 1000))):
+    for _ in range(int(bench.get("bootstrap", 1000))):
         index = rng.integers(0, len(y), len(y))
         for name, value in scores(y[index], probability[index]).items():
             samples[name].append(value)
@@ -605,11 +655,11 @@ def main() -> None:
     args.output_dir = args.output_dir.resolve()
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    task, parcels = load_task()
+    bench, parcels = load_benchmark()
     sources = discover_sources(args.models, baseline=not args.no_baseline)
     print(
-        f"task {task['id']}: {len(parcels)} parcels "
-        f"({int(parcels['label'].sum())} {task['positive_class']}), "
+        f"benchmark {bench['id']}: {len(parcels)} parcels, tasks: "
+        f"{', '.join(task['id'] for task in bench['tasks'])}, "
         f"sources: {', '.join(source.id for source in sources)}"
     )
 
@@ -625,7 +675,7 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=len(sources)) as pool:
         futures = []
         for source in sources:
-            futures.append(pool.submit(run_source, source, task, args))
+            futures.append(pool.submit(run_source, source, bench, args))
             if needs_jobs:
                 time.sleep(args.stagger_seconds)
         outcomes = [future.result() for future in futures]
@@ -652,87 +702,121 @@ def main() -> None:
     # dropped everywhere rather than favoring the sources that cover it).
     valid = np.ones(len(parcels), dtype=bool)
     for table in tables.values():
-        valid &= np.isfinite(table.to_numpy()).any(axis=1)
-    evaluated = parcels[valid].reset_index(drop=True)
-    y = evaluated["label"].to_numpy()
-    groups = spatial_blocks(evaluated, task)
-    print(
-        f"evaluating on {len(evaluated)} of {len(parcels)} parcels "
-        f"({int(y.sum())} positive) in {len(set(groups))} spatial blocks"
-    )
+        valid &= np.isfinite(table.loc[parcels["parcel_id"]].to_numpy()).any(axis=1)
 
-    results = []
+    source_entries = []
     for outcome in outcomes:
         source = outcome.source
         dimensions = source.config.get("dimensions") or []
-        entry = {
-            "id": source.id,
-            "name": source.name,
-            "kind": source.kind,
-            "dimensions": max(dimensions) if dimensions else None,
-            "status": "failed",
-            "error": outcome.error,
-            "cdse_job_id": outcome.statistics.get("cdse_job_id", ""),
-            # CDSE usage as test-models.py records it: credits, CPU and memory
-            # in the units the back-end reports, the processing time without
-            # queueing and the wall time from submission (both seconds).
-            "credits": number(outcome.statistics.get("used_credits")),
-            "cpu": number(outcome.statistics.get("used_cpu")),
-            "cpu_unit": outcome.statistics.get("used_cpu_unit", ""),
-            "memory": number(outcome.statistics.get("used_ram")),
-            "memory_unit": outcome.statistics.get("used_ram_unit", ""),
-            "processing_time": number(outcome.statistics.get("cdse_time")),
-            "job_time": number(outcome.statistics.get("job_time")),
-        }
-        table = tables.get(source.id)
-        if table is not None and not outcome.error:
-            try:
-                features = table.loc[evaluated["parcel_id"]]
-                entry["features"] = int(features.shape[1])
-                entry.update(evaluate(features, y, groups, task))
-                entry["status"] = "ok"
-                entry["error"] = ""
-                print(f"[{source.id}] {entry['metrics']}")
-            except Exception as error:  # noqa: BLE001
-                entry["error"] = f"{type(error).__name__}: {error}"
-                print(f"[{source.id}] FAILED to evaluate: {entry['error']}", file=sys.stderr)
-                traceback.print_exc()
-        results.append(entry)
+        source_entries.append(
+            {
+                "id": source.id,
+                "name": source.name,
+                "kind": source.kind,
+                "dimensions": max(dimensions) if dimensions else None,
+                "status": "ok" if source.id in tables and not outcome.error else "failed",
+                "error": outcome.error,
+                "cdse_job_id": outcome.statistics.get("cdse_job_id", ""),
+                # CDSE usage as test-models.py records it: credits, CPU and
+                # memory in the units the back-end reports, the processing
+                # time without queueing and the wall time from submission
+                # (both seconds).
+                "credits": number(outcome.statistics.get("used_credits")),
+                "cpu": number(outcome.statistics.get("used_cpu")),
+                "cpu_unit": outcome.statistics.get("used_cpu_unit", ""),
+                "memory": number(outcome.statistics.get("used_ram")),
+                "memory_unit": outcome.statistics.get("used_ram_unit", ""),
+                "processing_time": number(outcome.statistics.get("cdse_time")),
+                "job_time": number(outcome.statistics.get("job_time")),
+            }
+        )
 
-    credits = [entry["credits"] for entry in results if entry["credits"] is not None]
+    task_entries = []
+    failed_evaluations = []
+    for task in bench["tasks"]:
+        labels = task_labels(task, parcels)
+        selected = valid & labels.notna().to_numpy()
+        evaluated = parcels[selected].reset_index(drop=True)
+        y = labels[selected].to_numpy(dtype=int)
+        groups = spatial_blocks(evaluated, bench)
+        print(
+            f"[{task['id']}] {len(evaluated)} parcels ({int(y.sum())} "
+            f"{task['positive_class']}) in {len(set(groups))} spatial blocks"
+        )
+        results = []
+        for entry in source_entries:
+            result = {
+                "id": entry["id"],
+                "name": entry["name"],
+                "kind": entry["kind"],
+                "status": "failed",
+                "error": entry["error"],
+            }
+            if entry["status"] == "ok":
+                try:
+                    features = tables[entry["id"]].loc[evaluated["parcel_id"]]
+                    result["features"] = int(features.shape[1])
+                    result.update(evaluate(features, y, groups, bench))
+                    result["status"] = "ok"
+                    print(f"[{task['id']}/{entry['id']}] {result['metrics']}")
+                except Exception as error:  # noqa: BLE001
+                    result["error"] = f"{type(error).__name__}: {error}"
+                    failed_evaluations.append(f"{task['id']}/{entry['id']}")
+                    print(
+                        f"[{task['id']}/{entry['id']}] FAILED to evaluate: {result['error']}",
+                        file=sys.stderr,
+                    )
+                    traceback.print_exc()
+            results.append(result)
+        task_entries.append(
+            {
+                "id": task["id"],
+                "name": task["name"],
+                "description": task["description"],
+                "positive_class": task["positive_class"],
+                "negative_class": task["negative_class"],
+                "parcels": len(evaluated),
+                "positives": int(y.sum()),
+                "negatives": int(len(y) - y.sum()),
+                "blocks": len(set(groups)),
+                "results": results,
+            }
+        )
+
+    credits = [entry["credits"] for entry in source_entries if entry["credits"] is not None]
     document = {
-        "schema": 1,
+        "schema": 2,
         "run": run_metadata(args),
-        "task": {
-            "id": task["id"],
-            "name": task["name"],
-            "description": task["description"],
-            "positive_class": task["positive_class"],
-            "spatial_extent": task["spatial_extent"],
-            "temporal_extent": task["temporal_extent"],
-            "label_source": task["label_source"],
-            "parcels": len(evaluated),
-            "positives": int(y.sum()),
-            "negatives": int(len(y) - y.sum()),
-            "interior_buffer_m": task["interior_buffer_m"],
-            "blocks": len(set(groups)),
-            "block_size_m": task["block_size_m"],
-            "folds": task["folds"],
+        "benchmark": {
+            "id": bench["id"],
+            "name": bench["name"],
+            "description": bench["description"],
+            "spatial_extent": bench["spatial_extent"],
+            "temporal_extent": bench["temporal_extent"],
+            "label_source": bench["label_source"],
+            "interior_buffer_m": bench["interior_buffer_m"],
+            "block_size_m": bench["block_size_m"],
+            "folds": bench["folds"],
+            "train_fraction": bench.get("train_fraction", 1.0),
         },
         "classifier": (
             "median imputation, standardization and L2 logistic regression "
-            "(class-balanced, C from an inner 5-fold CV); outer cross-validation "
-            f"over {task['folds']} folds of {task['block_size_m']} m spatial blocks"
+            "(class-balanced, C from an inner cross-validation), trained on "
+            f"{bench.get('train_fraction', 1.0):.0%} of each fold's training parcels; "
+            f"outer cross-validation over {bench['folds']} folds of "
+            f"{bench['block_size_m']} m spatial blocks"
         ),
         "total_credits": round(sum(credits), 3) if credits else None,
         "duration_seconds": round(time.monotonic() - started),
-        "results": results,
+        "tasks": task_entries,
+        "sources": source_entries,
     }
     output = args.output_dir / "results.json"
     output.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {output}")
 
-    failed = [entry["id"] for entry in results if entry["status"] != "ok"]
+    failed = [entry["id"] for entry in source_entries if entry["status"] != "ok"]
+    failed += failed_evaluations
     if failed:
         raise SystemExit(f"benchmark failed for: {', '.join(failed)}")
 

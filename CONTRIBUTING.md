@@ -535,12 +535,16 @@ is self-contained. The workflow talks to the Zenodo REST API
 
 `scripts/benchmark.py` runs every model's process graph (rendered as in
 `test-models.py`) plus a Sentinel-2 L2A baseline as parallel CDSE batch jobs
-over the task in `benchmarks/config.json`. It averages each result over the
-labeled parcels in `benchmarks/labels.geojson` and evaluates every source with
-the same linear probe: median imputation, standardization and a class-balanced
-L2 logistic regression. The probe is cross-validated over spatial blocks and
-reports accuracy, sensitivity, specificity, balanced accuracy and ROC AUC with
-bootstrap intervals, plus each job's CDSE credits.
+over the area in `benchmarks/config.json`. It averages each result over the
+labeled parcels in `benchmarks/labels.geojson` and evaluates every source on
+each of the config's `tasks` (binary splits of the parcels by crop code, so all
+tasks share one CDSE job per source) with the same linear probe: median
+imputation, standardization and a class-balanced L2 logistic regression. The
+probe is cross-validated over spatial blocks, trains on only `train_fraction`
+of each fold's training parcels, and reports accuracy, sensitivity,
+specificity, balanced accuracy and ROC AUC with bootstrap intervals, plus each
+job's CDSE usage. Adding a task only needs crop codes in the config; changing
+the area needs new labels.
 
 The task is sized for about 15 minutes and a few hundred credits per run, so a
 weekly run fits a 10,000-credit monthly quota. Check `total_credits` in the

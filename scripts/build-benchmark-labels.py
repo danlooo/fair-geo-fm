@@ -12,8 +12,9 @@
 
 Reads ``benchmarks/config.json`` and writes ``benchmarks/labels.geojson``: the
 agricultural parcels of the Basisregistratie Gewaspercelen (BRP) that lie
-completely inside the task's area, labeled 1 when their crop code is one of
-``positive_crop_codes`` and 0 otherwise.
+completely inside the benchmark area, with their crop code (``gewascode``) and
+name. The benchmark derives each task's positive and negative class from the
+crop codes in the config, so adding a task needs no new labels file.
 
 The BRP is published per year as one GeoPackage of several GB. GDAL reads it
 over HTTP range requests (``/vsicurl/``) and its spatial index, so only the
@@ -56,14 +57,14 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    task = json.loads((TASK_DIR / "config.json").read_text(encoding="utf-8"))
-    extent = task["spatial_extent"]
+    bench = json.loads((TASK_DIR / "config.json").read_text(encoding="utf-8"))
+    extent = bench["spatial_extent"]
 
     area = gpd.GeoSeries(
         [box(extent["west"], extent["south"], extent["east"], extent["north"])],
         crs=4326,
     ).to_crs(BRP_CRS)
-    source = args.source or f"/vsicurl/{task['label_source']['url']}"
+    source = args.source or f"/vsicurl/{bench['label_source']['url']}"
     if source.endswith(".parquet"):
         parcels = gpd.read_parquet(source).to_crs(BRP_CRS)
         parcels = parcels[parcels.intersects(area.iloc[0])]
@@ -72,15 +73,14 @@ def main() -> None:
     print(f"read {len(parcels)} parcels intersecting the area from {source}")
 
     parcels = parcels[parcels.within(area.iloc[0])]
-    parcels = parcels[parcels["category"].isin(task["categories"])].copy()
+    parcels = parcels[parcels["category"].isin(bench["categories"])].copy()
     # Crop names carry trailing blanks in the register.
     parcels["gewas"] = parcels["gewas"].str.strip()
-    parcels["label"] = parcels["gewascode"].isin(task["positive_crop_codes"]).astype(int)
 
-    parcels["geometry"] = parcels.buffer(-float(task["interior_buffer_m"])).simplify(1.0)
+    parcels["geometry"] = parcels.buffer(-float(bench["interior_buffer_m"])).simplify(1.0)
     parcels = parcels[~parcels.is_empty]
     parcels["area_ha"] = (parcels.area / 1e4).round(2)
-    parcels = parcels[parcels["area_ha"] >= float(task["min_area_ha"])]
+    parcels = parcels[parcels["area_ha"] >= float(bench["min_area_ha"])]
 
     # Stable ids: ordered north to south, then west to east.
     points = parcels.representative_point()
@@ -89,9 +89,9 @@ def main() -> None:
     parcels["parcel_id"] = [f"p{index:04d}" for index in range(len(parcels))]
 
     labels = parcels[
-        ["parcel_id", "label", "gewascode", "gewas", "category", "area_ha", "geometry"]
+        ["parcel_id", "gewascode", "gewas", "category", "area_ha", "geometry"]
     ].to_crs(4326)
-    output = TASK_DIR / task["labels"]
+    output = TASK_DIR / bench["labels"]
     output.unlink(missing_ok=True)
     pyogrio.write_dataframe(
         labels,
@@ -100,12 +100,17 @@ def main() -> None:
         layer_options={"COORDINATE_PRECISION": 6, "RFC7946": "YES"},
     )
 
-    positives = int(labels["label"].sum())
-    print(
-        f"wrote {output}: {len(labels)} parcels, {positives} "
-        f"{task['positive_class']}, {len(labels) - positives} other"
-    )
-    print(labels.groupby("gewas")["label"].size().sort_values(ascending=False).head(10))
+    print(f"wrote {output}: {len(labels)} parcels")
+    counts = labels.groupby(["gewascode", "gewas"]).size().sort_values(ascending=False)
+    print(counts.head(10).to_string())
+    for task in bench["tasks"]:
+        positive = labels["gewascode"].isin(task["positive_crop_codes"])
+        negative_codes = task.get("negative_crop_codes")
+        negative = labels["gewascode"].isin(negative_codes) if negative_codes else ~positive
+        print(
+            f"task {task['id']}: {int(positive.sum())} {task['positive_class']}, "
+            f"{int(negative.sum())} {task['negative_class']}"
+        )
 
 
 if __name__ == "__main__":

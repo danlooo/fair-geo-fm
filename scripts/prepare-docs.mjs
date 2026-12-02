@@ -1000,10 +1000,13 @@ function loadBenchmarkRuns() {
   for (const [file, text] of documents) {
     try {
       const run = JSON.parse(text);
-      if (typeof run?.run?.date !== "string" || !Array.isArray(run.results)) {
+      if (
+        typeof run?.run?.date !== "string" ||
+        !(Array.isArray(run.tasks) || Array.isArray(run.results))
+      ) {
         throw new Error("not a benchmark result");
       }
-      runs.push(run);
+      runs.push(normalizeRun(run));
     } catch (error) {
       warn(`skipping benchmark result ${file}: ${error.message}`);
     }
@@ -1126,18 +1129,74 @@ function benchmarkRunsFor(version) {
   };
 }
 
+// Results written before a run could hold several tasks (schema 1: one task,
+// its results carrying the job usage) in the schema 2 shape the page reads.
+function normalizeRun(run) {
+  if (Array.isArray(run.tasks)) return run;
+  const task = run.task ?? {};
+  return {
+    ...run,
+    benchmark: {
+      name: task.name,
+      description: task.description,
+      spatial_extent: task.spatial_extent,
+      temporal_extent: task.temporal_extent,
+      label_source: task.label_source,
+      interior_buffer_m: task.interior_buffer_m,
+      block_size_m: task.block_size_m,
+      folds: task.folds,
+      train_fraction: 1,
+    },
+    tasks: [{ ...task, negative_class: "other", results: run.results ?? [] }],
+    sources: run.results ?? [],
+  };
+}
+
+const balancedAccuracy = (result) => result?.metrics?.balanced_accuracy;
+
+// Successful sources first, best balanced accuracy first.
+function orderedResults(results) {
+  return [...(results ?? [])].sort(
+    (a, b) =>
+      Number(b.status === "ok") - Number(a.status === "ok") ||
+      (balancedAccuracy(b) ?? -1) - (balancedAccuracy(a) ?? -1),
+  );
+}
+
+// One task's metrics as a Markdown table. The template cannot nest loops, so
+// the rows of every task are rendered here.
+function resultsTable(results) {
+  const rows = orderedResults(results).map((result) => {
+    const ok = result.status === "ok";
+    const metric = (name) =>
+      ok ? formatMetric(result.metrics?.[name], result.ci95?.[name]) : "—";
+    const label = result.kind === "baseline" ? " <small>(baseline)</small>" : "";
+    const cells = [
+      `${cell(result.name)}${label}${ok ? "" : " <small>(failed)</small>"}`,
+      ok ? cell(result.features) : "—",
+      ...METRIC_COLUMNS.map(metric),
+    ];
+    return `| ${cells.join(" | ")} |`;
+  });
+  return [
+    "| Source | Features | Accuracy | Sensitivity | Specificity | Balanced accuracy | ROC AUC |",
+    "| --- | --: | --: | --: | --: | --: | --: |",
+    ...rows,
+  ].join("\n");
+}
+
+const METRIC_COLUMNS = [
+  "accuracy",
+  "sensitivity",
+  "specificity",
+  "balanced_accuracy",
+  "roc_auc",
+];
+
 // Values for benchmarks/index.md.j2. The page shows the selected run in full
 // and the balanced accuracy of every listed run. Every key is always present,
 // so the template renders the same way with and without runs.
 function benchmarkTemplateValues({ latest, history, empty }) {
-  const balanced = (result) => result?.metrics?.balanced_accuracy;
-  const ordered = (results) =>
-    [...results].sort(
-      (a, b) =>
-        Number(b.status === "ok") - Number(a.status === "ok") ||
-        (balanced(b) ?? -1) - (balanced(a) ?? -1),
-    );
-
   const values = {
     has_runs: Boolean(latest),
     empty_message: empty,
@@ -1148,33 +1207,28 @@ function benchmarkTemplateValues({ latest, history, empty }) {
       commit: "",
       commit_url: "",
       run_link: "",
-      task_name: "",
-      task_description: "",
-      positive_class: "",
-      parcels: "",
-      positives: "",
-      negatives: "",
+      area_name: "",
+      area_description: "",
       interior_buffer_m: "",
-      blocks: "",
       block_size_m: "",
       folds: "",
+      train_fraction: "",
       extent: "",
       period: "",
       label_source: "",
       labels_url: "",
-      total_credits: "",
-      duration: "",
-      rows: [],
+      tasks: [],
       usage: [],
     },
     history: [],
   };
   if (!latest) return values;
 
-  const task = latest.task ?? {};
-  const extent = task.spatial_extent ?? {};
-  const source = task.label_source ?? {};
+  const area = latest.benchmark ?? {};
+  const extent = area.spatial_extent ?? {};
+  const source = area.label_source ?? {};
   const commit = typeof latest.run.commit === "string" ? latest.run.commit : "";
+  const fraction = isNumber(area.train_fraction) ? area.train_fraction : 1;
   values.latest = {
     date: formatDate(latest.run.date),
     trigger: runTrigger(latest) === "release" ? "Release" : "Manual",
@@ -1184,49 +1238,38 @@ function benchmarkTemplateValues({ latest, history, empty }) {
       ? `${repositoryUrl}/commit/${commit}`
       : repositoryUrl,
     run_link: runLink(latest.run),
-    task_name: prose(task.name),
-    task_description: prose(task.description),
-    positive_class: prose(task.positive_class),
-    parcels: prose(task.parcels),
-    positives: prose(task.positives),
-    negatives: prose(task.negatives),
-    interior_buffer_m: prose(task.interior_buffer_m),
-    blocks: prose(task.blocks),
-    block_size_m: prose(task.block_size_m),
-    folds: prose(task.folds),
+    area_name: prose(area.name),
+    area_description: prose(area.description),
+    interior_buffer_m: prose(area.interior_buffer_m),
+    block_size_m: prose(area.block_size_m),
+    folds: prose(area.folds),
+    train_fraction: `${Math.round(fraction * 100)}%`,
     extent: ["west", "south", "east", "north"]
       .map((key) => prose(extent[key]))
       .join(", "),
-    period: (task.temporal_extent ?? []).map(prose).join(" to "),
+    period: (area.temporal_extent ?? []).map(prose).join(" to "),
     label_source: /^https:\/\//.test(source.url ?? "")
       ? `[${prose(source.title)}](${source.url}) (${prose(source.publisher)}, ${prose(source.license)})`
       : prose(source.title),
     labels_url: `${repositoryUrl}/blob/${commit || "main"}/benchmarks/labels.geojson`,
-    total_credits: formatCredits(latest.total_credits),
-    duration: formatDuration(latest.duration_seconds),
-    usage: ordered(latest.results).map((result) => ({
+    tasks: latest.tasks.map((task) => ({
+      name: prose(task.name),
+      description: prose(task.description),
+      positive_class: prose(task.positive_class),
+      negative_class: prose(task.negative_class),
+      parcels: prose(task.parcels),
+      positives: prose(task.positives),
+      negatives: prose(task.negatives),
+      blocks: prose(task.blocks),
+      table: resultsTable(task.results),
+    })),
+    usage: orderedResults(latest.sources).map((result) => ({
       name: cell(result.name),
       credits: formatCredits(result.credits),
       cpu: formatUsage(result.cpu, result.cpu_unit),
       memory: formatUsage(result.memory, result.memory_unit),
       processing_time: formatDuration(result.processing_time),
-      job_time: formatDuration(result.job_time),
     })),
-    rows: ordered(latest.results).map((result) => {
-      const ok = result.status === "ok";
-      const metric = (name) =>
-        ok ? formatMetric(result.metrics?.[name], result.ci95?.[name]) : "—";
-      const label = result.kind === "baseline" ? " <small>(baseline)</small>" : "";
-      return {
-        name: `${cell(result.name)}${label}${ok ? "" : " <small>(failed)</small>"}`,
-        features: ok ? cell(result.features) : "—",
-        accuracy: metric("accuracy"),
-        sensitivity: metric("sensitivity"),
-        specificity: metric("specificity"),
-        balanced_accuracy: metric("balanced_accuracy"),
-        roc_auc: metric("roc_auc"),
-      };
-    }),
   };
   values.history = history.slice(0, 20).map((run) => ({
     date: formatDate(run.run.date),
@@ -1235,13 +1278,19 @@ function benchmarkTemplateValues({ latest, history, empty }) {
     run_link: runLink(run.run),
     credits: formatCredits(run.total_credits),
     duration: formatDuration(run.duration_seconds),
-    summary: ordered(run.results)
-      .map((result) =>
-        result.status === "ok" && isNumber(balanced(result))
-          ? `${cell(result.name)} ${balanced(result).toFixed(2)}`
-          : `${cell(result.name)} failed`,
+    summary: run.tasks
+      .map(
+        (task) =>
+          `<strong>${cell(task.name)}</strong>: ` +
+          orderedResults(task.results)
+            .map((result) =>
+              result.status === "ok" && isNumber(balancedAccuracy(result))
+                ? `${cell(result.name)} ${balancedAccuracy(result).toFixed(2)}`
+                : `${cell(result.name)} failed`,
+            )
+            .join(" · "),
       )
-      .join(" · "),
+      .join("<br>"),
   }));
   return values;
 }

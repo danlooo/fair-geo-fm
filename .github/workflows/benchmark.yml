@@ -109,22 +109,29 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
           doc = json.load(open("benchmark-output/results.json"))
-          task = doc["task"]
-          print(f"### {task['name']}\n")
-          print(f"{task['parcels']} parcels ({task['positives']} {task['positive_class']}), "
-                f"{doc['total_credits']} credits, {doc['duration_seconds']} s\n")
-          print("| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | AUC | Credits | CPU | Memory | Wall time (s) |")
-          print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+          print(f"{doc['total_credits']} credits, {doc['duration_seconds']} s\n")
+          for task in doc["tasks"]:
+              print(f"### {task['name']}\n")
+              print(f"{task['positives']} {task['positive_class']}, "
+                    f"{task['negatives']} {task['negative_class']}\n")
+              print("| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | AUC |")
+              print("| --- | --- | --- | --- | --- | --- |")
+              for r in task["results"]:
+                  m = r.get("metrics") or {}
+                  cells = [f"{m[k]:.3f}" if m.get(k) is not None else "—" for k in
+                           ("accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc")]
+                  name = r["name"] if r["status"] == "ok" else f"{r['name']} (failed)"
+                  print(f"| {name} | {' | '.join(cells)} |")
+              print()
+          print("### CDSE jobs\n")
+          print("| Source | Job | Credits | CPU | Memory | Wall time (s) |")
+          print("| --- | --- | --- | --- | --- | --- |")
           def show(value, unit=""):
               return "—" if value is None else f"{value} {unit}".strip()
-          for r in doc["results"]:
-              m = r.get("metrics") or {}
-              cells = [f"{m[k]:.3f}" if m.get(k) is not None else "—" for k in
-                       ("accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc")]
-              cells += [show(r.get("credits")), show(r.get("cpu"), r.get("cpu_unit", "")),
-                        show(r.get("memory"), r.get("memory_unit", "")), show(r.get("job_time"))]
-              name = r["name"] if r["status"] == "ok" else f"{r['name']} (failed)"
-              print(f"| {name} | {' | '.join(cells)} |")
+          for s in doc["sources"]:
+              print(f"| {s['name']} | {s.get('cdse_job_id') or '—'} | {show(s.get('credits'))} | "
+                    f"{show(s.get('cpu'), s.get('cpu_unit', ''))} | "
+                    f"{show(s.get('memory'), s.get('memory_unit', ''))} | {show(s.get('job_time'))} |")
           PY
 
       # Rasters are large and reproducible; keep the parcel features, results

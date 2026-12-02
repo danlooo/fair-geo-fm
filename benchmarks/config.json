@@ -1,8 +1,7 @@
 {
-  "id": "nl_maize_2024",
-  "name": "Maize parcels, Netherlands 2024",
-  "description": "Separate maize from all other grassland and arable parcels declared in the Dutch crop register for 2024, in a 4 x 4 km area of De Peel (Noord-Brabant) with maize, grassland, potatoes and sugar beet.",
-  "positive_class": "maize",
+  "id": "nl_peel_2024",
+  "name": "De Peel, Netherlands 2024",
+  "description": "Agricultural parcels declared in the Dutch crop register for 2024 in a 4 x 4 km area of De Peel (Noord-Brabant) with maize, grassland, potatoes and sugar beet.",
   "spatial_extent": {
     "west": 5.812,
     "south": 51.442,
@@ -25,16 +24,39 @@
     "Grasland",
     "Bouwland"
   ],
-  "positive_crop_codes": [
-    259,
-    316,
-    317,
-    1935
+  "tasks": [
+    {
+      "id": "maize",
+      "name": "Maize vs. other crops",
+      "description": "Separate maize from all other grassland and arable parcels.",
+      "positive_class": "maize",
+      "negative_class": "other",
+      "positive_crop_codes": [
+        259,
+        316,
+        317,
+        1935
+      ]
+    },
+    {
+      "id": "grassland",
+      "name": "Permanent vs. temporary grassland",
+      "description": "Separate permanent grassland from temporary grassland, which is ploughed and resown as part of a crop rotation. Both are grass, so they differ mainly in management and history rather than in what grows.",
+      "positive_class": "permanent grassland",
+      "negative_class": "temporary grassland",
+      "positive_crop_codes": [
+        265
+      ],
+      "negative_crop_codes": [
+        266
+      ]
+    }
   ],
   "interior_buffer_m": 10,
   "min_area_ha": 0.25,
   "block_size_m": 1000,
   "folds": 5,
+  "train_fraction": 0.5,
   "bootstrap": 1000,
   "seed": 0
 }
