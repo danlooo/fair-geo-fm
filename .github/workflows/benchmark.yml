@@ -1,11 +1,15 @@
 name: benchmark
 
-# Benchmark the embeddings of every model on one labeled classification task
+# Benchmark the embeddings of every model on labeled classification tasks
 # (benchmarks/config.json) on CDSE, next to a Sentinel-2 baseline, with the
-# same simple classifier for every source. See scripts/benchmark.py.
+# same simple classifier for every source. The whole modelling runs in openEO:
+# each job computes the embeddings and then trains and cross-validates a
+# logistic regression in a UDF (benchmarks/udf.py) with the py311-sklearn
+# runtime; this workflow only turns the out-of-fold predictions into metrics.
+# See scripts/benchmark.py.
 #
-# The run is sized for about 15 minutes and a few hundred CDSE credits: one
-# small area, one batch job per model, all jobs in parallel.
+# The run is sized for about 20 minutes and well under a hundred CDSE credits:
+# one small area, one batch job per model, all jobs in parallel.
 #
 # Triggers: by hand from the Actions tab, and from publish-release.yml after
 # the release smoke test passed (no `release` trigger here, so publish-release
@@ -135,8 +139,9 @@ jobs:
                     f"{show(s.get('memory'), s.get('memory_unit', ''))} | {show(s.get('job_time'))} |")
           PY
 
-      # Rasters are large and reproducible; keep the parcel features, results
-      # and job statistics for inspection.
+      # Each job's NetCDF holds the probability map and the out-of-fold bands
+      # computed in openEO (a few MB per source); keep them with the per-parcel
+      # predictions and the results for inspection.
       - name: Upload benchmark output
         if: always()
         uses: actions/upload-artifact@v7
@@ -144,8 +149,10 @@ jobs:
           name: benchmark-output
           path: |
             benchmark-output/results.json
-            benchmark-output/features/
+            benchmark-output/predictions/
+            benchmark-output/*.nc
           if-no-files-found: ignore
+          retention-days: 30
 
       - name: Commit results to the benchmark-results branch
         id: commit

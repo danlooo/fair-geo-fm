@@ -1,0 +1,3 @@
+# Packages the openEO UDF sandbox provides; the build smoke test installs them
+# next to the archive before importing it.
+numpy

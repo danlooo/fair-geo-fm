@@ -1,0 +1,7 @@
+# Installed with --no-deps (see no-deps.txt): numpy and scipy are provided by
+# the openEO UDF sandbox (the CDSE back-end pins numpy>=2.3 on Python 3.11 and
+# ships scipy), so only scikit-learn and its pure-Python dependencies are
+# pinned here.
+scikit-learn==1.7.2
+joblib==1.5.2
+threadpoolctl==3.6.0

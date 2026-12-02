@@ -287,15 +287,21 @@ belongs in a separate embedding catalog and links back to the model Item with
   `default_job_options.udf-dependency-archives`. The build rejects a graph that
   declares archives without naming a runtime.
 - One directory per interpreter/stack combination, named after both, containing
-  `requirements.txt`: `runtimes/py311-onnx/` (Python 3.11 + ONNX Runtime). The
-  target Python version is encoded in the name (`py311` -> 3.11) and the file
-  may also pin an index via `--extra-index-url`.
+  `requirements.txt`: `runtimes/py311-onnx/` (Python 3.11 + ONNX Runtime) and
+  `runtimes/py311-sklearn/` (Python 3.11 + scikit-learn, used by the benchmark's
+  classifier UDF). The target Python version is encoded in the name (`py311` ->
+  3.11) and the file may also pin an index via `--extra-index-url`.
 - Two optional markers tune the archive builder:
   `platform.txt` overrides the wheel platform (default
   `x86_64-manylinux2014`; `py311-onnx` uses `x86_64-manylinux_2_28` because
   onnxruntime has no manylinux2014 wheel), and `no-deps.txt` installs only the
   pinned packages without resolving dependencies (used so onnxruntime does not
-  pull numpy into the archive; list its other transitive packages explicitly).
+  pull numpy into the archive, and scikit-learn neither numpy nor scipy; list
+  the other transitive packages explicitly).
+- `sandbox.txt` lists the packages the UDF sandbox provides that the archive's
+  packages import (numpy for `py311-onnx`, numpy and scipy for
+  `py311-sklearn`). The build installs them next to the unpacked archive
+  before its import smoke test; without the file it installs numpy only.
 - `uv run scripts/create-python-dependency-archive.py --requirements
   runtimes/py311-onnx/requirements.txt --output-file
   runtimes/py311-onnx/dependencies.zip` writes that file. It is git-ignored;
@@ -533,24 +539,37 @@ is self-contained. The workflow talks to the Zenodo REST API
 
 ### Benchmarks
 
-`scripts/benchmark.py` runs every model's process graph (rendered as in
-`test-models.py`) plus a Sentinel-2 L2A baseline as parallel CDSE batch jobs
-over the area in `benchmarks/config.json`. It averages each result over the
-labeled parcels in `benchmarks/labels.geojson` and evaluates every source on
-each of the config's `tasks` (binary splits of the parcels by crop code, so all
-tasks share one CDSE job per source) with the same linear probe: median
-imputation, standardization and a class-balanced L2 logistic regression. The
-probe is cross-validated over spatial blocks and trains on only
-`train_fraction` of each fold's training parcels. Because one draw of so few
-labels is noisy, the cross-validation is repeated `label_draws` times with
-different draws (the same for every source), and accuracy, sensitivity,
-specificity, balanced accuracy and ROC AUC are reported as the mean and
-standard deviation over the draws, plus each job's CDSE usage. Adding a task only needs crop codes in the config; changing
-the area needs new labels.
+`scripts/benchmark.py` demonstrates the whole modelling in openEO. For every
+model (and a Sentinel-2 L2A baseline of quarterly medians) it submits one CDSE
+batch job, all in parallel, over the area in `benchmarks/config.json`:
 
-The task is sized for about 15 minutes and a few hundred credits per run, so a
+1. the model's process graph, rendered as in `test-models.py`, with the
+   benchmark's area and year;
+2. `resample_spatial` to the area's UTM grid, keeping the model's resolution;
+3. `apply_neighborhood` with the classifier UDF `benchmarks/udf.py`, in one
+   window covering the whole area so a single call sees every labeled parcel.
+   The UDF imports scikit-learn from the `py311-sklearn` runtime (added to the
+   job's `udf-dependency-archives` as `#sklearn_deps`), averages the embedding
+   over each parcel of `benchmarks/labels.geojson`, and runs the same linear
+   probe for every source: median imputation, standardization and a
+   class-balanced L2 logistic regression. It cross-validates the probe over
+   spatial blocks, training on only `train_fraction` of each fold's training
+   parcels, and repeats that `label_draws` times with different draws (the
+   same for every source) because one draw of so few labels is noisy;
+4. `save_result` of, per task, a probability map from a model fitted on all
+   parcels and one band per draw with each parcel's out-of-fold probability.
+
+The script reads the out-of-fold bands at the parcels and reports accuracy,
+sensitivity, specificity, balanced accuracy and ROC AUC as the mean and
+standard deviation over the draws, plus each job's CDSE usage. The config's
+`tasks` are binary splits of the parcels by crop code, so adding a task only
+needs crop codes; changing the area needs new labels and must keep it inside
+one `apply_neighborhood` window (the UDF fails if it sees only part of the
+parcels).
+
+The run is sized for about 20 minutes and well under a hundred credits, so a
 weekly run fits a 10,000-credit monthly quota. Check `total_credits` in the
-first results and shrink `spatial_extent` if a run costs more.
+results and shrink `spatial_extent` if a run costs more.
 
 - `benchmarks/labels.geojson` is committed. It is extracted once from the Dutch
   crop register by `uv run scripts/build-benchmark-labels.py`, which reads only
@@ -566,8 +585,9 @@ first results and shrink `spatial_extent` if a run costs more.
   preview a local run with `npm run dev`.
 - Run it locally with the credentials of the test workflow:
   `uv run scripts/benchmark.py --output-dir benchmark-output`. `--model`
-  restricts the models, and `--reuse` re-evaluates downloaded rasters without
-  using credits.
+  restricts the models, and `--reuse` re-scores the downloaded results without
+  using credits. The UDF can also be called locally on an `xarray` cube with
+  scikit-learn installed, as `apply_neighborhood` would call it.
 
 ### openEO credentials for the test workflow
 

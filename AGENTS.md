@@ -23,12 +23,12 @@ the published catalog. Publishes to two targets with the same layout:
 | Path | What it is |
 | --- | --- |
 | [models/](models/) | One directory per major model version (`tessera_v2/`, `alphaearth/`, ...). See below. |
-| [runtimes/](runtimes/) | One directory per interpreter/stack (`py311-onnx/`) containing `requirements.txt` plus optional `platform.txt` / `no-deps.txt` markers. |
+| [runtimes/](runtimes/) | One directory per interpreter/stack (`py311-onnx/`, `py311-sklearn/`) containing `requirements.txt` plus optional `platform.txt` / `no-deps.txt` / `sandbox.txt` markers. |
 | `weights/` | Exported model archives (e.g. the TerraMind ONNX encoder), built by CI and published with the release. Git-ignored. |
 | [scripts/](scripts/) | Build, validate and publish tooling. PEP 723 inline dependencies; run with `uv run`. |
 | [docs/](docs/) | VitePress site. `docs/.vitepress/` (config, theme) is hand-maintained; `docs/src/`, `docs/public/`, `docs/archive/` are generated. |
 | [stac/](stac/) | Generated STAC catalog. Git-ignored, never committed. |
-| [benchmarks/](benchmarks/) | Benchmark task (`config.json`), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`) and the Benchmarks page template (`index.md.j2`). Results live on the orphan `benchmark-results` branch. |
+| [benchmarks/](benchmarks/) | Benchmark area and tasks (`config.json`), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`), the classifier UDF that runs the logistic regression inside each openEO job (`udf.py`, with the `py311-sklearn` runtime) and the Benchmarks page template (`index.md.j2`). Results live on the orphan `benchmark-results` branch. |
 | [.github/workflows/](.github/workflows/) | `build` (validation), `test` (runs examples on CDSE), `benchmark` (scores embeddings on CDSE), `publish-staging`, `publish-release`. |
 
 A model directory with a `process_graph.json.j2` contains:
@@ -85,7 +85,7 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/test-models.py --model alphaearth \
     --client web --client python --client r
 
-# Benchmark every model on the task in benchmarks/ (needs credentials; ~15 min)
+# Benchmark every model on the tasks in benchmarks/ (needs credentials; ~20 min)
 OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/benchmark.py --output-dir benchmark-output
 
@@ -111,7 +111,7 @@ without them, validate with the `--check` commands above.
 | `models/*/stac.json` | `runtimes/*/dependencies.zip` |
 | `models/model.md.j2`, `models/index.md.j2` | `models/*/index.md` (rendered) |
 | `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/archive/`, `docs/.vitepress/{current-version,stac-bases,zenodo-records}.json` |
-| `benchmarks/config.json`, `benchmarks/index.md.j2` | `benchmark-output/`, the `benchmark-results` branch (written by CI) |
+| `benchmarks/config.json`, `benchmarks/udf.py`, `benchmarks/index.md.j2` | `benchmark-output/`, the `benchmark-results` branch (written by CI) |
 | `runtimes/*/requirements.txt` | `checksums.sha256` |
 | `scripts/export-*-onnx.py`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |
 

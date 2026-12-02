@@ -18,7 +18,8 @@ reflectances.
 - **Classifier:** the same linear probe for every source: standardized
   features and a class-balanced logistic regression, trained on only 20% of
   the available training parcels so that embeddings needing few labels stand
-  out.
+  out. It runs inside the same openEO job as the embeddings, as a UDF with a
+  scikit-learn runtime, so the whole modelling happens in openEO.
 - **Evaluation:** cross-validation over spatial blocks, so a parcel is never
   tested next to its training neighbors, repeated with 20 random draws of the
   training labels. Accuracy, sensitivity, specificity, balanced accuracy and
@@ -83,7 +84,14 @@ GB-hours). Processing time is the back-end's own runtime without queueing.
    standardization and a class-balanced L2 logistic regression whose
    regularization strength is chosen by an inner cross-validation. This linear
    probe measures how much of the class the embedding already separates, not
-   the capacity of the classifier.
+   the capacity of the classifier. It runs in openEO: each job resamples the
+   embeddings to the area's UTM grid and passes them to
+   `apply_neighborhood` with a UDF
+   ([benchmarks/udf.py](https://github.com/danlooo/fair-geo-fm/blob/main/benchmarks/udf.py))
+   that uses scikit-learn from the `py311-sklearn` runtime archive. The UDF
+   cross-validates the classifier, writes each parcel's out-of-fold
+   probability, and fits a final model on all parcels to predict a
+   probability map of the whole area.
 4. **Few labels.** Each fold trains on a random
    {{ benchmark.latest.train_fraction }} of its training parcels, drawn per
    class and identical for every source. Fewer labels make the task harder

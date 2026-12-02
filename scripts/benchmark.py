@@ -16,39 +16,36 @@
 #     "xarray",
 # ]
 # ///
-"""Benchmark every model's embeddings on labeled classification tasks.
+"""Benchmark every model's embeddings, with the whole modelling in openEO.
 
 The area, year and tasks are described by ``benchmarks/config.json`` and the
 labeled parcels (with their crop codes) in ``benchmarks/labels.geojson`` (see
 ``scripts/build-benchmark-labels.py``). Every task is a binary split of those
-parcels by crop code, so all tasks share one raster per source. For every
-model directory the process graph is rendered exactly as ``test-models.py``
-renders it, the benchmark's area and year are substituted for the example
-values, and the graph runs as a CDSE batch job. A Sentinel-2 L2A
-baseline (quarterly median reflectances) runs next to the models, so the table
-shows whether an embedding beats the raw data it was computed from. All jobs
-run in parallel; the run is sized to finish in about 15 minutes.
+parcels by crop code.
 
-Every downloaded raster is reduced to one feature vector per parcel (the mean
-of the pixels inside the parcel). Each source is then evaluated with the same
-classifier:
+For every source this script submits one CDSE batch job that does all of the
+modelling:
 
-    median imputation -> standardization -> L2 logistic regression
+1. the model's published process graph, rendered exactly as ``test-models.py``
+   renders it, with the benchmark's area and year (or, for the Sentinel-2
+   baseline, quarterly median reflectances as 40 bands);
+2. ``resample_spatial`` to the benchmark's UTM grid;
+3. ``apply_neighborhood`` with the classifier UDF ``benchmarks/udf.py`` over
+   one window covering the whole area. The UDF runs scikit-learn from the
+   ``py311-sklearn`` runtime archive: it averages the embedding per parcel,
+   cross-validates a logistic regression over spatial blocks ``label_draws``
+   times (each time training on ``train_fraction`` of every fold's training
+   parcels) and fits a final model on all parcels;
+4. ``save_result`` of the probability map and of one band per draw with each
+   parcel's out-of-fold probability.
 
-The regularization strength is chosen by an inner cross-validation on the
-training parcels. Parcels are grouped into square spatial blocks and the
-outer cross-validation holds out whole blocks, so neighboring parcels never
-end up on both sides of a split. Each fold trains on only ``train_fraction``
-of its training parcels, which makes the tasks harder and rewards embeddings
-that need few labels. All sources are scored on the same parcels: those every
-successful source has values for.
-
-Reported metrics per task (positive class = the task's ``positive_class``):
-accuracy, sensitivity (recall of the positive class), specificity (recall of
-the negative class), balanced accuracy and ROC AUC, each the mean over
-``label_draws`` random draws of the training parcels with its standard
-deviation. ``results.json`` also records the credits, CPU, memory, processing
-time and wall time each CDSE job used.
+All jobs run in parallel. This script then reads the out-of-fold bands at the
+parcels and computes, per task (positive class = the task's
+``positive_class``), accuracy, sensitivity (recall of the positive class),
+specificity (recall of the negative class), balanced accuracy and ROC AUC as
+the mean and standard deviation over the draws. All sources are scored on the
+same parcels. ``results.json`` also records the credits, CPU, memory,
+processing time and wall time each CDSE job used.
 
 Authentication works as in ``test-models.py`` (OIDC client credentials):
 
@@ -72,6 +69,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import os
 import subprocess
 import sys
@@ -86,26 +84,26 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import openeo
 import pandas as pd
 import rasterio.features
 import requests
 import scipy.sparse
+import shapely
+import shapely.geometry
 import xarray as xr
 from affine import Affine
 from process_graphs import DEFAULT_BASE_URL, render
 from pyproj import CRS
-from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegressionCV
 from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import GroupKFold, StratifiedKFold
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TASK_DIR = REPO_ROOT / "benchmarks"
+# The classifier UDF and the runtime archive that provides scikit-learn in it.
+UDF_PATH = TASK_DIR / "udf.py"
+CLASSIFIER_RUNTIME = "py311-sklearn"
+CLASSIFIER_ARCHIVE_ALIAS = "sklearn_deps"
 
-# scikit-learn announces upcoming API changes of LogisticRegressionCV on every
-# fit; the defaults used here are spelled out explicitly in classifier().
 warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 
 
@@ -201,7 +199,7 @@ def model_parameters(config: dict, bench: dict) -> dict:
     return values
 
 
-def wait_for_archives(source: Source, graph: dict, attempts: int = 8, delay: float = 30) -> None:
+def wait_for_archives(source: Source, options: dict, attempts: int = 8, delay: float = 30) -> None:
     """Fail before submitting when a runtime or model archive is not published.
 
     CDSE downloads the ``udf-dependency-archives`` when the job starts, so a
@@ -209,7 +207,6 @@ def wait_for_archives(source: Source, graph: dict, attempts: int = 8, delay: flo
     staging site is briefly published without them while publish-staging
     redeploys, so retry for a few minutes before giving up.
     """
-    options = graph.get("default_job_options") or {}
     urls = [url.split("#", 1)[0] for url in options.get("udf-dependency-archives", [])]
     for url in urls:
         for attempt in range(1, attempts + 1):
@@ -229,26 +226,112 @@ def wait_for_archives(source: Source, graph: dict, attempts: int = 8, delay: flo
             time.sleep(delay)
 
 
-def create_model_job(connection, source: Source, bench: dict, args):
-    _text, graph, _url, _archive = render(
-        source.process_dir, args.base_url, version=args.version
+# --- The classifier UDF -------------------------------------------------------
+
+
+def classifier_context(bench: dict, parcels: gpd.GeoDataFrame) -> dict:
+    """Everything the classifier UDF needs: the labeled parcels in the
+    benchmark projection (the cube is resampled to it), their spatial block
+    and each task's labels, plus the evaluation settings."""
+    labels = {task["id"]: task_labels(task, parcels) for task in bench["tasks"]}
+    used = np.zeros(len(parcels), dtype=bool)
+    for series in labels.values():
+        used |= series.notna().to_numpy()
+    selected = parcels[used]
+    projected = selected.to_crs(bench["projection"])
+    blocks = spatial_blocks(selected, bench)
+    points = projected.geometry.representative_point()
+    context_parcels = [
+        {
+            "id": parcel_id,
+            # Decimeter precision keeps the graph small.
+            "geometry": shapely.geometry.mapping(shapely.set_precision(geometry, 0.1)),
+            "point": [round(point.x, 1), round(point.y, 1)],
+            "block": block,
+        }
+        for parcel_id, geometry, point, block in zip(
+            selected["parcel_id"], projected.geometry, points, blocks
+        )
+    ]
+    return {
+        "parcels": context_parcels,
+        "tasks": [
+            {
+                "id": task["id"],
+                "labels": {
+                    parcel_id: int(label)
+                    for parcel_id, label in zip(parcels["parcel_id"], labels[task["id"]])
+                    if not np.isnan(label)
+                },
+            }
+            for task in bench["tasks"]
+        ],
+        "folds": int(bench["folds"]),
+        "train_fraction": float(bench.get("train_fraction", 1.0)),
+        "label_draws": int(bench.get("label_draws", 1)),
+        "seed": int(bench.get("seed", 0)),
+    }
+
+
+def window_size(bench: dict) -> int:
+    """``apply_neighborhood`` window in pixels covering the whole area at 10 m,
+    rounded up to a power of two, so one UDF call sees every parcel."""
+    extent = bench["spatial_extent"]
+    bounds = gpd.GeoSeries(
+        [shapely.geometry.box(extent["west"], extent["south"], extent["east"], extent["north"])],
+        crs=4326,
+    ).to_crs(bench["projection"]).total_bounds
+    pixels = max(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 10 + 32
+    return int(2 ** math.ceil(math.log2(pixels)))
+
+
+def with_classifier(cube, bench: dict, context: dict):
+    """Append the classifier to an embedding cube: resample to the benchmark's
+    UTM grid (keeping each source's resolution) so the parcels in the context
+    line up, then run the UDF over one window covering the whole area."""
+    size = window_size(bench)
+    cube = cube.resample_spatial(resolution=0, projection=bench["projection"])
+    return cube.apply_neighborhood(
+        process=openeo.UDF(UDF_PATH.read_text(encoding="utf-8"), runtime="Python", context=context),
+        size=[
+            {"dimension": "x", "value": size, "unit": "px"},
+            {"dimension": "y", "value": size, "unit": "px"},
+        ],
+        overlap=[],
     )
-    wait_for_archives(source, graph)
-    process_graph = test_models.substitute_parameters(
+
+
+def classifier_job_options(options: dict | None, args) -> dict:
+    """A model's job options plus the scikit-learn runtime archive, unpacked to
+    its own ``sklearn_deps`` directory next to the model's archives."""
+    options = dict(options or {})
+    archives = list(options.get("udf-dependency-archives", []))
+    archives.append(f"{args.base_url}/runtimes/{CLASSIFIER_RUNTIME}.zip#{CLASSIFIER_ARCHIVE_ALIAS}")
+    options["udf-dependency-archives"] = archives
+    options.setdefault("python-memory", "4g")
+    return options
+
+
+def embedding_cube(connection, source: Source, bench: dict, args):
+    """A model's published process graph with the benchmark's parameters, as a
+    cube without its ``save_result``, and the graph's job options."""
+    _text, graph, _url, _archive = render(source.process_dir, args.base_url, version=args.version)
+    flat = test_models.substitute_parameters(
         graph["process_graph"], model_parameters(source.config, bench)
     )
-    return connection.create_job(
-        {"process_graph": process_graph},
-        title=f"ci_benchmark_{source.id}",
-        description=f"Benchmark of {source.id} on {bench['id']}",
-        job_options=graph.get("default_job_options") or None,
-    )
+    save = next(key for key, node in flat.items() if node.get("result"))
+    if flat[save]["process_id"] != "save_result":
+        raise RuntimeError(f"{source.id}: the graph does not end with save_result")
+    data = flat[save]["arguments"]["data"]["from_node"]
+    del flat[save]
+    flat[data]["result"] = True
+    return connection.datacube_from_flat_graph(flat), graph.get("default_job_options")
 
 
 def baseline_cube(connection, bench: dict):
     """Quarterly cloud-masked median reflectances on the benchmark's 10 m UTM
-    grid, saved as NetCDF. Building it needs no login, so the graph can be
-    inspected with ``cube.to_json()``."""
+    grid, one band per band and quarter (40 bands, no time dimension). Building
+    it needs no login, so the graph can be inspected with ``cube.to_json()``."""
     cube = connection.load_collection(
         "SENTINEL2_L2A",
         spatial_extent=bench["spatial_extent"],
@@ -268,19 +351,39 @@ def baseline_cube(connection, bench: dict):
         [f"{year}-07-01", f"{year}-10-01"],
         [f"{year}-10-01", f"{year + 1}-01-01"],
     ]
-    cube = cube.aggregate_temporal(intervals=quarters, reducer="median")
-    cube = cube.resample_spatial(resolution=10, projection=bench["projection"])
-    return cube.save_result(format="NetCDF")
+    merged = None
+    for number, quarter in enumerate(quarters, start=1):
+        composite = (
+            cube.filter_temporal(quarter)
+            .reduce_dimension(dimension="t", reducer="median")
+            .rename_labels("bands", [f"{band}_q{number}" for band in BASELINE_BANDS])
+        )
+        merged = composite if merged is None else merged.merge_cubes(composite)
+    return merged.resample_spatial(resolution=10, projection=bench["projection"])
 
 
-def create_baseline_job(connection, bench: dict):
-    return baseline_cube(connection, bench).create_job(
-        title=f"ci_benchmark_{BASELINE_ID}",
-        description=f"Benchmark baseline on {bench['id']}",
+def classification_job(connection, source: Source, bench: dict, context: dict, args):
+    """The whole modelling for one source as one openEO graph: embeddings (or
+    the baseline composites), then the classifier UDF, saved as NetCDF."""
+    if source.kind == "model":
+        cube, options = embedding_cube(connection, source, bench, args)
+    else:
+        cube, options = baseline_cube(connection, bench), None
+    options = classifier_job_options(options, args)
+    return with_classifier(cube, bench, context).save_result(format="NetCDF"), options
+
+
+def create_job(connection, source: Source, bench: dict, context: dict, args):
+    cube, options = classification_job(connection, source, bench, context, args)
+    wait_for_archives(source, options)
+    return cube.create_job(
+        title=f"ci_benchmark_{source.id}",
+        description=f"Benchmark of {source.id} on {bench['id']}",
+        job_options=options,
     )
 
 
-def run_source(source: Source, bench: dict, args) -> Outcome:
+def run_source(source: Source, bench: dict, context: dict, args) -> Outcome:
     """Run one CDSE job and download its NetCDF result."""
     outcome = Outcome(source)
     raster = args.output_dir / f"{source.id}.nc"
@@ -294,10 +397,7 @@ def run_source(source: Source, bench: dict, args) -> Outcome:
     succeeded = False
     try:
         connection = test_models.connect(args.backend)
-        if source.kind == "model":
-            job = create_model_job(connection, source, bench, args)
-        else:
-            job = create_baseline_job(connection, bench)
+        job = create_job(connection, source, bench, context, args)
         print(f"[{source.id}] created job {job.job_id}")
         test_models.wait_for_job(job, args.timeout_minutes * 60, args.poll_interval)
         download_dir = args.output_dir / "downloads" / source.id
@@ -451,54 +551,6 @@ def spatial_blocks(parcels: gpd.GeoDataFrame, bench: dict) -> np.ndarray:
     return np.array([f"{row}_{column}" for row, column in zip(rows, columns)])
 
 
-def classifier(seed: int, inner_folds: int = 5):
-    return make_pipeline(
-        SimpleImputer(strategy="median"),
-        StandardScaler(),
-        LogisticRegressionCV(
-            Cs=np.logspace(-3, 2, 6),
-            cv=StratifiedKFold(inner_folds, shuffle=True, random_state=seed),
-            scoring="balanced_accuracy",
-            class_weight="balanced",
-            max_iter=5000,
-        ),
-    )
-
-
-def subsample(indices: np.ndarray, y: np.ndarray, fraction: float, rng) -> np.ndarray:
-    """A random ``fraction`` of the training parcels, drawn per class."""
-    kept = []
-    for label in np.unique(y[indices]):
-        members = indices[y[indices] == label]
-        count = min(len(members), max(2, round(len(members) * fraction)))
-        kept.append(rng.choice(members, size=count, replace=False))
-    return np.sort(np.concatenate(kept))
-
-
-def predict_out_of_fold(
-    features: np.ndarray, y: np.ndarray, groups: np.ndarray, bench: dict
-) -> np.ndarray:
-    """Probability of the positive class for every parcel from the fold that
-    held out its spatial block.
-
-    Each fold trains on only ``train_fraction`` of its training parcels (drawn
-    per class, the same draw for every source), so the probe has few labels to
-    learn from and embeddings that need fewer labels stand out.
-    """
-    seed = int(bench.get("seed", 0))
-    fraction = float(bench.get("train_fraction", 1.0))
-    rng = np.random.default_rng(seed)
-    probability = np.full(len(y), np.nan)
-    for train, test in GroupKFold(n_splits=int(bench["folds"])).split(features, y, groups):
-        if fraction < 1:
-            train = subsample(train, y, fraction, rng)
-        smallest = int(np.bincount(y[train].astype(int)).min())
-        model = classifier(seed, inner_folds=max(2, min(5, smallest)))
-        model.fit(features[train], y[train])
-        probability[test] = model.predict_proba(features[test])[:, 1]
-    return probability
-
-
 def scores(y: np.ndarray, probability: np.ndarray) -> dict[str, float]:
     predicted = probability >= 0.5
     positive = y == 1
@@ -519,23 +571,14 @@ def scores(y: np.ndarray, probability: np.ndarray) -> dict[str, float]:
     }
 
 
-def evaluate(features: pd.DataFrame, y: np.ndarray, groups: np.ndarray, bench: dict) -> dict:
-    """Mean and standard deviation of every metric over ``label_draws`` runs.
+def oof_metrics(oof: pd.DataFrame, y: np.ndarray) -> dict:
+    """Mean and standard deviation of every metric over the label draws.
 
-    Each run repeats the spatial cross-validation with a different random draw
-    of the training parcels (and of the inner folds). One draw alone is
-    noisy when only a fraction of the labels is used: the standard deviation
-    between draws is about as large as the differences between the best
-    models. Draw ``d`` uses seed ``seed + d`` for every source, so all sources
-    see the same training parcels.
+    ``oof`` holds one column per draw with each parcel's out-of-fold
+    probability, as the classifier UDF wrote it in openEO. Draw ``d`` used the
+    same training parcels for every source, so the sources stay comparable.
     """
-    matrix = features.to_numpy(dtype=np.float64)
-    seed = int(bench.get("seed", 0))
-    draws = int(bench.get("label_draws", 1))
-    per_draw = [
-        scores(y, predict_out_of_fold(matrix, y, groups, {**bench, "seed": seed + draw}))
-        for draw in range(draws)
-    ]
+    per_draw = [scores(y, oof[column].to_numpy()) for column in oof.columns]
     return {
         "metrics": {
             name: round(float(np.nanmean([s[name] for s in per_draw])), 4)
@@ -545,8 +588,18 @@ def evaluate(features: pd.DataFrame, y: np.ndarray, groups: np.ndarray, bench: d
             name: round(float(np.nanstd([s[name] for s in per_draw])), 4)
             for name in METRICS
         },
-        "draws": draws,
+        "draws": len(per_draw),
     }
+
+
+def oof_columns(table: pd.DataFrame, task_id: str) -> pd.DataFrame:
+    """The out-of-fold bands of one task (``<task>_oof_<draw>``), by draw."""
+    columns = sorted(
+        column for column in table.columns if column.startswith(f"{task_id}_oof_")
+    )
+    if not columns:
+        raise RuntimeError(f"no out-of-fold bands for task {task_id!r} in {list(table.columns)[:5]}")
+    return table[columns]
 
 
 # --- Run -------------------------------------------------------------------
@@ -672,6 +725,7 @@ def main() -> None:
         f"sources: {', '.join(source.id for source in sources)}"
     )
 
+    context = classifier_context(bench, parcels)
     needs_jobs = not args.reuse or any(
         not (args.output_dir / f"{source.id}.nc").is_file() for source in sources
     )
@@ -684,34 +738,33 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=len(sources)) as pool:
         futures = []
         for source in sources:
-            futures.append(pool.submit(run_source, source, bench, args))
+            futures.append(pool.submit(run_source, source, bench, context, args))
             if needs_jobs:
                 time.sleep(args.stagger_seconds)
         outcomes = [future.result() for future in futures]
     print(f"all jobs done after {time.monotonic() - started:.0f}s")
 
-    features_dir = args.output_dir / "features"
-    features_dir.mkdir(exist_ok=True)
+    # Each result holds, per task, the probability map and one band per label
+    # draw with every parcel's out-of-fold probability, all computed in openEO.
+    # Read those bands at the parcels (constant over a parcel's pixels).
+    predictions_dir = args.output_dir / "predictions"
+    predictions_dir.mkdir(exist_ok=True)
     tables = {}
     for outcome in outcomes:
         if outcome.raster is None:
             continue
         try:
             table = parcel_features(outcome.raster, parcels)
-            table.to_csv(features_dir / f"{outcome.source.id}.csv.gz")
+            # Band names of cubes with a time step carry a "_<step>" suffix.
+            table = table.drop(columns=[c for c in table.columns if "_probability" in c])
+            table.to_csv(predictions_dir / f"{outcome.source.id}.csv.gz")
             tables[outcome.source.id] = table
-            print(f"[{outcome.source.id}] {table.shape[1]} features per parcel")
+            print(f"[{outcome.source.id}] {table.shape[1]} out-of-fold bands")
         except Exception as error:  # noqa: BLE001
             outcome.error = f"{type(error).__name__}: {error}"
             print(f"[{outcome.source.id}] FAILED to sample: {outcome.error}", file=sys.stderr)
             traceback.print_exc()
 
-    # Score every source on the same parcels: those with at least one finite
-    # feature in every source (a parcel outside a source's coverage is
-    # dropped everywhere rather than favoring the sources that cover it).
-    valid = np.ones(len(parcels), dtype=bool)
-    for table in tables.values():
-        valid &= np.isfinite(table.loc[parcels["parcel_id"]].to_numpy()).any(axis=1)
 
     source_entries = []
     for outcome in outcomes:
@@ -722,7 +775,9 @@ def main() -> None:
                 "id": source.id,
                 "name": source.name,
                 "kind": source.kind,
-                "dimensions": max(dimensions) if dimensions else None,
+                "dimensions": max(dimensions) if dimensions else (
+                    len(BASELINE_BANDS) * 4 if source.kind == "baseline" else None
+                ),
                 "status": "ok" if source.id in tables and not outcome.error else "failed",
                 "error": outcome.error,
                 "cdse_job_id": outcome.statistics.get("cdse_job_id", ""),
@@ -744,7 +799,12 @@ def main() -> None:
     failed_evaluations = []
     for task in bench["tasks"]:
         labels = task_labels(task, parcels)
-        selected = valid & labels.notna().to_numpy()
+        # Score every source on the same parcels: those with an out-of-fold
+        # probability in every draw of every source.
+        selected = labels.notna().to_numpy().copy()
+        for table in tables.values():
+            oof = oof_columns(table, task["id"]).loc[parcels["parcel_id"]].to_numpy()
+            selected &= np.isfinite(oof).all(axis=1)
         evaluated = parcels[selected].reset_index(drop=True)
         y = labels[selected].to_numpy(dtype=int)
         groups = spatial_blocks(evaluated, bench)
@@ -763,9 +823,9 @@ def main() -> None:
             }
             if entry["status"] == "ok":
                 try:
-                    features = tables[entry["id"]].loc[evaluated["parcel_id"]]
-                    result["features"] = int(features.shape[1])
-                    result.update(evaluate(features, y, groups, bench))
+                    oof = oof_columns(tables[entry["id"]], task["id"]).loc[evaluated["parcel_id"]]
+                    result["features"] = entry["dimensions"]
+                    result.update(oof_metrics(oof, y))
                     result["status"] = "ok"
                     print(f"[{task['id']}/{entry['id']}] {result['metrics']}")
                 except Exception as error:  # noqa: BLE001
@@ -810,7 +870,7 @@ def main() -> None:
             "label_draws": bench.get("label_draws", 1),
         },
         "classifier": (
-            "median imputation, standardization and L2 logistic regression "
+            "in openEO: classifier UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression "
             "(class-balanced, C from an inner cross-validation), trained on "
             f"{bench.get('train_fraction', 1.0):.0%} of each fold's training parcels; "
             f"outer cross-validation over {bench['folds']} folds of "
