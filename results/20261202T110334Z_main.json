@@ -1,0 +1,321 @@
+{
+  "schema": 1,
+  "run": {
+    "id": "20261202T110334Z_main",
+    "date": "2026-12-02T11:03:34Z",
+    "ref": "main",
+    "commit": "23a71ec33b1dbf91d926a4b21e0e928153e118ab",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/46863692318",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "task": {
+    "id": "nl_maize_2024",
+    "name": "Maize parcels, Netherlands 2024",
+    "description": "Separate maize from all other grassland and arable parcels declared in the Dutch crop register for 2024, in a 4 x 4 km area of De Peel (Noord-Brabant) with maize, grassland, potatoes and sugar beet.",
+    "positive_class": "maize",
+    "spatial_extent": {
+      "west": 5.812,
+      "south": 51.442,
+      "east": 5.87,
+      "north": 51.478
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "title": "Basisregistratie Gewaspercelen (BRP) 2024, definitief",
+      "publisher": "RVO via PDOK",
+      "license": "Public Domain Mark 1.0",
+      "url": "https://service.pdok.nl/rvo/gewaspercelen/atom/downloads/brpgewaspercelen_definitief_2024.gpkg"
+    },
+    "parcels": 379,
+    "positives": 173,
+    "negatives": 206,
+    "interior_buffer_m": 10,
+    "blocks": 20,
+    "block_size_m": 1000,
+    "folds": 5
+  },
+  "classifier": "median imputation, standardization and L2 logistic regression (class-balanced, C from an inner 5-fold CV); outer cross-validation over 5 folds of 1000 m spatial blocks",
+  "total_credits": 71.0,
+  "duration_seconds": 1320,
+  "results": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612021041384b1983bac79255108021",
+      "credits": 9.0,
+      "cpu": 5400.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 11059200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 102.0,
+      "job_time": 107.0,
+      "features": 64,
+      "metrics": {
+        "accuracy": 0.9736,
+        "sensitivity": 0.9769,
+        "specificity": 0.9709,
+        "balanced_accuracy": 0.9739,
+        "roc_auc": 0.9932
+      },
+      "ci95": {
+        "accuracy": [
+          0.9578,
+          0.9868
+        ],
+        "sensitivity": [
+          0.9529,
+          0.9948
+        ],
+        "specificity": [
+          0.9468,
+          0.9906
+        ],
+        "balanced_accuracy": [
+          0.9572,
+          0.9881
+        ],
+        "roc_auc": [
+          0.9819,
+          0.9996
+        ]
+      }
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120210414248e8bc7970bd35c93198",
+      "credits": 11.0,
+      "cpu": 1002.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 24268800.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 628.0,
+      "job_time": 633.0,
+      "features": 768,
+      "metrics": {
+        "accuracy": 0.5435,
+        "sensitivity": 0.5549,
+        "specificity": 0.534,
+        "balanced_accuracy": 0.5444,
+        "roc_auc": 0.553
+      },
+      "ci95": {
+        "accuracy": [
+          0.496,
+          0.591
+        ],
+        "sensitivity": [
+          0.4817,
+          0.625
+        ],
+        "specificity": [
+          0.4646,
+          0.602
+        ],
+        "balanced_accuracy": [
+          0.4955,
+          0.5908
+        ],
+        "roc_auc": [
+          0.4961,
+          0.6084
+        ]
+      }
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120210414649c8acdd9b1cb59d96a6",
+      "credits": 19.0,
+      "cpu": 2358.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 51056640.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 628.0,
+      "job_time": 634.0,
+      "features": 192,
+      "metrics": {
+        "accuracy": 0.7177,
+        "sensitivity": 0.7457,
+        "specificity": 0.6942,
+        "balanced_accuracy": 0.7199,
+        "roc_auc": 0.7823
+      },
+      "ci95": {
+        "accuracy": [
+          0.6728,
+          0.7625
+        ],
+        "sensitivity": [
+          0.6781,
+          0.8077
+        ],
+        "specificity": [
+          0.6333,
+          0.7537
+        ],
+        "balanced_accuracy": [
+          0.6758,
+          0.7636
+        ],
+        "roc_auc": [
+          0.7384,
+          0.8274
+        ]
+      }
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-261202104152472e9aaf46c2df801dcb",
+      "credits": 6.0,
+      "cpu": 435.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 7219200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 781.0,
+      "job_time": 786.0,
+      "features": 128,
+      "metrics": {
+        "accuracy": 0.9921,
+        "sensitivity": 0.9827,
+        "specificity": 1.0,
+        "balanced_accuracy": 0.9913,
+        "roc_auc": 0.998
+      },
+      "ci95": {
+        "accuracy": [
+          0.9815,
+          1.0
+        ],
+        "sensitivity": [
+          0.96,
+          1.0
+        ],
+        "specificity": [
+          1.0,
+          1.0
+        ],
+        "balanced_accuracy": [
+          0.98,
+          1.0
+        ],
+        "roc_auc": [
+          0.9936,
+          1.0
+        ]
+      }
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120210415749d7bcbfd85ac757536e",
+      "credits": 20.0,
+      "cpu": 2337.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 51763200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1022.0,
+      "job_time": 1029.0,
+      "features": 128,
+      "metrics": {
+        "accuracy": 0.9894,
+        "sensitivity": 0.9827,
+        "specificity": 0.9951,
+        "balanced_accuracy": 0.9889,
+        "roc_auc": 0.996
+      },
+      "ci95": {
+        "accuracy": [
+          0.9763,
+          0.9974
+        ],
+        "sensitivity": [
+          0.9593,
+          1.0
+        ],
+        "specificity": [
+          0.9845,
+          1.0
+        ],
+        "balanced_accuracy": [
+          0.9752,
+          0.9977
+        ],
+        "roc_auc": [
+          0.9876,
+          1.0
+        ]
+      }
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Sentinel-2 L2A quarterly medians",
+      "kind": "baseline",
+      "dimensions": null,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-261202104203470e8deca5203846e5a3",
+      "credits": 6.0,
+      "cpu": 1044.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 9216000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1242.0,
+      "job_time": 1247.0,
+      "features": 40,
+      "metrics": {
+        "accuracy": 0.9842,
+        "sensitivity": 0.9884,
+        "specificity": 0.9806,
+        "balanced_accuracy": 0.9845,
+        "roc_auc": 0.9951
+      },
+      "ci95": {
+        "accuracy": [
+          0.971,
+          0.9947
+        ],
+        "sensitivity": [
+          0.9704,
+          1.0
+        ],
+        "specificity": [
+          0.961,
+          0.9955
+        ],
+        "balanced_accuracy": [
+          0.971,
+          0.9954
+        ],
+        "roc_auc": [
+          0.9867,
+          0.9998
+        ]
+      }
+    }
+  ]
+}
