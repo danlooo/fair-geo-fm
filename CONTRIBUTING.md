@@ -396,6 +396,12 @@ hand. Components in `docs/.vitepress/theme/` are registered globally in
   both `config.mjs` (Markdown plugin) and `index.mjs`
   (`enhanceAppWithTabs`). Use them when a page shows alternative ways to do one
   thing, as `models/model.md.j2` does for the Web editor and Python.
+- `SortableTable.vue` makes the Markdown table in its slot sortable by
+  clicking a column header (used by `benchmarks/index.md.j2`). Leave a blank
+  line after `<SortableTable>` and before `</SortableTable>` so the table is
+  parsed as Markdown. Cells sort by their leading number, `m:ss` durations by
+  seconds and other text alphabetically; `—` sorts last, and rows whose first
+  cell is bold (a total) stay at the bottom.
 - `custom.css` styles these components. `config.mjs` adds the `model-page`
   class to model pages, which widens the content column for the graph viewer.
 
@@ -416,7 +422,8 @@ release.
 
 ### Build and publish
 
-Four workflows carry a commit from validation to publication.
+Four workflows carry a commit from validation to publication; a fifth
+benchmarks the models.
 
 - `build` runs on every push, pull request and `workflow_dispatch`. It renders
   each `models/*/process_graph.json.j2` with its `udf.py` and `config.json` and
@@ -458,6 +465,10 @@ Four workflows carry a commit from validation to publication.
   [openEO credentials](#openeo-credentials-for-the-test-workflow).
 - `publish-release` uploads a release to Zenodo (below). It is triggered by a
   published GitHub release.
+- `benchmark` scores every model's embeddings on one labeled task (see
+  [Benchmarks](#benchmarks)). It runs by hand with `workflow_dispatch` and,
+  for a published release, from `publish-release` after the smoke test; it
+  never blocks the Zenodo upload.
 
 `scripts/build-process-graph.py` and `scripts/publish-release.py` share
 `scripts/process_graphs.py`, which owns template rendering and the `config.json`
@@ -516,6 +527,35 @@ The source archive is exported with `git archive` from the released tag and
 uploaded under the path the GitHub integration would have used, so the record
 is self-contained. The workflow talks to the Zenodo REST API
 (<https://developers.zenodo.org/>) through `scripts/publish-release.py`.
+
+### Benchmarks
+
+`scripts/benchmark.py` runs every model's process graph (rendered as in
+`test-models.py`) plus a Sentinel-2 L2A baseline as parallel CDSE batch jobs
+over the task in `benchmarks/config.json`. It averages each result over the
+labeled parcels in `benchmarks/labels.geojson` and evaluates every source with
+the same linear probe: median imputation, standardization and a class-balanced
+L2 logistic regression. The probe is cross-validated over spatial blocks and
+reports accuracy, sensitivity, specificity, balanced accuracy and ROC AUC with
+bootstrap intervals, plus each job's CDSE credits.
+
+The task is sized for about 15 minutes and a few hundred credits per run, so a
+weekly run fits a 10,000-credit monthly quota. Check `total_credits` in the
+first results and shrink `spatial_extent` if a run costs more.
+
+- `benchmarks/labels.geojson` is committed. It is extracted once from the Dutch
+  crop register by `uv run scripts/build-benchmark-labels.py`, which reads only
+  the task area from the multi-GB GeoPackage over HTTP range requests. Rerun it
+  after changing the area, crop codes or filters in `config.json`.
+- The workflow commits `results/<run-id>.json` to the orphan
+  `benchmark-results` branch and dispatches `publish-staging`.
+  `prepare-docs.mjs` renders those runs on the Benchmarks page of every
+  version from `benchmarks/index.md.j2`; set `DOCS_BENCHMARK_RESULTS_DIR` to a
+  directory of result files to preview a local run with `npm run dev`.
+- Run it locally with the credentials of the test workflow:
+  `uv run scripts/benchmark.py --output-dir benchmark-output`. `--model`
+  restricts the models, and `--reuse` re-evaluates downloaded rasters without
+  using credits.
 
 ### openEO credentials for the test workflow
 

@@ -1,0 +1,187 @@
+name: benchmark
+
+# Benchmark the embeddings of every model on one labeled classification task
+# (benchmarks/config.json) on CDSE, next to a Sentinel-2 baseline, with the
+# same simple classifier for every source. See scripts/benchmark.py.
+#
+# The run is sized for about 15 minutes and a few hundred CDSE credits: one
+# small area, one batch job per model, all jobs in parallel.
+#
+# Triggers: by hand from the Actions tab, and from publish-release.yml after
+# the release smoke test passed (no `release` trigger here, so publish-release
+# stays the single release entry point and the benchmark does not compete
+# with the smoke test for the CDSE account).
+#
+# Results are committed as results/<run-id>.json to the orphan branch
+# `benchmark-results`, which scripts/prepare-docs.mjs renders on the
+# Benchmarks page; the workflow then dispatches publish-staging to rebuild the
+# site. A failed model still publishes the other models' results and shows up
+# as failed on the page.
+#
+# Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
+# repository secrets also used by test.yml.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to benchmark (a release tag when called from publish-release)"
+        required: false
+        type: string
+        default: ""
+      models:
+        description: "Comma-separated model directories (empty = all)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit the results and rebuild the Benchmarks page"
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      OPENEO_AUTH_CLIENT_ID:
+        required: true
+      OPENEO_AUTH_CLIENT_SECRET:
+        required: true
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to benchmark (default: the branch selected in the UI)"
+        required: false
+        type: string
+        default: ""
+      models:
+        description: "Comma-separated model directories (empty = all)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit the results and rebuild the Benchmarks page"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  # Push to the benchmark-results branch.
+  contents: write
+  # Dispatch publish-staging to rebuild the Benchmarks page.
+  actions: write
+
+jobs:
+  benchmark:
+    name: benchmark models
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # One CDSE service account: never run two benchmarks at once.
+    concurrency:
+      group: benchmark
+      cancel-in-progress: false
+    env:
+      REF: ${{ inputs.ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Run the benchmark
+        env:
+          OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
+          OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+          OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
+          OPENEO_BACKEND: https://openeo.dataspace.copernicus.eu
+          MODELS: ${{ inputs.models }}
+        run: |
+          set -euo pipefail
+          args=(--version "$REF" --output-dir benchmark-output --timeout-minutes 30)
+          IFS=',' read -ra selected <<< "$MODELS"
+          for model in "${selected[@]}"; do
+            model="$(echo "$model" | xargs)"
+            [ -n "$model" ] && args+=(--model "$model")
+          done
+          uv run scripts/benchmark.py "${args[@]}"
+
+      - name: Summarize
+        if: always() && hashFiles('benchmark-output/results.json') != ''
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          doc = json.load(open("benchmark-output/results.json"))
+          task = doc["task"]
+          print(f"### {task['name']}\n")
+          print(f"{task['parcels']} parcels ({task['positives']} {task['positive_class']}), "
+                f"{doc['total_credits']} credits, {doc['duration_seconds']} s\n")
+          print("| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | AUC | Credits | CPU | Memory | Wall time (s) |")
+          print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+          def show(value, unit=""):
+              return "—" if value is None else f"{value} {unit}".strip()
+          for r in doc["results"]:
+              m = r.get("metrics") or {}
+              cells = [f"{m[k]:.3f}" if m.get(k) is not None else "—" for k in
+                       ("accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc")]
+              cells += [show(r.get("credits")), show(r.get("cpu"), r.get("cpu_unit", "")),
+                        show(r.get("memory"), r.get("memory_unit", "")), show(r.get("job_time"))]
+              name = r["name"] if r["status"] == "ok" else f"{r['name']} (failed)"
+              print(f"| {name} | {' | '.join(cells)} |")
+          PY
+
+      # Rasters are large and reproducible; keep the parcel features, results
+      # and job statistics for inspection.
+      - name: Upload benchmark output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-output
+          path: |
+            benchmark-output/results.json
+            benchmark-output/features/
+          if-no-files-found: ignore
+
+      - name: Commit results to the benchmark-results branch
+        id: commit
+        if: always() && inputs.publish && hashFiles('benchmark-output/results.json') != ''
+        env:
+          BRANCH: benchmark-results
+        run: |
+          set -euo pipefail
+          run_id="$(python3 -c 'import json; print(json.load(open("benchmark-output/results.json"))["run"]["id"])')"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          worktree="$RUNNER_TEMP/benchmark-results"
+          if git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+            git worktree add --detach "$worktree" "origin/$BRANCH"
+          else
+            # First run: start an orphan branch that only holds results.
+            git worktree add --detach "$worktree" HEAD
+            git -C "$worktree" switch --orphan "$BRANCH"
+            printf '%s\n' \
+              "# Benchmark results" \
+              "" \
+              "Written by \`.github/workflows/benchmark.yml\` on the default branch," \
+              "one JSON file per run under \`results/\`. Rendered on the Benchmarks" \
+              "page of the documentation site by \`scripts/prepare-docs.mjs\`." \
+              > "$worktree/README.md"
+          fi
+          mkdir -p "$worktree/results"
+          cp benchmark-output/results.json "$worktree/results/$run_id.json"
+          git -C "$worktree" add README.md results
+          git -C "$worktree" commit -m "Add benchmark results $run_id"
+          for attempt in 1 2 3; do
+            if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
+              exit 0
+            fi
+            git -C "$worktree" fetch origin "$BRANCH"
+            git -C "$worktree" rebase FETCH_HEAD
+          done
+          echo "could not push to $BRANCH" >&2
+          exit 1
+
+      - name: Rebuild the documentation site
+        if: always() && steps.commit.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run publish-staging.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "${{ github.event.repository.default_branch }}"

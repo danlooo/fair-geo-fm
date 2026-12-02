@@ -2,7 +2,9 @@
 // Materialize the VitePress source tree for @viteplus/versions.
 //
 // The canonical pages stay where they belong in the repository (index.md,
-// guide/, models/model.md.j2, CONTRIBUTING.md). The versioning plugin
+// guide/, models/model.md.j2, benchmarks/index.md.j2, CONTRIBUTING.md). The
+// Benchmarks page is filled from the `benchmark-results` branch (see
+// loadBenchmarkRuns). The versioning plugin
 // expects one folder per version, so this script copies those pages into
 //
 //   docs/src/                 the current version (the newest v* tag)
@@ -962,6 +964,264 @@ function renderTemplate(text, values, source) {
   return render(text, values);
 }
 
+// Benchmark runs are written by .github/workflows/benchmark.yml as
+// results/<run-id>.json on this orphan branch, which holds no site. They
+// describe the published models rather than one documentation version, so
+// every version's Benchmarks page lists the same runs. Set
+// DOCS_BENCHMARK_RESULTS_DIR to read result files from a local directory
+// instead, e.g. to preview a local scripts/benchmark.py run.
+const benchmarkBranch = "benchmark-results";
+
+function loadBenchmarkRuns() {
+  const documents = [];
+  const directory = process.env.DOCS_BENCHMARK_RESULTS_DIR;
+  if (directory) {
+    const root = resolve(directory);
+    for (const file of filesBelow(root)) {
+      if (file.endsWith(".json")) {
+        documents.push([file, readFileSync(join(root, file), "utf8")]);
+      }
+    }
+  } else {
+    const ref = [`origin/${benchmarkBranch}`, benchmarkBranch].find(hasRef);
+    if (!ref) {
+      warn(`no ${benchmarkBranch} branch; the Benchmarks page lists no runs`);
+      return [];
+    }
+    const files = git(["ls-tree", "-r", "--name-only", ref, "--", "results"])
+      .split("\n")
+      .filter((file) => file.endsWith(".json"));
+    for (const file of files) {
+      documents.push([file, git(["show", `${ref}:${file}`])]);
+    }
+  }
+
+  const runs = [];
+  for (const [file, text] of documents) {
+    try {
+      const run = JSON.parse(text);
+      if (typeof run?.run?.date !== "string" || !Array.isArray(run.results)) {
+        throw new Error("not a benchmark result");
+      }
+      runs.push(run);
+    } catch (error) {
+      warn(`skipping benchmark result ${file}: ${error.message}`);
+    }
+  }
+  runs.sort((a, b) => b.run.date.localeCompare(a.run.date));
+  console.log(`prepare-docs: read ${runs.length} benchmark run(s)`);
+  return runs;
+}
+
+// Text for Markdown prose and for a table cell (no column separators). Inline
+// code shows entities literally, so it only drops the backticks.
+function prose(value) {
+  return escapeHtml(value ?? "");
+}
+
+function cell(value) {
+  return prose(value).replace(/\|/g, "\\|");
+}
+
+function code(value) {
+  return String(value ?? "").replace(/[`|]/g, "");
+}
+
+function isNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function formatMetric(value, interval) {
+  if (!isNumber(value)) return "—";
+  const text = value.toFixed(2);
+  if (!Array.isArray(interval) || !interval.every(isNumber)) return text;
+  return `${text}<br><small>${interval[0].toFixed(2)}–${interval[1].toFixed(2)}</small>`;
+}
+
+// CDSE reports job usage integrated over time: CPU in cpu-seconds and memory
+// in mb-seconds. Hours read better; other units are shown as reported.
+function formatUsage(value, unit) {
+  if (!isNumber(value)) return "—";
+  const normalized = String(unit ?? "").toLowerCase();
+  if (normalized === "cpu-seconds") return `${(value / 3600).toFixed(2)} CPU-h`;
+  if (normalized === "mb-seconds") {
+    return `${(value / 1024 / 3600).toFixed(2)} GB-h`;
+  }
+  return `${value} ${cell(unit)}`.trim();
+}
+
+function formatDuration(seconds) {
+  if (!isNumber(seconds)) return "—";
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")} min`;
+}
+
+function formatCredits(value) {
+  return isNumber(value) ? value.toFixed(1) : "—";
+}
+
+// Sum a usage column; values in different units are not added up.
+function usageTotal(results, valueKey, unitKey) {
+  const used = results.filter((result) => isNumber(result[valueKey]));
+  if (used.length === 0) return { value: null, unit: "" };
+  const units = new Set(used.map((result) => result[unitKey] ?? ""));
+  if (units.size > 1) return { value: null, unit: "" };
+  return {
+    value: used.reduce((sum, result) => sum + result[valueKey], 0),
+    unit: [...units][0],
+  };
+}
+
+function formatDate(value) {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value ?? "");
+  return match ? `${match[1]} ${match[2]} UTC` : cell(value);
+}
+
+function runLink(run) {
+  return typeof run.run_url === "string" && /^https:\/\//.test(run.run_url)
+    ? `[workflow run](${run.run_url})`
+    : "local run";
+}
+
+const repositoryUrl = "https://github.com/danlooo/fair-geo-fm";
+
+// Values for benchmarks/index.md.j2. The page shows the newest run in full and
+// the balanced accuracy of every earlier one. Every key is always present, so
+// the template renders the same way with and without runs.
+function benchmarkTemplateValues(runs) {
+  const latest = runs[0];
+  const balanced = (result) => result?.metrics?.balanced_accuracy;
+  const ordered = (results) =>
+    [...results].sort(
+      (a, b) =>
+        Number(b.status === "ok") - Number(a.status === "ok") ||
+        (balanced(b) ?? -1) - (balanced(a) ?? -1),
+    );
+
+  const values = {
+    has_runs: runs.length > 0,
+    latest: {
+      date: "",
+      ref: "",
+      commit: "",
+      commit_url: "",
+      run_link: "",
+      task_name: "",
+      task_description: "",
+      positive_class: "",
+      parcels: "",
+      positives: "",
+      negatives: "",
+      interior_buffer_m: "",
+      blocks: "",
+      block_size_m: "",
+      folds: "",
+      extent: "",
+      period: "",
+      label_source: "",
+      labels_url: "",
+      total_credits: "",
+      duration: "",
+      rows: [],
+      usage: [],
+      usage_total: {
+        credits: "",
+        cpu: "",
+        memory: "",
+        processing_time: "",
+        job_time: "",
+      },
+    },
+    history: [],
+  };
+  if (!latest) return values;
+
+  const task = latest.task ?? {};
+  const extent = task.spatial_extent ?? {};
+  const source = task.label_source ?? {};
+  const commit = typeof latest.run.commit === "string" ? latest.run.commit : "";
+  values.latest = {
+    date: formatDate(latest.run.date),
+    ref: code(latest.run.ref),
+    commit: prose(commit.slice(0, 7)),
+    commit_url: /^[0-9a-f]{40}$/.test(commit)
+      ? `${repositoryUrl}/commit/${commit}`
+      : repositoryUrl,
+    run_link: runLink(latest.run),
+    task_name: prose(task.name),
+    task_description: prose(task.description),
+    positive_class: prose(task.positive_class),
+    parcels: prose(task.parcels),
+    positives: prose(task.positives),
+    negatives: prose(task.negatives),
+    interior_buffer_m: prose(task.interior_buffer_m),
+    blocks: prose(task.blocks),
+    block_size_m: prose(task.block_size_m),
+    folds: prose(task.folds),
+    extent: ["west", "south", "east", "north"]
+      .map((key) => prose(extent[key]))
+      .join(", "),
+    period: (task.temporal_extent ?? []).map(prose).join(" to "),
+    label_source: /^https:\/\//.test(source.url ?? "")
+      ? `[${prose(source.title)}](${source.url}) (${prose(source.publisher)}, ${prose(source.license)})`
+      : prose(source.title),
+    labels_url: `${repositoryUrl}/blob/${commit || "main"}/benchmarks/labels.geojson`,
+    total_credits: formatCredits(latest.total_credits),
+    duration: formatDuration(latest.duration_seconds),
+    usage: ordered(latest.results).map((result) => ({
+      name: cell(result.name),
+      credits: formatCredits(result.credits),
+      cpu: formatUsage(result.cpu, result.cpu_unit),
+      memory: formatUsage(result.memory, result.memory_unit),
+      processing_time: formatDuration(result.processing_time),
+      job_time: formatDuration(result.job_time),
+    })),
+    usage_total: (() => {
+      const cpu = usageTotal(latest.results, "cpu", "cpu_unit");
+      const memory = usageTotal(latest.results, "memory", "memory_unit");
+      const processing = usageTotal(latest.results, "processing_time", "");
+      return {
+        credits: formatCredits(latest.total_credits),
+        cpu: formatUsage(cpu.value, cpu.unit),
+        memory: formatUsage(memory.value, memory.unit),
+        processing_time: formatDuration(processing.value),
+        // The jobs run in parallel: the run's own duration, not a sum.
+        job_time: formatDuration(latest.duration_seconds),
+      };
+    })(),
+    rows: ordered(latest.results).map((result) => {
+      const ok = result.status === "ok";
+      const metric = (name) =>
+        ok ? formatMetric(result.metrics?.[name], result.ci95?.[name]) : "—";
+      const label = result.kind === "baseline" ? " <small>(baseline)</small>" : "";
+      return {
+        name: `${cell(result.name)}${label}${ok ? "" : " <small>(failed)</small>"}`,
+        features: ok ? cell(result.features) : "—",
+        accuracy: metric("accuracy"),
+        sensitivity: metric("sensitivity"),
+        specificity: metric("specificity"),
+        balanced_accuracy: metric("balanced_accuracy"),
+        roc_auc: metric("roc_auc"),
+      };
+    }),
+  };
+  values.history = runs.slice(0, 20).map((run) => ({
+    date: formatDate(run.run.date),
+    ref: code(run.run.ref),
+    run_link: runLink(run.run),
+    credits: formatCredits(run.total_credits),
+    duration: formatDuration(run.duration_seconds),
+    summary: ordered(run.results)
+      .map((result) =>
+        result.status === "ok" && isNumber(balanced(result))
+          ? `${cell(result.name)} ${balanced(result).toFixed(2)}`
+          : `${cell(result.name)} failed`,
+      )
+      .join(" · "),
+  }));
+  return values;
+}
+
 // Map canonical repository paths to site paths for one version.
 // The shared model template is the source of truth for every model page, so it
 // becomes each model's index.md; VitePress serves them as directory indexes.
@@ -989,6 +1249,14 @@ function sitePages(root, version) {
   }
 
   add("CONTRIBUTING.md", "contributing.md");
+
+  // The navbar links every version to its Benchmarks page, so refs that
+  // predate the page get the working tree's template; the runs it lists are
+  // the same for every version anyway.
+  const benchmarks = [root, repoRoot]
+    .map((base) => join(base, "benchmarks", "index.md.j2"))
+    .find((file) => existsSync(file));
+  if (benchmarks) pages.set(join("benchmarks", "index.md"), benchmarks);
   return pages;
 }
 
@@ -1003,6 +1271,8 @@ function writeTree(root, pages, destination, version) {
       if (from.endsWith(".md.j2")) {
         if (to === "models/index.md") {
           text = renderModelsIndex(text, from, version);
+        } else if (to === join("benchmarks", "index.md")) {
+          text = renderTemplate(text, { benchmark: benchmarkValues }, from);
         } else {
           const model = to.split("/")[1];
           const dir = join(root, "models", model);
@@ -1034,6 +1304,8 @@ function refsToArchive() {
     .split("\n")
     .filter((name) => name && name !== "HEAD");
   for (const name of branches) {
+    // The results branch holds data for the Benchmarks page, not a site.
+    if (name === benchmarkBranch) continue;
     if (name !== currentVersion) refs.set(name, `origin/${name}`);
   }
 
@@ -1092,6 +1364,9 @@ function writeCurrentVersionFrom(ref) {
 // Resolve the version records before rendering pages, so a tag's README links
 // to that tag's record and DOI rather than the concept/root DOI.
 const zenodoReleases = await fetchZenodoReleases();
+
+// Read once: every version renders the same runs on its Benchmarks page.
+const benchmarkValues = benchmarkTemplateValues(loadBenchmarkRuns());
 
 // The navbar STAC link follows the version being viewed: a released tag opens
 // the catalog in its Zenodo record, while main and unresolved/archived refs use

@@ -1,0 +1,40 @@
+{
+  "id": "nl_maize_2024",
+  "name": "Maize parcels, Netherlands 2024",
+  "description": "Separate maize from all other grassland and arable parcels declared in the Dutch crop register for 2024, in a 4 x 4 km area of De Peel (Noord-Brabant) with maize, grassland, potatoes and sugar beet.",
+  "positive_class": "maize",
+  "spatial_extent": {
+    "west": 5.812,
+    "south": 51.442,
+    "east": 5.87,
+    "north": 51.478
+  },
+  "temporal_extent": [
+    "2024-01-01",
+    "2025-01-01"
+  ],
+  "projection": 32631,
+  "labels": "labels.geojson",
+  "label_source": {
+    "title": "Basisregistratie Gewaspercelen (BRP) 2024, definitief",
+    "publisher": "RVO via PDOK",
+    "license": "Public Domain Mark 1.0",
+    "url": "https://service.pdok.nl/rvo/gewaspercelen/atom/downloads/brpgewaspercelen_definitief_2024.gpkg"
+  },
+  "categories": [
+    "Grasland",
+    "Bouwland"
+  ],
+  "positive_crop_codes": [
+    259,
+    316,
+    317,
+    1935
+  ],
+  "interior_buffer_m": 10,
+  "min_area_ha": 0.25,
+  "block_size_m": 1000,
+  "folds": 5,
+  "bootstrap": 1000,
+  "seed": 0
+}

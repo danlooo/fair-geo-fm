@@ -139,8 +139,29 @@
  * The doubled class raises specificity above the scoped default rule.
  */
 .model-page .VPDoc:not(.has-sidebar) .content.content,
-.model-page .VPDoc.has-aside .content-container.content-container {
+.model-page .VPDoc.has-aside .content-container.content-container,
+.benchmark-page .VPDoc:not(.has-sidebar) .content.content,
+.benchmark-page .VPDoc.has-aside .content-container.content-container {
   max-width: 832px;
+}
+
+/* Benchmark tables: compact, so seven numeric columns fit next to the aside;
+   a value with its interval underneath, never broken inside a number. */
+.benchmark-page .vp-doc table {
+  font-size: 13px;
+}
+
+.benchmark-page .vp-doc th,
+.benchmark-page .vp-doc td {
+  padding: 6px 10px;
+}
+
+.benchmark-page .vp-doc td {
+  white-space: nowrap;
+}
+
+.benchmark-page .vp-doc td:first-child {
+  white-space: normal;
 }
 
 /**
@@ -337,4 +358,38 @@
 .vp-doc .dummy-button .fas {
   flex: none;
   vertical-align: middle;
+}
+/* SortableTable.vue: column headers become buttons with a sort indicator;
+   aria-sort on the header carries the state. */
+.vp-doc .sortable-table .sortable-table-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.vp-doc .sortable-table .sortable-table-button::after {
+  content: "↕";
+  margin-left: 0.3em;
+  font-size: 0.85em;
+  opacity: 0.35;
+}
+
+.vp-doc .sortable-table th[aria-sort="ascending"] .sortable-table-button::after {
+  content: "▲";
+  opacity: 0.8;
+}
+
+.vp-doc .sortable-table th[aria-sort="descending"] .sortable-table-button::after {
+  content: "▼";
+  opacity: 0.8;
+}
+
+.vp-doc .sortable-table .sortable-table-button:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+  border-radius: 2px;
 }

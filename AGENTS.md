@@ -28,7 +28,8 @@ the published catalog. Publishes to two targets with the same layout:
 | [scripts/](scripts/) | Build, validate and publish tooling. PEP 723 inline dependencies; run with `uv run`. |
 | [docs/](docs/) | VitePress site. `docs/.vitepress/` (config, theme) is hand-maintained; `docs/src/`, `docs/public/`, `docs/archive/` are generated. |
 | [stac/](stac/) | Generated STAC catalog. Git-ignored, never committed. |
-| [.github/workflows/](.github/workflows/) | `build` (validation), `test` (runs examples on CDSE), `publish-staging`, `publish-release`. |
+| [benchmarks/](benchmarks/) | Benchmark task (`config.json`), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`) and the Benchmarks page template (`index.md.j2`). Results live on the orphan `benchmark-results` branch. |
+| [.github/workflows/](.github/workflows/) | `build` (validation), `test` (runs examples on CDSE), `benchmark` (scores embeddings on CDSE), `publish-staging`, `publish-release`. |
 
 A model directory with a `process_graph.json.j2` contains:
 
@@ -84,6 +85,13 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/test-models.py --model alphaearth \
     --client web --client python --client r
 
+# Benchmark every model on the task in benchmarks/ (needs credentials; ~15 min)
+OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
+    uv run scripts/benchmark.py --output-dir benchmark-output
+
+# Re-extract the benchmark labels after changing benchmarks/config.json
+uv run scripts/build-benchmark-labels.py
+
 # Preview / build the documentation site
 npm ci
 npm run dev      # prepares versioned pages, then vitepress dev
@@ -103,6 +111,7 @@ without them, validate with the `--check` commands above.
 | `models/*/stac.json` | `runtimes/*/dependencies.zip` |
 | `models/model.md.j2`, `models/index.md.j2` | `models/*/index.md` (rendered) |
 | `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/archive/`, `docs/.vitepress/{current-version,stac-bases,zenodo-records}.json` |
+| `benchmarks/config.json`, `benchmarks/index.md.j2` | `benchmark-output/`, the `benchmark-results` branch (written by CI) |
 | `runtimes/*/requirements.txt` | `checksums.sha256` |
 | `scripts/export-*-onnx.py`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |
 

@@ -15,6 +15,9 @@ weights/
 .venv-export/
 checksums.sha256
 
+# Rasters, parcel features and results written by scripts/benchmark.py.
+benchmark-output/
+
 # Downloaded GitHub Actions artifacts, not sources.
 dependency-archives/
 github-pages/
@@ -33,3 +36,4 @@ docs/public/
 docs/.vitepress/current-version.json
 docs/.vitepress/stac-bases.json
 docs/.vitepress/zenodo-records.json
+

@@ -14,6 +14,7 @@ import ZenodoLink from "./ZenodoLink.vue";
 import ZenodoNavLink from "./ZenodoNavLink.vue";
 import ProcessGraph from "./ProcessGraph.vue";
 import ModelFilter from "./ModelFilter.vue";
+import SortableTable from "./SortableTable.vue";
 
 // Also installs the components for the `::: tabs` blocks enabled in config.mjs,
 // so a page can show e.g. the web-editor and Python variants of one example.
@@ -37,6 +38,7 @@ export default {
     app.component("VersionSwitcher", VersionSwitcher);
     app.component("ProcessGraph", ProcessGraph);
     app.component("ModelFilter", ModelFilter);
+    app.component("SortableTable", SortableTable);
     installVersionFallback(router, siteData);
   },
 };
