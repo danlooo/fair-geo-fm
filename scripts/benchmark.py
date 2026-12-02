@@ -83,6 +83,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import rasterio.features
+import requests
 import scipy.sparse
 import xarray as xr
 from affine import Affine
@@ -179,10 +180,39 @@ def model_parameters(config: dict, task: dict) -> dict:
     return values
 
 
+def wait_for_archives(source: Source, graph: dict, attempts: int = 8, delay: float = 30) -> None:
+    """Fail before submitting when a runtime or model archive is not published.
+
+    CDSE downloads the ``udf-dependency-archives`` when the job starts, so a
+    missing archive fails the job only after it was queued (and billed). The
+    staging site is briefly published without them while publish-staging
+    redeploys, so retry for a few minutes before giving up.
+    """
+    options = graph.get("default_job_options") or {}
+    urls = [url.split("#", 1)[0] for url in options.get("udf-dependency-archives", [])]
+    for url in urls:
+        for attempt in range(1, attempts + 1):
+            try:
+                response = requests.head(url, allow_redirects=True, timeout=30)
+                problem = None if response.ok else f"HTTP {response.status_code}"
+            except requests.RequestException as error:
+                problem = str(error)
+            if problem is None:
+                break
+            if attempt == attempts:
+                raise RuntimeError(
+                    f"{url} is not available ({problem}); is the staging site "
+                    "published with its runtime and model archives?"
+                )
+            print(f"[{source.id}] {url} not available ({problem}); retrying in {delay:.0f}s")
+            time.sleep(delay)
+
+
 def create_model_job(connection, source: Source, task: dict, args):
     _text, graph, _url, _archive = render(
         source.process_dir, args.base_url, version=args.version
     )
+    wait_for_archives(source, graph)
     process_graph = test_models.substitute_parameters(
         graph["process_graph"], model_parameters(source.config, task)
     )

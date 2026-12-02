@@ -443,8 +443,11 @@ benchmarks the models.
   rebuilds the same archives from the released tag before uploading.
 - `publish-staging` deploys the documentation site to GitHub Pages. It is triggered by a
   completed `build` run, refuses to publish unless that run was a successful
-  push build for the commit, and takes the runtime archives from the build's
-  artifact.
+  push build, and takes the runtime archives from the build's artifact. It
+  publishes the default branch's current head, so when a later push has moved
+  the branch and that head's build has not succeeded yet, it skips and leaves
+  the deployment to that build; otherwise the site would go out without
+  runtime and model archives and every UDF model on staging would fail.
 - `test` runs the documented openEO example of every model against CDSE
   (`scripts/test-models.py`). A second job runs the usage examples that
   `models/model.md.j2` documents for the Web editor, Python and R clients,
