@@ -38,12 +38,6 @@ another column. The small range under each value is its 95% bootstrap
 interval over parcels.
 
 {% for task in benchmark.latest.tasks %}
-### {{ task.name }}
-
-{{ task.description }} Positive class: {{ task.positive_class }}
-({{ task.positives }} parcels); negative class: {{ task.negative_class }}
-({{ task.negatives }} parcels), in {{ task.blocks }} spatial blocks.
-
 <SortableTable>
 
 {{ task.table }}
