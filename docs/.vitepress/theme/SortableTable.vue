@@ -21,8 +21,17 @@
 // Cells compare by their leading number ("0.91", "1.17 CPU-h"),
 // "m:ss" durations by seconds, ISO dates and other text alphabetically. Empty
 // cells ("—") always sort last. Rows whose first cell is bold, such as a
-// total, stay at the bottom.
+// total, stay at the bottom. `sorted` and `direction` name the column the
+// rendered rows are already sorted by, e.g.
+// <SortableTable sorted="ROC AUC" direction="descending">.
 import { onMounted, ref } from "vue";
+
+// The column the server-rendered rows are already sorted by, so its header
+// shows the sort indicator from the start (header text and direction).
+const props = defineProps({
+  sorted: { type: String, default: "" },
+  direction: { type: String, default: "descending" },
+});
 
 const root = ref(null);
 const MISSING = new Set(["", "—", "–", "-"]);
@@ -89,7 +98,11 @@ onMounted(() => {
     button.className = "sortable-table-button";
     while (header.firstChild) button.appendChild(header.firstChild);
     header.appendChild(button);
-    header.setAttribute("aria-sort", "none");
+    const initial =
+      props.sorted && button.textContent.trim() === props.sorted
+        ? props.direction
+        : "none";
+    header.setAttribute("aria-sort", initial);
 
     button.addEventListener("click", () => {
       const current = header.getAttribute("aria-sort");

@@ -36,12 +36,12 @@ The [methods](#methods) give the data and exact settings.
 {{ benchmark.latest.trigger }} run on {{ benchmark.latest.date }} for
 `{{ benchmark.latest.ref }}`
 ([{{ benchmark.latest.commit }}]({{ benchmark.latest.commit_url }}), {{ benchmark.latest.run_link }}).
-Sources are sorted by balanced accuracy; click a column header to sort by
-another column. The second line of each value is
+Sources are sorted by ROC AUC; click a column header to sort by another
+column. The second line of each value is
 {{ benchmark.latest.uncertainty }}.
 
 {% for task in benchmark.latest.tasks %}
-<SortableTable>
+<SortableTable sorted="ROC AUC" direction="descending">
 
 {{ task.table }}
 
@@ -50,9 +50,10 @@ another column. The second line of each value is
 {% endfor %}
 ## Resource usage
 
-What each CDSE batch job of this run used, as reported by the back-end.
+What each CDSE batch job of this run used, as reported by the back-end,
+cheapest first.
 
-<SortableTable>
+<SortableTable sorted="openEO credits" direction="ascending">
 
 | Source | openEO credits | CPU | Memory | Processing time |
 | --- | --: | --: | --: | --: |
@@ -113,14 +114,4 @@ GB-hours). Processing time is the back-end's own runtime without queueing.
 | Balanced accuracy | Mean of sensitivity and specificity; robust to class imbalance |
 | ROC AUC | Ranking quality of the predicted probabilities, independent of the 0.5 threshold |
 
-## Earlier runs
-
-Balanced accuracy per source, with the openEO credits and duration of
-each run.
-
-| Date | Trigger | Ref | Run | openEO credits | Duration | Balanced accuracy |
-| --- | --- | --- | --- | --: | --: | --- |
-{% for run in benchmark.history %}
-| {{ run.date }} | {{ run.trigger }} | `{{ run.ref }}` | {{ run.run_link }} | {{ run.credits }} | {{ run.duration }} | {{ run.summary }} |
-{% endfor %}
 {% endif %}

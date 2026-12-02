@@ -1083,36 +1083,20 @@ function isReleaseVersion(version) {
   return /^v\d+(?:\.\d+)*$/.test(version ?? "");
 }
 
-function compareReleaseVersions(a, b) {
-  const x = a.slice(1).split(".").map(Number);
-  const y = b.slice(1).split(".").map(Number);
-  for (let index = 0; index < Math.max(x.length, y.length); index += 1) {
-    const difference = (x[index] ?? 0) - (y[index] ?? 0);
-    if (difference) return difference;
-  }
-  return 0;
-}
-
 // Runs written before the trigger was recorded were all started by hand.
 function runTrigger(run) {
   return run.run?.trigger === "release" ? "release" : "manual";
 }
 
-// Which runs a version's Benchmarks page shows. A manual run is a development
+// Which run a version's Benchmarks page shows. A manual run is a development
 // result: it appears on main (and on the page of the branch it ran on), never
-// on a release. A release tag shows only the run its own release triggered,
-// with the release runs of earlier versions as history.
+// on a release. A release tag shows only the run its own release triggered.
 function benchmarkRunsFor(version) {
   if (isReleaseVersion(version)) {
-    const releases = benchmarkRuns.filter(
-      (run) =>
-        runTrigger(run) === "release" &&
-        isReleaseVersion(run.run.ref) &&
-        compareReleaseVersions(run.run.ref, version) <= 0,
-    );
     return {
-      latest: releases.find((run) => run.run.ref === version),
-      history: releases,
+      latest: benchmarkRuns.find(
+        (run) => runTrigger(run) === "release" && run.run.ref === version,
+      ),
       empty:
         "No benchmark has been published for this release. Only a run " +
         "triggered by publishing the release appears on its pages; manual " +
@@ -1125,7 +1109,6 @@ function benchmarkRunsFor(version) {
       : benchmarkRuns.filter((run) => run.run.ref === version);
   return {
     latest: runs[0],
-    history: runs,
     empty:
       "No benchmark run has been published yet. Start the `benchmark` " +
       "workflow from the repository's Actions tab, or publish a release.",
@@ -1155,16 +1138,21 @@ function normalizeRun(run) {
   };
 }
 
-const balancedAccuracy = (result) => result?.metrics?.balanced_accuracy;
-
-// Successful sources first, best balanced accuracy first.
-function orderedResults(results) {
-  return [...(results ?? [])].sort(
-    (a, b) =>
-      Number(b.status === "ok") - Number(a.status === "ok") ||
-      (balancedAccuracy(b) ?? -1) - (balancedAccuracy(a) ?? -1),
-  );
+// Default row order of the tables (readers can re-sort them): results by
+// ROC AUC, best first; resource usage by openEO credits, cheapest first.
+// Rows without the value (a failed source) go last.
+function orderedBy(rows, value, direction) {
+  return [...(rows ?? [])].sort((a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (!isNumber(x) || !isNumber(y)) return Number(!isNumber(x)) - Number(!isNumber(y));
+    return direction === "ascending" ? x - y : y - x;
+  });
 }
+
+const rocAuc = (result) =>
+  result.status === "ok" ? result.metrics?.roc_auc : undefined;
+const openeoCredits = (result) => result.credits;
 
 // A source's name, linked to its model page when the version being rendered
 // has that page (an older version may predate the model; the baseline has
@@ -1180,7 +1168,7 @@ function sourceName(result, modelPages) {
 // One task's metrics as a Markdown table. The template cannot nest loops, so
 // the rows of every task are rendered here.
 function resultsTable(results, modelPages) {
-  const rows = orderedResults(results).map((result) => {
+  const rows = orderedBy(results, rocAuc, "descending").map((result) => {
     const ok = result.status === "ok";
     const metric = (name) =>
       ok
@@ -1209,10 +1197,9 @@ const METRIC_COLUMNS = [
   "roc_auc",
 ];
 
-// Values for benchmarks/index.md.j2. The page shows the selected run in full
-// and the balanced accuracy of every listed run. Every key is always present,
-// so the template renders the same way with and without runs.
-function benchmarkTemplateValues({ latest, history, empty }, modelPages = new Set()) {
+// Values for benchmarks/index.md.j2: the selected run in full. Every key is
+// always present, so the template renders the same way with and without runs.
+function benchmarkTemplateValues({ latest, empty }, modelPages = new Set()) {
   const values = {
     has_runs: Boolean(latest),
     empty_message: empty,
@@ -1238,7 +1225,6 @@ function benchmarkTemplateValues({ latest, history, empty }, modelPages = new Se
       tasks: [],
       usage: [],
     },
-    history: [],
   };
   if (!latest) return values;
 
@@ -1287,7 +1273,7 @@ function benchmarkTemplateValues({ latest, history, empty }, modelPages = new Se
       blocks: prose(task.blocks),
       table: resultsTable(task.results, modelPages),
     })),
-    usage: orderedResults(latest.sources).map((result) => ({
+    usage: orderedBy(latest.sources, openeoCredits, "ascending").map((result) => ({
       name: sourceName(result, modelPages),
       credits: formatCredits(result.credits),
       cpu: formatUsage(result.cpu, result.cpu_unit),
@@ -1295,27 +1281,6 @@ function benchmarkTemplateValues({ latest, history, empty }, modelPages = new Se
       processing_time: formatDuration(result.processing_time),
     })),
   };
-  values.history = history.slice(0, 20).map((run) => ({
-    date: formatDate(run.run.date),
-    trigger: runTrigger(run),
-    ref: code(run.run.ref),
-    run_link: runLink(run.run),
-    credits: formatCredits(run.total_credits),
-    duration: formatDuration(run.duration_seconds),
-    summary: run.tasks
-      .map(
-        (task) =>
-          `<strong>${cell(task.name)}</strong>: ` +
-          orderedResults(task.results)
-            .map((result) =>
-              result.status === "ok" && isNumber(balancedAccuracy(result))
-                ? `${cell(result.name)} ${balancedAccuracy(result).toFixed(2)}`
-                : `${cell(result.name)} failed`,
-            )
-            .join(" · "),
-      )
-      .join("<br>"),
-  }));
   return values;
 }
 
