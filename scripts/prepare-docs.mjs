@@ -1060,18 +1060,6 @@ function formatCredits(value) {
   return isNumber(value) ? value.toFixed(1) : "—";
 }
 
-// Sum a usage column; values in different units are not added up.
-function usageTotal(results, valueKey, unitKey) {
-  const used = results.filter((result) => isNumber(result[valueKey]));
-  if (used.length === 0) return { value: null, unit: "" };
-  const units = new Set(used.map((result) => result[unitKey] ?? ""));
-  if (units.size > 1) return { value: null, unit: "" };
-  return {
-    value: used.reduce((sum, result) => sum + result[valueKey], 0),
-    unit: [...units][0],
-  };
-}
-
 function formatDate(value) {
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value ?? "");
   return match ? `${match[1]} ${match[2]} UTC` : cell(value);
@@ -1178,13 +1166,6 @@ function benchmarkTemplateValues({ latest, history, empty }) {
       duration: "",
       rows: [],
       usage: [],
-      usage_total: {
-        credits: "",
-        cpu: "",
-        memory: "",
-        processing_time: "",
-        job_time: "",
-      },
     },
     history: [],
   };
@@ -1231,19 +1212,6 @@ function benchmarkTemplateValues({ latest, history, empty }) {
       processing_time: formatDuration(result.processing_time),
       job_time: formatDuration(result.job_time),
     })),
-    usage_total: (() => {
-      const cpu = usageTotal(latest.results, "cpu", "cpu_unit");
-      const memory = usageTotal(latest.results, "memory", "memory_unit");
-      const processing = usageTotal(latest.results, "processing_time", "");
-      return {
-        credits: formatCredits(latest.total_credits),
-        cpu: formatUsage(cpu.value, cpu.unit),
-        memory: formatUsage(memory.value, memory.unit),
-        processing_time: formatDuration(processing.value),
-        // The jobs run in parallel: the run's own duration, not a sum.
-        job_time: formatDuration(latest.duration_seconds),
-      };
-    })(),
     rows: ordered(latest.results).map((result) => {
       const ok = result.status === "ok";
       const metric = (name) =>

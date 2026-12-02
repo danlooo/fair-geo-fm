@@ -58,15 +58,12 @@ What each CDSE batch job of this run used, as reported by the back-end.
 {% for row in benchmark.latest.usage %}
 | {{ row.name }} | {{ row.credits }} | {{ row.cpu }} | {{ row.memory }} | {{ row.processing_time }} | {{ row.job_time }} |
 {% endfor %}
-| **Total** | **{{ benchmark.latest.usage_total.credits }}** | **{{ benchmark.latest.usage_total.cpu }}** | **{{ benchmark.latest.usage_total.memory }}** | **{{ benchmark.latest.usage_total.processing_time }}** | **{{ benchmark.latest.usage_total.job_time }}** |
 
 </SortableTable>
 
 CPU and memory are integrated over the job's runtime (CPU-hours and
 GB-hours). Processing time is the back-end's own runtime without queueing;
 wall time runs from submission to the final status and includes queueing.
-The jobs run in parallel, so the total wall time is the duration of the whole
-benchmark run, not the sum of the jobs.
 
 ## Task
 
