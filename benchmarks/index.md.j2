@@ -6,8 +6,6 @@ openEO batch job on the Copernicus Data Space Ecosystem for one small area and
 year, and compares the embeddings with a Sentinel-2 baseline built from raw
 reflectances.
 
-## Methods
-
 - **Tasks:** two binary tasks on parcels from an official crop register:
   maize against all other crops, and the harder permanent against temporary
   grassland, which differ in management rather than in what grows.
@@ -24,7 +22,7 @@ reflectances.
   tested next to its training neighbors. Accuracy, sensitivity, specificity,
   balanced accuracy and ROC AUC come with 95% bootstrap intervals.
 
-The [method details](#method-details) give the exact settings.
+The [methods](#methods) give the data and exact settings.
 
 {% if not benchmark.has_runs %}
 {{ benchmark.empty_message }}
@@ -71,7 +69,7 @@ tasks are computed from the same job per source.
 CPU and memory are integrated over the job's runtime (CPU-hours and
 GB-hours). Processing time is the back-end's own runtime without queueing.
 
-## Data
+## Methods
 
 {{ benchmark.latest.area_description }}
 
@@ -79,8 +77,6 @@ GB-hours). Processing time is the back-end's own runtime without queueing.
 - **Period:** {{ benchmark.latest.period }}
 - **Label source:** {{ benchmark.latest.label_source }}
 - **Labeled parcels:** [labels.geojson]({{ benchmark.latest.labels_url }})
-
-## Method details
 
 1. **Embeddings.** Each model's published process runs for the whole area and
    year with its documented default parameters. The baseline is the quarterly
