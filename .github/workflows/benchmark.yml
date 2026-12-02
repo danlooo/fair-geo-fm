@@ -15,7 +15,8 @@ name: benchmark
 # Results are committed as results/<run-id>.json to the orphan branch
 # `benchmark-results`, which scripts/prepare-docs.mjs renders on the
 # Benchmarks page; the workflow then dispatches publish-staging to rebuild the
-# site. A failed model still publishes the other models' results and shows up
+# site. Each result records its trigger: a manual run appears on the main
+# (development) pages only, a release-triggered run on that release's pages. A failed model still publishes the other models' results and shows up
 # as failed on the page.
 #
 # Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET

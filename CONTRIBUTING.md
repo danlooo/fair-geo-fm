@@ -549,9 +549,12 @@ first results and shrink `spatial_extent` if a run costs more.
   after changing the area, crop codes or filters in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch and dispatches `publish-staging`.
-  `prepare-docs.mjs` renders those runs on the Benchmarks page of every
-  version from `benchmarks/index.md.j2`; set `DOCS_BENCHMARK_RESULTS_DIR` to a
-  directory of result files to preview a local run with `npm run dev`.
+  `prepare-docs.mjs` renders those runs on the Benchmarks page from
+  `benchmarks/index.md.j2`. Each result records its trigger: a manual run
+  (`workflow_dispatch`) appears on `main` only, a run started by a published
+  release appears on that release's pages, with earlier releases' runs as
+  history. Set `DOCS_BENCHMARK_RESULTS_DIR` to a directory of result files to
+  preview a local run with `npm run dev`.
 - Run it locally with the credentials of the test workflow:
   `uv run scripts/benchmark.py --output-dir benchmark-output`. `--model`
   restricts the models, and `--reuse` re-evaluates downloaded rasters without

@@ -965,9 +965,9 @@ function renderTemplate(text, values, source) {
 }
 
 // Benchmark runs are written by .github/workflows/benchmark.yml as
-// results/<run-id>.json on this orphan branch, which holds no site. They
-// describe the published models rather than one documentation version, so
-// every version's Benchmarks page lists the same runs. Set
+// results/<run-id>.json on this orphan branch, which holds no site. Manual
+// runs appear on main only; a release tag's page shows the run its release
+// triggered (see benchmarkRunsFor). Set
 // DOCS_BENCHMARK_RESULTS_DIR to read result files from a local directory
 // instead, e.g. to preview a local scripts/benchmark.py run.
 const benchmarkBranch = "benchmark-results";
@@ -1085,11 +1085,63 @@ function runLink(run) {
 
 const repositoryUrl = "https://github.com/danlooo/fair-geo-fm";
 
-// Values for benchmarks/index.md.j2. The page shows the newest run in full and
-// the balanced accuracy of every earlier one. Every key is always present, so
-// the template renders the same way with and without runs.
-function benchmarkTemplateValues(runs) {
-  const latest = runs[0];
+function isReleaseVersion(version) {
+  return /^v\d+(?:\.\d+)*$/.test(version ?? "");
+}
+
+function compareReleaseVersions(a, b) {
+  const x = a.slice(1).split(".").map(Number);
+  const y = b.slice(1).split(".").map(Number);
+  for (let index = 0; index < Math.max(x.length, y.length); index += 1) {
+    const difference = (x[index] ?? 0) - (y[index] ?? 0);
+    if (difference) return difference;
+  }
+  return 0;
+}
+
+// Runs written before the trigger was recorded were all started by hand.
+function runTrigger(run) {
+  return run.run?.trigger === "release" ? "release" : "manual";
+}
+
+// Which runs a version's Benchmarks page shows. A manual run is a development
+// result: it appears on main (and on the page of the branch it ran on), never
+// on a release. A release tag shows only the run its own release triggered,
+// with the release runs of earlier versions as history.
+function benchmarkRunsFor(version) {
+  if (isReleaseVersion(version)) {
+    const releases = benchmarkRuns.filter(
+      (run) =>
+        runTrigger(run) === "release" &&
+        isReleaseVersion(run.run.ref) &&
+        compareReleaseVersions(run.run.ref, version) <= 0,
+    );
+    return {
+      latest: releases.find((run) => run.run.ref === version),
+      history: releases,
+      empty:
+        "No benchmark has been published for this release. Only a run " +
+        "triggered by publishing the release appears on its pages; manual " +
+        "runs are shown on the development version (`main`).",
+    };
+  }
+  const runs =
+    version === "main"
+      ? benchmarkRuns
+      : benchmarkRuns.filter((run) => run.run.ref === version);
+  return {
+    latest: runs[0],
+    history: runs,
+    empty:
+      "No benchmark run has been published yet. Start the `benchmark` " +
+      "workflow from the repository's Actions tab, or publish a release.",
+  };
+}
+
+// Values for benchmarks/index.md.j2. The page shows the selected run in full
+// and the balanced accuracy of every listed run. Every key is always present,
+// so the template renders the same way with and without runs.
+function benchmarkTemplateValues({ latest, history, empty }) {
   const balanced = (result) => result?.metrics?.balanced_accuracy;
   const ordered = (results) =>
     [...results].sort(
@@ -1099,9 +1151,11 @@ function benchmarkTemplateValues(runs) {
     );
 
   const values = {
-    has_runs: runs.length > 0,
+    has_runs: Boolean(latest),
+    empty_message: empty,
     latest: {
       date: "",
+      trigger: "",
       ref: "",
       commit: "",
       commit_url: "",
@@ -1142,6 +1196,7 @@ function benchmarkTemplateValues(runs) {
   const commit = typeof latest.run.commit === "string" ? latest.run.commit : "";
   values.latest = {
     date: formatDate(latest.run.date),
+    trigger: runTrigger(latest) === "release" ? "Release" : "Manual",
     ref: code(latest.run.ref),
     commit: prose(commit.slice(0, 7)),
     commit_url: /^[0-9a-f]{40}$/.test(commit)
@@ -1205,8 +1260,9 @@ function benchmarkTemplateValues(runs) {
       };
     }),
   };
-  values.history = runs.slice(0, 20).map((run) => ({
+  values.history = history.slice(0, 20).map((run) => ({
     date: formatDate(run.run.date),
+    trigger: runTrigger(run),
     ref: code(run.run.ref),
     run_link: runLink(run.run),
     credits: formatCredits(run.total_credits),
@@ -1272,7 +1328,11 @@ function writeTree(root, pages, destination, version) {
         if (to === "models/index.md") {
           text = renderModelsIndex(text, from, version);
         } else if (to === join("benchmarks", "index.md")) {
-          text = renderTemplate(text, { benchmark: benchmarkValues }, from);
+          text = renderTemplate(
+            text,
+            { benchmark: benchmarkTemplateValues(benchmarkRunsFor(version)) },
+            from,
+          );
         } else {
           const model = to.split("/")[1];
           const dir = join(root, "models", model);
@@ -1365,8 +1425,8 @@ function writeCurrentVersionFrom(ref) {
 // to that tag's record and DOI rather than the concept/root DOI.
 const zenodoReleases = await fetchZenodoReleases();
 
-// Read once: every version renders the same runs on its Benchmarks page.
-const benchmarkValues = benchmarkTemplateValues(loadBenchmarkRuns());
+// Read once; benchmarkRunsFor picks each version's runs from them.
+const benchmarkRuns = loadBenchmarkRuns();
 
 // The navbar STAC link follows the version being viewed: a released tag opens
 // the catalog in its Zenodo record, while main and unresolved/archived refs use

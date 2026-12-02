@@ -24,14 +24,14 @@ baseline built from raw reflectances.
 The [method details](#method-details) give the exact settings.
 
 {% if not benchmark.has_runs %}
-No benchmark run has been published yet. Start the `benchmark` workflow from
-the repository's Actions tab, or publish a release.
+{{ benchmark.empty_message }}
 {% endif %}
 {% if benchmark.has_runs %}
 ## Results
 
-{{ benchmark.latest.task_name }}: run on {{ benchmark.latest.date }} for
-`{{ benchmark.latest.ref }}` ([{{ benchmark.latest.commit }}]({{ benchmark.latest.commit_url }}), {{ benchmark.latest.run_link }}).
+{{ benchmark.latest.task_name }}. {{ benchmark.latest.trigger }} run on
+{{ benchmark.latest.date }} for `{{ benchmark.latest.ref }}`
+([{{ benchmark.latest.commit }}]({{ benchmark.latest.commit_url }}), {{ benchmark.latest.run_link }}).
 
 <SortableTable>
 
@@ -109,9 +109,9 @@ benchmark run, not the sum of the jobs.
 
 Balanced accuracy per source, with the CDSE credits and duration of each run.
 
-| Date | Ref | Run | Credits | Duration | Balanced accuracy |
-| --- | --- | --- | --: | --: | --- |
+| Date | Trigger | Ref | Run | Credits | Duration | Balanced accuracy |
+| --- | --- | --- | --- | --: | --: | --- |
 {% for run in benchmark.history %}
-| {{ run.date }} | `{{ run.ref }}` | {{ run.run_link }} | {{ run.credits }} | {{ run.duration }} | {{ run.summary }} |
+| {{ run.date }} | {{ run.trigger }} | `{{ run.ref }}` | {{ run.run_link }} | {{ run.credits }} | {{ run.duration }} | {{ run.summary }} |
 {% endfor %}
 {% endif %}

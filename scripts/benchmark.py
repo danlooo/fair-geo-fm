@@ -486,9 +486,15 @@ def run_metadata(args) -> dict:
             f"{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/"
             f"{os.environ['GITHUB_RUN_ID']}"
         )
+    # A run started by a published release (benchmark.yml called from
+    # publish-release.yml, where GITHUB_EVENT_NAME is the caller's "release")
+    # appears on that release's documentation pages; every other run is a
+    # manual development run, shown on main only (scripts/prepare-docs.mjs).
+    trigger = "release" if os.environ.get("GITHUB_EVENT_NAME") == "release" else "manual"
     return {
         "id": f"{now:%Y%m%dT%H%M%SZ}_{safe_version}",
         "date": now.isoformat().replace("+00:00", "Z"),
+        "trigger": trigger,
         "ref": args.version,
         "commit": git_commit(),
         "run_url": run_url,
