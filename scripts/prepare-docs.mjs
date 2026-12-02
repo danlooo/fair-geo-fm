@@ -1163,16 +1163,27 @@ function orderedResults(results) {
   );
 }
 
+// A source's name, linked to its model page when the version being rendered
+// has that page (an older version may predate the model; the baseline has
+// none). Absolute links get the version prefix from the versioning plugin,
+// like the guide's model links.
+function sourceName(result, modelPages) {
+  const name = cell(result.name);
+  return result.kind === "model" && modelPages.has(result.id)
+    ? `[${name}](/models/${result.id}/)`
+    : name;
+}
+
 // One task's metrics as a Markdown table. The template cannot nest loops, so
 // the rows of every task are rendered here.
-function resultsTable(results) {
+function resultsTable(results, modelPages) {
   const rows = orderedResults(results).map((result) => {
     const ok = result.status === "ok";
     const metric = (name) =>
       ok ? formatMetric(result.metrics?.[name], result.ci95?.[name]) : "—";
     const label = result.kind === "baseline" ? " <small>(baseline)</small>" : "";
     const cells = [
-      `${cell(result.name)}${label}${ok ? "" : " <small>(failed)</small>"}`,
+      `${sourceName(result, modelPages)}${label}${ok ? "" : " <small>(failed)</small>"}`,
       ok ? cell(result.features) : "—",
       ...METRIC_COLUMNS.map(metric),
     ];
@@ -1196,7 +1207,7 @@ const METRIC_COLUMNS = [
 // Values for benchmarks/index.md.j2. The page shows the selected run in full
 // and the balanced accuracy of every listed run. Every key is always present,
 // so the template renders the same way with and without runs.
-function benchmarkTemplateValues({ latest, history, empty }) {
+function benchmarkTemplateValues({ latest, history, empty }, modelPages = new Set()) {
   const values = {
     has_runs: Boolean(latest),
     empty_message: empty,
@@ -1261,10 +1272,10 @@ function benchmarkTemplateValues({ latest, history, empty }) {
       positives: prose(task.positives),
       negatives: prose(task.negatives),
       blocks: prose(task.blocks),
-      table: resultsTable(task.results),
+      table: resultsTable(task.results, modelPages),
     })),
     usage: orderedResults(latest.sources).map((result) => ({
-      name: cell(result.name),
+      name: sourceName(result, modelPages),
       credits: formatCredits(result.credits),
       cpu: formatUsage(result.cpu, result.cpu_unit),
       memory: formatUsage(result.memory, result.memory_unit),
@@ -1345,9 +1356,20 @@ function writeTree(root, pages, destination, version) {
         if (to === "models/index.md") {
           text = renderModelsIndex(text, from, version);
         } else if (to === join("benchmarks", "index.md")) {
+          // Model pages of this version, for linking the benchmark's sources.
+          const modelPages = new Set(
+            [...pages.keys()]
+              .map((page) => /^models\/([^/]+)\/index\.md$/.exec(page)?.[1])
+              .filter(Boolean),
+          );
           text = renderTemplate(
             text,
-            { benchmark: benchmarkTemplateValues(benchmarkRunsFor(version)) },
+            {
+              benchmark: benchmarkTemplateValues(
+                benchmarkRunsFor(version),
+                modelPages,
+              ),
+            },
             from,
           );
         } else {
