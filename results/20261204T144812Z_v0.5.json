@@ -1,0 +1,292 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261204T144812Z_v0.5",
+    "date": "2026-12-04T14:48:12Z",
+    "trigger": "release",
+    "ref": "v0.5",
+    "commit": "5e260192088cbf70407843c420d97e79a3f12f6b",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/47346113606",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "grasslands_nl",
+    "name": "Permanent vs temporary grassland in the Netherlands",
+    "description": "Classify permanent against temporary grassland on the parcels of the Dutch crop register (BRP) 2024 in a 4 x 4 km area of De Peel, Noord-Brabant.",
+    "spatial_extent": {
+      "west": 5.812,
+      "south": 51.442,
+      "east": 5.87,
+      "north": 51.478
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "title": "Basisregistratie Gewaspercelen (BRP) 2024, definitief",
+      "publisher": "RVO via PDOK",
+      "license": "Public Domain Mark 1.0",
+      "url": "https://service.pdok.nl/rvo/gewaspercelen/atom/downloads/brpgewaspercelen_definitief_2024.gpkg"
+    },
+    "interior_buffer_m": 10,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: classifier UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 78.0,
+  "duration_seconds": 1511,
+  "tasks": [
+    {
+      "id": "grassland",
+      "name": "Permanent vs. temporary grassland",
+      "description": "Separate permanent grassland from temporary grassland, which is ploughed and resown as part of a crop rotation. Both are grass, so they differ mainly in management and history rather than in what grows.",
+      "positive_class": "permanent grassland",
+      "negative_class": "temporary grassland",
+      "parcels": 130,
+      "positives": 62,
+      "negatives": 68,
+      "blocks": 19,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "accuracy": 0.6373,
+            "sensitivity": 0.6315,
+            "specificity": 0.6426,
+            "balanced_accuracy": 0.637,
+            "roc_auc": 0.6683
+          },
+          "sd": {
+            "accuracy": 0.0413,
+            "sensitivity": 0.0619,
+            "specificity": 0.0929,
+            "balanced_accuracy": 0.0398,
+            "roc_auc": 0.0547
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.5323,
+            "sensitivity": 0.4935,
+            "specificity": 0.5676,
+            "balanced_accuracy": 0.5306,
+            "roc_auc": 0.5393
+          },
+          "sd": {
+            "accuracy": 0.0446,
+            "sensitivity": 0.132,
+            "specificity": 0.1064,
+            "balanced_accuracy": 0.0459,
+            "roc_auc": 0.0667
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.5396,
+            "sensitivity": 0.529,
+            "specificity": 0.5493,
+            "balanced_accuracy": 0.5391,
+            "roc_auc": 0.5475
+          },
+          "sd": {
+            "accuracy": 0.0452,
+            "sensitivity": 0.0761,
+            "specificity": 0.0736,
+            "balanced_accuracy": 0.0452,
+            "roc_auc": 0.042
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.6869,
+            "sensitivity": 0.7016,
+            "specificity": 0.6735,
+            "balanced_accuracy": 0.6876,
+            "roc_auc": 0.7214
+          },
+          "sd": {
+            "accuracy": 0.0593,
+            "sensitivity": 0.0754,
+            "specificity": 0.1013,
+            "balanced_accuracy": 0.0583,
+            "roc_auc": 0.0621
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.7104,
+            "sensitivity": 0.7274,
+            "specificity": 0.6949,
+            "balanced_accuracy": 0.7111,
+            "roc_auc": 0.7375
+          },
+          "sd": {
+            "accuracy": 0.0325,
+            "sensitivity": 0.0647,
+            "specificity": 0.0824,
+            "balanced_accuracy": 0.0314,
+            "roc_auc": 0.0397
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Sentinel-2 L2A quarterly medians",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "accuracy": 0.5838,
+            "sensitivity": 0.6089,
+            "specificity": 0.561,
+            "balanced_accuracy": 0.585,
+            "roc_auc": 0.603
+          },
+          "sd": {
+            "accuracy": 0.0475,
+            "sensitivity": 0.0629,
+            "specificity": 0.0877,
+            "balanced_accuracy": 0.0465,
+            "roc_auc": 0.0511
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120414230448238e19aa84d2a88f11",
+      "credits": 4.0,
+      "cpu": 162.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 1589760.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 146.0,
+      "job_time": 151.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120414231343f5b6bb67f9ef38ec85",
+      "credits": 16.0,
+      "cpu": 1770.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 43929600.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1001.0,
+      "job_time": 1005.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612041423144449869551bbab7dbbda",
+      "credits": 26.0,
+      "cpu": 3246.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 72069120.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 808.0,
+      "job_time": 811.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-261204142318467d8b67ffff6999a8ad",
+      "credits": 7.0,
+      "cpu": 585.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 10291200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1013.0,
+      "job_time": 1018.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120414232349509b4189af5befe2eb",
+      "credits": 17.0,
+      "cpu": 2166.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 47124480.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1454.0,
+      "job_time": 1460.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Sentinel-2 L2A quarterly medians",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120414232942b0aef38701ebb56474",
+      "credits": 8.0,
+      "cpu": 1389.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 15801600.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1362.0,
+      "job_time": 1366.0
+    }
+  ]
+}
