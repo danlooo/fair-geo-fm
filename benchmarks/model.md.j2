@@ -28,9 +28,7 @@ other inputs on the same labels.
 
 {{ model.usage }}
 
-The model's embedding process followed by the benchmark's classifier, which
-resamples the embeddings to the benchmark's UTM grid and applies the
-classifier UDF, with the labeled parcels in its context, in one window over
-the whole area.
+## Process graph
+The underlying openEO workflow that computes the embeddings.
 
 <ProcessGraph id="process-graph-benchmark-{{ model.id }}" src="process_graph.json" :downloads="['../classifier-udf.py']" />
