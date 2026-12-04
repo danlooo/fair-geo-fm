@@ -89,11 +89,16 @@ def benchmark_dir(benchmark_id: str | None = None) -> Path:
 
 
 def load_config(benchmark_id: str | None = None) -> dict:
+    """The benchmark's ``config.json`` with its ``id``, the directory name.
+
+    The directory name is the only source of the id; an ``id`` key in
+    ``config.json`` is rejected so the two cannot drift apart.
+    """
     path = benchmark_dir(benchmark_id) / "config.json"
     bench = json.loads(path.read_text(encoding="utf-8"))
-    if bench.get("id") != path.parent.name:
-        raise SystemExit(f"{path}: id must be the directory name {path.parent.name!r}")
-    return bench
+    if "id" in bench:
+        raise SystemExit(f"{path}: remove 'id'; the directory name is the benchmark id")
+    return {"id": path.parent.name, **bench}
 
 
 def output_path(bench: dict) -> Path:

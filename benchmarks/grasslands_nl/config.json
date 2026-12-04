@@ -1,5 +1,4 @@
 {
-  "id": "grasslands_nl",
   "name": "Permanent vs temporary grassland in the Netherlands",
   "description": "Classify permanent against temporary grassland on the parcels of the Dutch crop register (BRP) 2024 in a 4 x 4 km area of De Peel, Noord-Brabant.",
   "spatial_extent": {

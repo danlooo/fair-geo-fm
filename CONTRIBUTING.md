@@ -599,9 +599,9 @@ results and shrink `spatial_extent` if a run costs more.
     to run the classifier with it. Model pages under `/models/` are not
     changed by the benchmarks.
 
-  Each benchmark has its own directory `benchmarks/<id>/` (`config.json`, whose
-  `id` must equal the directory name, `labels.geojson` and the rendered
-  `process_graph.json`); the templates, `udf.py` and `process_graph.json.j2`
+  Each benchmark has its own directory `benchmarks/<id>/` (`config.json`,
+  `labels.geojson` and the rendered `process_graph.json`). The directory name
+  is the benchmark id; `config.json` must not carry an `id`; the templates, `udf.py` and `process_graph.json.j2`
   in `benchmarks/` are shared. Each run records its `benchmark.id`; runs from
   before that are assigned to the first benchmark.
   Each result records its trigger: a manual run

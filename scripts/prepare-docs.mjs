@@ -1145,17 +1145,19 @@ function runTrigger(run) {
 
 // The benchmarks a version documents, each with its own pages under
 // /benchmarks/<id>/: every directory benchmarks/<id>/ with a config.json.
-// Refs from before that layout had a single benchmarks/config.json; refs
-// without any use the working tree's benchmarks.
+// The directory name is the benchmark's id (older refs also wrote it into
+// config.json, always equal to the name). Refs from before that layout had a
+// single benchmarks/config.json, which carries its own id; refs without any
+// use the working tree's benchmarks.
 function benchmarkConfigsIn(root) {
   const directory = join(root, "benchmarks");
   if (!existsSync(directory)) return [];
   const configs = readdirSync(directory, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .map((entry) => join(directory, entry.name, "config.json"))
-    .filter((file) => existsSync(file))
-    .sort()
-    .map((file) => JSON.parse(readFileSync(file, "utf8")));
+    .map((entry) => ({ id: entry.name, file: join(directory, entry.name, "config.json") }))
+    .filter(({ file }) => existsSync(file))
+    .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
+    .map(({ id, file }) => ({ ...JSON.parse(readFileSync(file, "utf8")), id }));
   const legacy = join(directory, "config.json");
   if (configs.length === 0 && existsSync(legacy)) {
     configs.push(JSON.parse(readFileSync(legacy, "utf8")));
