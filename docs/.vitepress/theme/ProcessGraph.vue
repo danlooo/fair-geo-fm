@@ -308,6 +308,12 @@ onBeforeUnmount(() => {
   margin-bottom: 0.5rem;
 }
 
+/* Download buttons are links inside the page content, which VitePress
+   underlines; keep them looking like the other toolbar buttons. */
+.process-graph-toolbar :deep(a.VPButton) {
+  text-decoration: none;
+}
+
 .process-graph-toolbar :deep(.VPButton:disabled) {
   opacity: 0.5;
   cursor: default;
