@@ -64,6 +64,10 @@ uv run scripts/create-python-dependency-archive.py \
     --requirements runtimes/<runtime>/requirements.txt \
     --output-file runtimes/<runtime>/dependencies.zip
 
+# Check that the built runtime archives can be merged in one job (no package
+# in two versions, no clashing modules, nothing the UDF sandbox provides)
+uv run scripts/check-runtimes.py --require-archives
+
 # Export a model archive (git-ignored output; build.yml pins the versions)
 uv run --with "torch==2.7.1" --with "terratorch==1.2.1" --with "onnx==1.17.0" \
     scripts/export-terramind-onnx.py --model terramind_v1_tiny \

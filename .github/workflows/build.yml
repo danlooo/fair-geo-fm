@@ -173,6 +173,14 @@ jobs:
               --output-file "$(dirname "$req")/dependencies.zip"
           done
 
+      - name: Check that the runtimes can be merged
+        # A job that runs a model UDF and the benchmark's classifier passes
+        # several runtime archives in udf-dependency-archives, and both UDFs
+        # can share one Python worker. Fail when two archives ship the same
+        # package in different versions, provide the same top-level module
+        # from different packages, or ship a package the UDF sandbox provides.
+        run: uv run scripts/check-runtimes.py --require-archives
+
       - name: Smoke-test on the pinned Python version
         run: |
           set -euo pipefail

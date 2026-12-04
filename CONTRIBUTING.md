@@ -302,6 +302,14 @@ belongs in a separate embedding catalog and links back to the model Item with
   packages import (numpy for `py311-onnx`, numpy and scipy for
   `py311-sklearn`). The build installs them next to the unpacked archive
   before its import smoke test; without the file it installs numpy only.
+- Runtimes must be mergeable: a job that runs a model and the benchmark's
+  classifier passes both archives, and both UDFs can share one Python worker.
+  `uv run scripts/check-runtimes.py --require-archives` (run by `build.yml`
+  after building the archives) fails when two archives ship the same package
+  in different versions, provide the same top-level module from different
+  packages (namespace packages such as `google` are fine), or ship a package
+  that any runtime's `sandbox.txt` lists. Align the pins, or leave the shared
+  package to the sandbox.
 - `uv run scripts/create-python-dependency-archive.py --requirements
   runtimes/py311-onnx/requirements.txt --output-file
   runtimes/py311-onnx/dependencies.zip` writes that file. It is git-ignored;
