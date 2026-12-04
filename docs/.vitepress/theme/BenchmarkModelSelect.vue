@@ -1,7 +1,7 @@
 <template>
   <div v-if="models.length" class="benchmark-model-select">
     <label for="benchmark-model-select">Model</label>
-    <select id="benchmark-model-select" v-model="selected">
+    <select id="benchmark-model-select" v-model="selectedBenchmarkModel">
       <option v-for="model in models" :key="model.id" :value="model.id">
         {{ model.name }}
       </option>
@@ -17,11 +17,11 @@
 // shows only the selected model's block. Without JavaScript every block stays
 // visible.
 import { onMounted, ref, watch } from "vue";
+import { selectedBenchmarkModel } from "./benchmarkSelection.js";
 
 const SELECTOR = ".benchmark-usage[data-benchmark-model]";
 
 const models = ref([]);
-const selected = ref("");
 
 function show(model) {
   for (const block of document.querySelectorAll(SELECTOR)) {
@@ -34,10 +34,16 @@ onMounted(() => {
     id: block.dataset.benchmarkModel,
     name: block.dataset.benchmarkName || block.dataset.benchmarkModel,
   }));
-  if (models.value.length) selected.value = models.value[0].id;
+  const ids = models.value.map((model) => model.id);
+  // Keep the selection when the page is revisited (e.g. a version switch) if
+  // that version has the model.
+  if (!ids.includes(selectedBenchmarkModel.value)) {
+    selectedBenchmarkModel.value = ids[0] ?? "";
+  }
+  show(selectedBenchmarkModel.value);
 });
 
-watch(selected, show);
+watch(selectedBenchmarkModel, show);
 </script>
 
 <style scoped>
@@ -53,13 +59,30 @@ watch(selected, show);
 }
 
 .benchmark-model-select select {
+  /* A classic dropdown: the native control with a drawn triangle, because the
+     site's reset removes the browser's own arrow. */
+  appearance: none;
   min-width: 14rem;
   max-width: 100%;
-  padding: 0.35rem 0.6rem;
+  padding: 0.4rem 2.25rem 0.4rem 0.75rem;
   border: 1px solid var(--vp-c-divider);
   border-radius: 6px;
-  background: var(--vp-c-bg-soft);
+  background-color: var(--vp-c-bg-soft);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--vp-c-text-2) 50%),
+    linear-gradient(135deg, var(--vp-c-text-2) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.1rem) 50%,
+    calc(100% - 0.75rem) 50%;
+  background-size: 0.35rem 0.35rem;
+  background-repeat: no-repeat;
   color: var(--vp-c-text-1);
   font: inherit;
+  cursor: pointer;
+}
+
+.benchmark-model-select select:hover,
+.benchmark-model-select select:focus {
+  border-color: var(--vp-c-brand-1);
 }
 </style>

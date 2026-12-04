@@ -1361,6 +1361,9 @@ function benchmarkDependencyArchives(config, filesBaseUrl) {
 // Versions whose Benchmarks page shows the usage examples, and therefore the
 // classifier's process graph next to the page (see writeVersionProcessGraphs).
 const benchmarkClassifierVersions = new Set();
+// Per version, the models whose classification graph the page shows, with the
+// embedding node's namespace and arguments (see writeBenchmarkGraphs).
+const benchmarkGraphModels = new Map();
 
 // The Benchmarks page's "Run the classifier" section: one usage block per
 // model of this version, rendered from benchmarks/usage.md.j2 (mirrors
@@ -1386,7 +1389,8 @@ function benchmarkUsage(root, version) {
     projection: bench.projection,
   };
   const models = join(root, "models");
-  const blocks = readdirSync(models, { withFileTypes: true })
+  const docsUrl = `${siteBaseUrl}/${version}/benchmarks/`;
+  const entries = readdirSync(models, { withFileTypes: true })
     .filter(
       (entry) =>
         entry.isDirectory() &&
@@ -1397,37 +1401,123 @@ function benchmarkUsage(root, version) {
     .sort()
     .map((model) => {
       const config = modelConfig(join(models, model));
-      const base = modelTemplateValues(version, model);
-      const requiredParameters = (config.parameters ?? [])
+      const required = (config.parameters ?? [])
         .filter((parameter) => parameter?.required)
-        .map((parameter) => {
-          const example =
-            parameter.name in overrides ? overrides[parameter.name] : parameter.example;
-          return {
-            ...parameter,
-            example,
-            example_json: exampleJson(example),
-            example_python: examplePython(example),
-            example_r: exampleR(example),
-          };
-        });
-      return renderTemplate(
-        text,
-        {
-          model,
-          config,
-          process_graph_url: base.process_graph_url,
-          classifier_id: `${bench.id}_classifier`,
-          classifier_url: `${base.base_url}/benchmarks/process_graph.json`,
-          docs_url: `${siteBaseUrl}/${version}/benchmarks/`,
-          dependency_archives: benchmarkDependencyArchives(config, base.base_url),
-          required_parameters: requiredParameters,
-        },
-        template,
-      );
+        .map((parameter) => ({
+          ...parameter,
+          example:
+            parameter.name in overrides ? overrides[parameter.name] : parameter.example,
+        }));
+      return { model, config, required, base: modelTemplateValues(version, model) };
     });
+  const blocks = entries.map(({ model, config, required, base }) =>
+    renderTemplate(
+      text,
+      {
+        model,
+        config,
+        process_graph_url: base.process_graph_url,
+        classifier_id: `${bench.id}_classifier`,
+        classifier_url: `${base.base_url}/benchmarks/process_graph.json`,
+        docs_url: docsUrl,
+        dependency_archives: benchmarkDependencyArchives(config, base.base_url),
+        required_parameters: required.map((parameter) => ({
+          ...parameter,
+          example_json: exampleJson(parameter.example),
+          example_python: examplePython(parameter.example),
+          example_r: exampleR(parameter.example),
+        })),
+      },
+      template,
+    ),
+  );
+  benchmarkGraphModels.set(
+    version,
+    entries.map(({ model, required, base }) => ({
+      model,
+      process_graph_url: base.process_graph_url,
+      docs_url: docsUrl,
+      arguments: Object.fromEntries(
+        required.map((parameter) => [parameter.name, parameter.example]),
+      ),
+    })),
+  );
   if (blocks.length > 0) benchmarkClassifierVersions.add(version);
   return { has_usage: blocks.length > 0, usage: blocks.join("\n") };
+}
+
+// The graph the Benchmarks page shows for one model: the model's embedding
+// process as one namespaced node, as in the usage examples, followed by the
+// classifier process with its `data` parameter bound to the embeddings, and
+// save_result.
+function benchmarkGraph(classifier, entry) {
+  const embeddings = `${entry.model}_embeddings1`;
+  const nodes = {
+    [embeddings]: {
+      process_id: `${entry.model}_embeddings`,
+      namespace: entry.process_graph_url,
+      description: `Documentation: ${entry.docs_url}`,
+      arguments: entry.arguments,
+    },
+  };
+  let classified = null;
+  for (const [id, node] of Object.entries(classifier.process_graph ?? {})) {
+    const copy = structuredClone(node);
+    for (const [name, value] of Object.entries(copy.arguments ?? {})) {
+      if (
+        value &&
+        typeof value === "object" &&
+        Object.keys(value).length === 1 &&
+        value.from_parameter === "data"
+      ) {
+        copy.arguments[name] = { from_node: embeddings };
+      }
+    }
+    if (copy.result) {
+      delete copy.result;
+      classified = id;
+    }
+    nodes[id] = copy;
+  }
+  if (!classified) throw new Error("the classifier process has no result node");
+  nodes.save1 = {
+    process_id: "save_result",
+    arguments: { data: { from_node: classified }, format: "NETCDF" },
+    result: true,
+  };
+  return { process_graph: nodes };
+}
+
+// Write <version>/benchmarks/<model>/process_graph.json for every version whose
+// Benchmarks page shows the usage examples, from the classifier process served
+// next to that page (writeStagingProcessGraphs, writeVersionProcessGraphs).
+function writeBenchmarkGraphs() {
+  let count = 0;
+  for (const [version, entries] of benchmarkGraphModels) {
+    if (entries.length === 0) continue;
+    const classifierFile = join(publicDir, version, "benchmarks", "process_graph.json");
+    if (!existsSync(classifierFile)) {
+      warn(`${version}/benchmarks: no classifier process; the page shows no graph`);
+      continue;
+    }
+    const classifier = JSON.parse(readFileSync(classifierFile, "utf8"));
+    for (const entry of entries) {
+      const target = join(
+        publicDir,
+        version,
+        "benchmarks",
+        entry.model,
+        "process_graph.json",
+      );
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(
+        target,
+        `${JSON.stringify(benchmarkGraph(classifier, entry), null, 2)}\n`,
+      );
+      count += 1;
+    }
+  }
+  console.log(`prepare-docs: wrote ${count} benchmark classification graph(s)`);
 }
 
 // Map canonical repository paths to site paths for one version.
@@ -1648,6 +1738,7 @@ if (!withArchives) {
   writeWorkingTreePreview();
   writeStagingProcessGraphs();
   await writeVersionProcessGraphs();
+  writeBenchmarkGraphs();
   writeRuntimeAssets();
   writeWeightAssets();
   writeStagingStac();
@@ -1697,6 +1788,7 @@ console.log(`prepare-docs: archived ${archived} ref(s)`);
 // Last, so an archived `main` version written above does not replace them.
 writeStagingProcessGraphs();
 await writeVersionProcessGraphs();
+writeBenchmarkGraphs();
 writeRuntimeAssets();
 writeWeightAssets();
 writeStagingStac();

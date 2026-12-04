@@ -607,7 +607,11 @@ for every model of that version, Web editor, Python and R tabs rendered from
 `benchmarks/usage.md.j2`: the model's embedding process as one namespaced node,
 the classifier process as another, and `save_result`. The R client cannot use
 namespaced nodes (Open-EO/openeo-r-client#143), so its tab inlines both
-definitions as the model page does.
+definitions as the model page does. Below the tabs, the selected model's graph
+is shown with the ModelBuilder: the embedding process as one namespaced node,
+the classifier's nodes with `data` bound to it, and `save_result`.
+`prepare-docs.mjs` writes it per version to
+`<version>/benchmarks/<model>/process_graph.json` (`writeBenchmarkGraphs`).
 
 - CDSE merges the `default_job_options` of namespaced processes but keeps one
   value per option, so the model's `udf-dependency-archives` list and the

@@ -130,12 +130,10 @@ cube as the classifier's `data`, to try other inputs on the same labels.
 
 {{ benchmark.usage }}
 
-### Classifier process graph
-
-The benchmark's classifier process that every example runs after the
-embeddings: it resamples them to the benchmark's UTM grid and applies the
+The selected model's embedding process followed by the benchmark's classifier,
+which resamples the embeddings to the benchmark's UTM grid and applies the
 classifier UDF, with the labeled parcels in its context, in one window over
 the whole area.
 
-<ProcessGraph id="process-graph-benchmark-classifier" src="process_graph.json" />
+<BenchmarkProcessGraph />
 {% endif %}
