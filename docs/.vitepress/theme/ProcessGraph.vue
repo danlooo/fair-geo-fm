@@ -9,6 +9,15 @@
         @click="openJson"
       />
       <VPButton
+        v-for="file in downloadLinks"
+        :key="file.name"
+        tag="a"
+        theme="alt"
+        :text="file.name"
+        :href="file.href"
+        :download="file.name"
+      />
+      <VPButton
         ref="expandButton"
         tag="button"
         text="Open larger view"
@@ -72,6 +81,9 @@ const props = defineProps({
   // next to each model page.
   src: { type: String, default: "process_graph.json" },
   height: { type: String, default: "600px" },
+  // Extra files offered for download next to the JSON, relative to the page
+  // like `src`, e.g. the benchmark's classifier UDF.
+  downloads: { type: Array, default: () => [] },
 });
 
 const builder = ref(null);
@@ -81,6 +93,7 @@ const error = ref("");
 const ready = ref(false);
 const expanded = ref(false);
 const graphHref = ref("");
+const downloadLinks = ref([]);
 
 // The enlarged canvas is inset by 2vh top and bottom; the extra pixels account
 // for its border, so the inner ModelBuilder does not overflow the rounded box.
@@ -254,6 +267,10 @@ async function closePopup() {
 onMounted(async () => {
   try {
     graphHref.value = graphUrl(props.src);
+    downloadLinks.value = props.downloads.map((file) => ({
+      name: file.split("/").pop(),
+      href: graphUrl(file),
+    }));
     const response = await fetch(graphHref.value);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);

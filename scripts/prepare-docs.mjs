@@ -1502,6 +1502,17 @@ function writeBenchmarkGraphs() {
       continue;
     }
     const classifier = JSON.parse(readFileSync(classifierFile, "utf8"));
+    // The classifier's UDF as a plain Python file, for readers who want the
+    // central step of the benchmark without digging it out of the JSON. Taken
+    // from the version's own classifier process, so it is the code that runs.
+    const udf = Object.values(classifier.process_graph ?? {})
+      .flatMap((node) => Object.values(node.arguments?.process?.process_graph ?? {}))
+      .find((node) => node.process_id === "run_udf")?.arguments?.udf;
+    if (typeof udf === "string") {
+      writeFileSync(join(publicDir, version, "benchmarks", "classifier-udf.py"), udf);
+    } else {
+      warn(`${version}/benchmarks: the classifier process has no run_udf code`);
+    }
     for (const entry of entries) {
       const target = join(
         publicDir,

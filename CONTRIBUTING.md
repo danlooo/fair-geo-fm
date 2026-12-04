@@ -619,7 +619,9 @@ definitions as the model page does. Below the tabs, the selected model's graph
 is shown with the ModelBuilder: the embedding process as one namespaced node,
 the classifier's nodes with `data` bound to it, and `save_result`.
 `prepare-docs.mjs` writes it per version to
-`<version>/benchmarks/<model>/process_graph.json` (`writeBenchmarkGraphs`).
+`<version>/benchmarks/<model>/process_graph.json` (`writeBenchmarkGraphs`),
+next to `classifier-udf.py`, the UDF taken from that version's classifier
+process, which the viewer offers as a download.
 
 - CDSE merges the `default_job_options` of namespaced processes but keeps one
   value per option, so the model's `udf-dependency-archives` list and the
