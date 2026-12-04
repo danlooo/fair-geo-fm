@@ -42,12 +42,4 @@ The methods are recorded with each benchmark run. {{ benchmark.empty_message }}
    so neighboring parcels are never split between training and testing. Every
    parcel is predicted once, by the model that did not see its block.
 
-| Metric | Meaning |
-| --- | --- |
-| Accuracy | Share of all parcels classified correctly |
-| Sensitivity | Share of positive parcels found (recall, true positive rate) |
-| Specificity | Share of negative parcels correctly rejected (true negative rate) |
-| Balanced accuracy | Mean of sensitivity and specificity; robust to class imbalance |
-| ROC AUC | Ranking quality of the predicted probabilities, independent of the 0.5 threshold |
-
 {% endif %}
