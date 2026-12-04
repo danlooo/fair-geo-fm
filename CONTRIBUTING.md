@@ -589,6 +589,40 @@ results and shrink `spatial_extent` if a run costs more.
   using credits. The UDF can also be called locally on an `xarray` cube with
   scikit-learn installed, as `apply_neighborhood` would call it.
 
+#### The classifier process
+
+Steps 2 and 3 are a published openEO process of their own,
+`<benchmark id>_classifier` (e.g. `nl_peel_2024_classifier`), rendered by
+`uv run scripts/build-benchmark-classifier.py` from
+`benchmarks/process_graph.json.j2` with the UDF and the labeled parcels
+inlined and the `py311-sklearn` runtime in its `default_job_options`. It is
+published at `<base>/benchmarks/process_graph.json` next to the model graphs
+(staging and Zenodo). The benchmark renders the same template with
+`evaluate` set in the UDF context; the published process leaves it unset, so
+it trains on every labeled parcel and returns only `<task>_probability`, with
+no out-of-fold bands and no metrics.
+
+The Benchmarks page's "Run the classifier" section has a model selector and,
+for every model of that version, Web editor, Python and R tabs rendered from
+`benchmarks/usage.md.j2`: the model's embedding process as one namespaced node,
+the classifier process as another, and `save_result`. The R client cannot use
+namespaced nodes (Open-EO/openeo-r-client#143), so its tab inlines both
+definitions as the model page does.
+
+- CDSE merges the `default_job_options` of namespaced processes but keeps one
+  value per option, so the model's `udf-dependency-archives` list and the
+  classifier's are not combined. Every tab passes the combined list
+  explicitly, exactly the options `benchmark.py` submits
+  (`merge_job_options` in `scripts/benchmark_classifier.py`).
+- Synchronous processing does not load `udf-dependency-archives`, so the R tab
+  runs a batch job instead of the model page's `compute_result`.
+- `prepare-docs.mjs` derives each model's archive list from its `config.json`
+  (`benchmarkDependencyArchives`); `build-benchmark-classifier.py --check`
+  fails when that derivation no longer matches a rendered graph.
+- The `test` workflow runs all three tabs for TESSERA v1
+  (`test-models.py --model tessera_v1 --benchmark --client ...`); the
+  benchmark itself already runs every model through the same classifier.
+
 ### openEO credentials for the test workflow
 
 The `test` workflow runs each model's documented example on the Copernicus

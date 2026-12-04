@@ -115,3 +115,27 @@ GB-hours). Processing time is the back-end's own runtime without queueing.
 | ROC AUC | Ranking quality of the predicted probabilities, independent of the 0.5 threshold |
 
 {% endif %}
+{% if benchmark.has_usage %}
+## Run the classifier
+
+Classify the benchmark area yourself with any model's embeddings. The
+examples run the model's published embedding process and the benchmark's
+classifier process, both of this version, with the same runtimes as the
+benchmark. The classifier trains on every labeled parcel and returns the
+probability of each task's positive class per pixel; it does not compute the
+performance metrics. Swap or customize the embedding process, or pass your own
+cube as the classifier's `data`, to try other inputs on the same labels.
+
+<BenchmarkModelSelect />
+
+{{ benchmark.usage }}
+
+### Classifier process graph
+
+The benchmark's classifier process that every example runs after the
+embeddings: it resamples them to the benchmark's UTM grid and applies the
+classifier UDF, with the labeled parcels in its context, in one window over
+the whole area.
+
+<ProcessGraph id="process-graph-benchmark-classifier" src="process_graph.json" />
+{% endif %}

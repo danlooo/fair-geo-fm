@@ -51,6 +51,13 @@ so a broken documented example fails the test:
   a subprocess.
 - ``r``: run the page's R snippet with ``Rscript`` and the official R client.
 
+``--benchmark`` (with ``--client``) tests the Benchmarks page's usage
+examples for the selected models instead: the model's embeddings followed by
+the benchmark's classifier process, rendered from ``benchmarks/usage.md.j2``.
+The result must hold exactly one ``<task>_probability`` band per benchmark
+task, with probabilities between 0 and 1. The benchmark itself already runs
+every model in CI (``benchmark.yml``), so one model is enough here.
+
 Only the interactive login is adapted for the non-interactive CI run: the
 Python snippet's ``authenticate_oidc()`` picks up the client-credentials flow
 from ``OPENEO_AUTH_METHOD``, and the R snippet's bare ``login()`` is replaced
@@ -82,6 +89,9 @@ Usage:
 
     uv run scripts/test-models.py --model alphaearth \\
         --client web --client python --client r
+
+    uv run scripts/test-models.py --model tessera_v1 --benchmark \\
+        --client web --client python --client r
 """
 
 from __future__ import annotations
@@ -105,6 +115,7 @@ import numpy as np
 import openeo
 import requests
 import xarray as xr
+import benchmark_classifier
 from process_graphs import DEFAULT_BASE_URL, SITE_BASE_URL, render, render_readme
 
 DEFAULT_BACKEND = "https://openeo.dataspace.copernicus.eu"
@@ -681,10 +692,11 @@ def run_snippet(
             f"{completed.stderr}"
         )
 
+    # The R batch-job example downloads into a folder of its own.
     results = sorted(
         path
-        for path in download_dir.iterdir()
-        if path.suffix.lower() in {".nc", ".nc4", ".netcdf"}
+        for path in download_dir.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".nc", ".nc4", ".netcdf"}
     )
     if not results:
         raise RuntimeError(
@@ -696,6 +708,56 @@ def run_snippet(
             + ", ".join(path.name for path in results)
         )
     return results[0]
+
+
+def benchmark_examples(process_dir: Path, base_url: str) -> dict[str, str | list]:
+    """The Benchmarks page's usage examples for one model, as published.
+
+    The block is rendered from ``benchmarks/usage.md.j2`` the way
+    ``prepare-docs.mjs`` renders it. The Web editor tab has two ``json``
+    blocks: the process graph and the ``udf-dependency-archives`` list it tells
+    users to set, so ``web`` maps to both, in that order.
+    """
+    usage = benchmark_classifier.render_usage(process_dir, base_url)
+    fences = re.findall(r"```(\w+)\n(.*?)```", usage, re.DOTALL)
+    examples: dict[str, str | list] = {}
+    for client, language in CLIENTS.items():
+        blocks = [code for fence, code in fences if fence == language]
+        expected = 2 if client == "web" else 1
+        if len(blocks) != expected:
+            raise RuntimeError(
+                f"{process_dir.name}: expected {expected} '{language}' code "
+                f"block(s) in the benchmark usage, found {len(blocks)}"
+            )
+        examples[client] = blocks if client == "web" else blocks[0]
+    return examples
+
+
+def verify_classification(result: Path) -> None:
+    """One probability band per benchmark task, with values in [0, 1]."""
+    bench = benchmark_classifier.load_config()
+    expected = {f"{task['id']}_probability" for task in bench["tasks"]}
+    with xr.open_dataset(result) as dataset:
+        bands = {
+            name
+            for name, variable in dataset.data_vars.items()
+            if {"x", "y"} <= set(variable.dims)
+        }
+        if bands != expected:
+            raise RuntimeError(
+                f"{result.name}: expected the bands {sorted(expected)}, found {sorted(bands)}"
+            )
+        for band in sorted(bands):
+            values = dataset[band].values
+            finite = values[np.isfinite(values)]
+            if finite.size == 0:
+                raise RuntimeError(f"{result.name}: {band} has no finite values")
+            if finite.min() < 0 or finite.max() > 1:
+                raise RuntimeError(
+                    f"{result.name}: {band} is not a probability "
+                    f"({finite.min()} to {finite.max()})"
+                )
+            print(f"  {band}: {finite.size} pixels, {finite.min():.3f} to {finite.max():.3f}")
 
 
 def test_client(
@@ -710,10 +772,24 @@ def test_client(
     keep_jobs: bool,
     download_attempts: int = 4,
     stats_file: Path | None = None,
+    benchmark: bool = False,
 ) -> Path:
-    """Run one client's documented example and verify its result."""
+    """Run one client's documented example and verify its result.
+
+    With ``benchmark`` the example is the Benchmarks page's classification of
+    the model's embeddings instead of the model page's embeddings.
+    """
     config = json.loads((process_dir / "config.json").read_text(encoding="utf-8"))
-    code = usage_examples(process_dir, base_url)[client]
+    if benchmark:
+        code = benchmark_examples(process_dir, base_url)[client]
+    else:
+        code = usage_examples(process_dir, base_url)[client]
+
+    def verify(result: Path) -> None:
+        if benchmark:
+            verify_classification(result)
+        else:
+            verify_dataset(result, config)
 
     if client != "web":
         result = run_snippet(
@@ -724,28 +800,46 @@ def test_client(
             download_dir=download_dir,
             timeout_seconds=timeout_seconds,
         )
-        verify_dataset(result, config)
+        verify(result)
         return result
 
     # The Web editor POSTs its process-graph JSON as a job. The node's
     # ``namespace`` URL is resolved by the back-end through the
-    # remote-process-definition extension.
-    graph = json.loads(code)
+    # remote-process-definition extension. The benchmark example also tells
+    # users to set udf-dependency-archives in the job's advanced parameters.
+    if benchmark:
+        graph = json.loads(code[0])
+        job_options = {"udf-dependency-archives": json.loads(code[1])}
+        kind = "benchmark"
+    else:
+        graph = json.loads(code)
+        job_options = None
+        kind = "client"
     job = connection.create_job(
         graph,
-        title=f"ci_client_web_{process_dir.name}",
+        title=f"ci_{kind}_web_{process_dir.name}",
         description=(
-            f"Test of the documented Web editor example for {process_dir.name}"
+            f"Test of the documented Web editor {kind} example for {process_dir.name}"
         ),
+        job_options=job_options,
     )
     print(f"  created job {job.job_id}")
     submitted = time.monotonic()
     succeeded = False
     try:
         wait_for_job(job, timeout_seconds, poll_interval)
-        result = download_and_verify(
-            job, download_dir, config, download_attempts=download_attempts
-        )
+        if benchmark:
+            download_dir.mkdir(parents=True, exist_ok=True)
+            files = download_results(job, download_dir, attempts=download_attempts)
+            netcdf = [path for path in files if path.suffix.lower() in {".nc", ".nc4"}]
+            if len(netcdf) != 1:
+                raise RuntimeError(f"expected one NetCDF result, got {files}")
+            result = netcdf[0]
+            verify(result)
+        else:
+            result = download_and_verify(
+                job, download_dir, config, download_attempts=download_attempts
+            )
         succeeded = True
         return result
     finally:
@@ -754,7 +848,7 @@ def test_client(
             [
                 job_statistics(
                     job,
-                    "client",
+                    kind,
                     client,
                     wall_time=time.monotonic() - submitted,
                 )
@@ -812,6 +906,14 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help=(
+            "with --client: test the Benchmarks page's usage examples (the "
+            "model's embeddings classified by the benchmark's classifier)"
+        ),
+    )
+    parser.add_argument(
         "--timeout-minutes",
         type=float,
         default=120,
@@ -848,6 +950,8 @@ def main() -> None:
         ),
     )
     args = parser.parse_args()
+    if args.benchmark and not args.clients:
+        parser.error("--benchmark tests documented examples; pass at least one --client")
 
     models = discover_models(REPO_ROOT, args.models)
     connection = connect(args.backend)
@@ -881,7 +985,7 @@ def main() -> None:
         if args.clients:
             for client in args.clients:
                 run(
-                    f"{process_dir.name}/{client}",
+                    f"{process_dir.name}/{'benchmark/' if args.benchmark else ''}{client}",
                     lambda process_dir=process_dir, client=client: test_client(
                         connection,
                         process_dir,
@@ -895,6 +999,7 @@ def main() -> None:
                         keep_jobs=args.keep_jobs,
                         download_attempts=args.download_retries,
                         stats_file=args.stats_file,
+                        benchmark=args.benchmark,
                     ),
                 )
         else:

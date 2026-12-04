@@ -428,6 +428,15 @@ function writeStagingProcessGraphs() {
     cpSync(graph, target);
     count += 1;
   }
+  // The benchmark's classifier process (scripts/build-benchmark-classifier.py),
+  // which the Benchmarks page's usage examples reference.
+  const classifier = join(repoRoot, "benchmarks", "process_graph.json");
+  if (existsSync(classifier)) {
+    const target = join(publicDir, "main", "benchmarks", "process_graph.json");
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(classifier, target);
+    count += 1;
+  }
   if (count > 0) {
     console.log(
       `prepare-docs: wrote ${count} staging process graph(s) under docs/public/main`,
@@ -508,6 +517,48 @@ async function writeVersionProcessGraphs() {
         );
         missing += 1;
       }
+    }
+  }
+
+  // The Benchmarks page renders the classifier process next to itself, like a
+  // model page renders its graph: a release's own copy from Zenodo, otherwise
+  // the staging copy. main already has it (writeStagingProcessGraphs).
+  for (const version of versions) {
+    if (!benchmarkClassifierVersions.has(version)) continue;
+    const target = join(publicDir, version, "benchmarks", "process_graph.json");
+    if (existsSync(target)) continue;
+    mkdirSync(dirname(target), { recursive: true });
+    const release = zenodoReleases.get(version);
+    if (release) {
+      try {
+        const url = `${release.filesBase}/benchmarks/process_graph.json`;
+        const response = await fetch(url, {
+          headers: {
+            "User-Agent":
+              "fair-geo-fm-docs/1.0 (+https://danlooo.github.io/fair-geo-fm/)",
+          },
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const text = await response.text();
+        JSON.parse(text);
+        writeFileSync(target, text);
+        downloaded += 1;
+        continue;
+      } catch (error) {
+        warn(
+          `${version}/benchmarks: could not download the release classifier ` +
+            `(${error.message}); using the staging copy`,
+        );
+      }
+    }
+    const staging = join(publicDir, "main", "benchmarks", "process_graph.json");
+    if (existsSync(staging)) {
+      cpSync(staging, target);
+      copied += 1;
+    } else {
+      warn(`${version}/benchmarks: no classifier process available; its graph will not render`);
+      missing += 1;
     }
   }
 
@@ -1284,6 +1335,101 @@ function benchmarkTemplateValues({ latest, empty }, modelPages = new Set()) {
   return values;
 }
 
+// A model's udf-dependency-archives, derived from its config.json because the
+// graph templates are only rendered by Python. Mirrors model_archives in
+// scripts/benchmark_classifier.py; build-benchmark-classifier.py --check
+// compares that derivation with every rendered graph.
+function benchmarkDependencyArchives(config, filesBaseUrl) {
+  const archives = [];
+  const runtime = typeof config?.runtime === "string" ? config.runtime.trim() : "";
+  if (runtime) archives.push(`${filesBaseUrl}/runtimes/${runtime}.zip#feature_deps`);
+  const weights =
+    typeof config?.weights_archive === "string" ? config.weights_archive.trim() : "";
+  if (weights) {
+    const path =
+      typeof config.weights_archive_path === "string" && config.weights_archive_path.trim()
+        ? config.weights_archive_path.trim()
+        : "weights";
+    archives.push(`${filesBaseUrl}/weights/${weights}.zip#${path}`);
+  }
+  // The classifier's scikit-learn runtime (CLASSIFIER_RUNTIME and
+  // CLASSIFIER_ARCHIVE_ALIAS in scripts/benchmark_classifier.py).
+  archives.push(`${filesBaseUrl}/runtimes/py311-sklearn.zip#sklearn_deps`);
+  return archives;
+}
+
+// Versions whose Benchmarks page shows the usage examples, and therefore the
+// classifier's process graph next to the page (see writeVersionProcessGraphs).
+const benchmarkClassifierVersions = new Set();
+
+// The Benchmarks page's "Run the classifier" section: one usage block per
+// model of this version, rendered from benchmarks/usage.md.j2 (mirrors
+// render_usage in scripts/benchmark_classifier.py, which test-models.py runs).
+// Only a version that publishes the classifier process has the section; refs
+// from before it fall back to the working tree's page template but have no
+// classifier to link.
+function benchmarkUsage(root, version) {
+  const template = join(root, "benchmarks", "usage.md.j2");
+  const benchConfig = join(root, "benchmarks", "config.json");
+  if (
+    !existsSync(template) ||
+    !existsSync(benchConfig) ||
+    !existsSync(join(root, "benchmarks", "process_graph.json.j2"))
+  ) {
+    return { has_usage: false, usage: "" };
+  }
+  const bench = JSON.parse(readFileSync(benchConfig, "utf8"));
+  const text = readFileSync(template, "utf8");
+  const overrides = {
+    spatial_extent: bench.spatial_extent,
+    temporal_extent: bench.temporal_extent,
+    projection: bench.projection,
+  };
+  const models = join(root, "models");
+  const blocks = readdirSync(models, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        existsSync(join(models, entry.name, "config.json")) &&
+        existsSync(join(models, entry.name, "process_graph.json.j2")),
+    )
+    .map((entry) => entry.name)
+    .sort()
+    .map((model) => {
+      const config = modelConfig(join(models, model));
+      const base = modelTemplateValues(version, model);
+      const requiredParameters = (config.parameters ?? [])
+        .filter((parameter) => parameter?.required)
+        .map((parameter) => {
+          const example =
+            parameter.name in overrides ? overrides[parameter.name] : parameter.example;
+          return {
+            ...parameter,
+            example,
+            example_json: exampleJson(example),
+            example_python: examplePython(example),
+            example_r: exampleR(example),
+          };
+        });
+      return renderTemplate(
+        text,
+        {
+          model,
+          config,
+          process_graph_url: base.process_graph_url,
+          classifier_id: `${bench.id}_classifier`,
+          classifier_url: `${base.base_url}/benchmarks/process_graph.json`,
+          docs_url: `${siteBaseUrl}/${version}/benchmarks/`,
+          dependency_archives: benchmarkDependencyArchives(config, base.base_url),
+          required_parameters: requiredParameters,
+        },
+        template,
+      );
+    });
+  if (blocks.length > 0) benchmarkClassifierVersions.add(version);
+  return { has_usage: blocks.length > 0, usage: blocks.join("\n") };
+}
+
 // Map canonical repository paths to site paths for one version.
 // The shared model template is the source of truth for every model page, so it
 // becomes each model's index.md; VitePress serves them as directory indexes.
@@ -1343,10 +1489,10 @@ function writeTree(root, pages, destination, version) {
           text = renderTemplate(
             text,
             {
-              benchmark: benchmarkTemplateValues(
-                benchmarkRunsFor(version),
-                modelPages,
-              ),
+              benchmark: {
+                ...benchmarkTemplateValues(benchmarkRunsFor(version), modelPages),
+                ...benchmarkUsage(root, version),
+              },
             },
             from,
           );

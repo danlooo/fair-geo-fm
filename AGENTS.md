@@ -28,7 +28,7 @@ the published catalog. Publishes to two targets with the same layout:
 | [scripts/](scripts/) | Build, validate and publish tooling. PEP 723 inline dependencies; run with `uv run`. |
 | [docs/](docs/) | VitePress site. `docs/.vitepress/` (config, theme) is hand-maintained; `docs/src/`, `docs/public/`, `docs/archive/` are generated. |
 | [stac/](stac/) | Generated STAC catalog. Git-ignored, never committed. |
-| [benchmarks/](benchmarks/) | Benchmark area and tasks (`config.json`), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`), the classifier UDF that runs the logistic regression inside each openEO job (`udf.py`, with the `py311-sklearn` runtime) and the Benchmarks page template (`index.md.j2`). Results live on the orphan `benchmark-results` branch. |
+| [benchmarks/](benchmarks/) | Benchmark area and tasks (`config.json`), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`), the classifier UDF that runs the logistic regression inside each openEO job (`udf.py`, with the `py311-sklearn` runtime), the classifier process template (`process_graph.json.j2`, published as `benchmarks/process_graph.json` and used by both the benchmark and the page's usage examples), the Benchmarks page template (`index.md.j2`) and its per-model usage block (`usage.md.j2`). Results live on the orphan `benchmark-results` branch. |
 | [.github/workflows/](.github/workflows/) | `build` (validation), `test` (runs examples on CDSE), `benchmark` (scores embeddings on CDSE), `publish-staging`, `publish-release`. |
 
 A model directory with a `process_graph.json.j2` contains:
@@ -92,6 +92,16 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
 # Re-extract the benchmark labels after changing benchmarks/config.json
 uv run scripts/build-benchmark-labels.py
 
+# Render or validate the benchmark's classifier process (with the labels and
+# UDF inlined) and every model's usage block of the Benchmarks page
+uv run scripts/build-benchmark-classifier.py
+uv run scripts/build-benchmark-classifier.py --check
+
+# Run the Benchmarks page's usage examples for one model on CDSE
+OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
+    uv run scripts/test-models.py --model tessera_v1 --benchmark \
+    --client web --client python --client r
+
 # Preview / build the documentation site
 npm ci
 npm run dev      # prepares versioned pages, then vitepress dev
@@ -111,7 +121,7 @@ without them, validate with the `--check` commands above.
 | `models/*/stac.json` | `runtimes/*/dependencies.zip` |
 | `models/model.md.j2`, `models/index.md.j2` | `models/*/index.md` (rendered) |
 | `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/archive/`, `docs/.vitepress/{current-version,stac-bases,zenodo-records}.json` |
-| `benchmarks/config.json`, `benchmarks/udf.py`, `benchmarks/index.md.j2` | `benchmark-output/`, the `benchmark-results` branch (written by CI) |
+| `benchmarks/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/process_graph.json`, `benchmark-output/`, the `benchmark-results` branch (written by CI) |
 | `runtimes/*/requirements.txt` | `checksums.sha256` |
 | `scripts/export-*-onnx.py`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |
 
@@ -138,6 +148,11 @@ The build rejects most of these, so a violation fails CI rather than shipping:
 - Write American English (see CONTRIBUTING.md).
 - Pin external URLs — including weights — to a commit or release tag, never a
   mutable branch.
+- `benchmarks/usage.md.j2` is rendered twice, by `prepare-docs.mjs` for the
+  site and by `render_usage` in `scripts/benchmark_classifier.py` for
+  `test-models.py --benchmark`; keep the two value sets in sync (the
+  `--check` build compares the archive lists derived from `config.json` with
+  every rendered graph).
 - The docs page template is rendered by `scripts/prepare-docs.mjs`, which
   supports only `{{ dotted.path }}`, `{% if [not] path %}` and
   `{% for x in list.path %}`. `process_graph.json.j2`, by contrast, gets full

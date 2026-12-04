@@ -147,6 +147,14 @@ jobs:
             uv run scripts/build-process-graph.py "${dir%/}" --base-url "$BASE_URL"
           done
 
+      - name: Render the staging classifier process
+        # The benchmark's classifier, which the Benchmarks page's usage
+        # examples run after a model's embeddings; served at
+        # /main/benchmarks/process_graph.json by prepare-docs.
+        env:
+          BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/main
+        run: uv run scripts/build-benchmark-classifier.py --base-url "$BASE_URL"
+
       - name: Render the staging STAC catalog
         # Served next to the staging graphs at /main/stac/. prepare-docs copies
         # the generated tree into docs/public/main, where it is overwritten on

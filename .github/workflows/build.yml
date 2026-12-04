@@ -66,6 +66,11 @@ jobs:
           fi
           echo "checked $found process graph(s)"
 
+      - name: Render and validate the benchmark's classifier process
+        # benchmarks/process_graph.json.j2 with the UDF and labeled parcels
+        # inlined, plus every model's usage block of the Benchmarks page.
+        run: uv run scripts/build-benchmark-classifier.py --check
+
       - name: Generate and validate the STAC catalog
         # Each model's stac.json supplies the MLM fields; the rendered graph
         # supplies the executable reference and weights URL. --check builds

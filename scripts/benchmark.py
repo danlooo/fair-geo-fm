@@ -29,15 +29,20 @@ modelling:
 1. the model's published process graph, rendered exactly as ``test-models.py``
    renders it, with the benchmark's area and year (or, for the Sentinel-2
    baseline, quarterly median reflectances as 40 bands);
-2. ``resample_spatial`` to the benchmark's UTM grid;
-3. ``apply_neighborhood`` with the classifier UDF ``benchmarks/udf.py`` over
+2. the benchmark's classifier process (``benchmarks/process_graph.json.j2``,
+   the one the Benchmarks page publishes, rendered with ``evaluate`` set):
+   ``resample_spatial`` to the benchmark's UTM grid, then
+   ``apply_neighborhood`` with the classifier UDF ``benchmarks/udf.py`` over
    one window covering the whole area. The UDF runs scikit-learn from the
    ``py311-sklearn`` runtime archive: it averages the embedding per parcel,
    cross-validates a logistic regression over spatial blocks ``label_draws``
    times (each time training on ``train_fraction`` of every fold's training
    parcels) and fits a final model on all parcels;
-4. ``save_result`` of the probability map and of one band per draw with each
+3. ``save_result`` of the probability map and of one band per draw with each
    parcel's out-of-fold probability.
+
+The job options are the model's, plus the classifier's runtime archive, as
+the published usage examples pass them (see ``scripts/benchmark_classifier.py``).
 
 All jobs run in parallel. This script then reads the out-of-fold bands at the
 parcels and computes, per task (positive class = the task's
@@ -69,7 +74,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import math
 import os
 import subprocess
 import sys
@@ -89,20 +93,21 @@ import pandas as pd
 import rasterio.features
 import requests
 import scipy.sparse
-import shapely
-import shapely.geometry
 import xarray as xr
 from affine import Affine
+from benchmark_classifier import (
+    attach,
+    load_benchmark,
+    merge_job_options,
+    spatial_blocks,
+    task_labels,
+)
+from benchmark_classifier import render as render_classifier
 from process_graphs import DEFAULT_BASE_URL, render
 from pyproj import CRS
 from sklearn.metrics import roc_auc_score
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TASK_DIR = REPO_ROOT / "benchmarks"
-# The classifier UDF and the runtime archive that provides scikit-learn in it.
-UDF_PATH = TASK_DIR / "udf.py"
-CLASSIFIER_RUNTIME = "py311-sklearn"
-CLASSIFIER_ARCHIVE_ALIAS = "sklearn_deps"
 
 warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 
@@ -149,32 +154,6 @@ class Outcome:
     raster: Path | None = None
     statistics: dict = field(default_factory=dict)
     error: str = ""
-
-
-def load_benchmark() -> tuple[dict, gpd.GeoDataFrame]:
-    """The benchmark area with its tasks, and every labeled parcel in it."""
-    bench = json.loads((TASK_DIR / "config.json").read_text(encoding="utf-8"))
-    parcels = gpd.read_file(TASK_DIR / bench["labels"])
-    if parcels.crs is None:
-        parcels = parcels.set_crs(4326)
-    parcels = parcels.sort_values("parcel_id").reset_index(drop=True)
-    parcels["gewascode"] = parcels["gewascode"].astype(int)
-    return bench, parcels
-
-
-def task_labels(task: dict, parcels: gpd.GeoDataFrame) -> pd.Series:
-    """1 for the task's positive crops, 0 for its negative ones, NaN otherwise.
-
-    A task without ``negative_crop_codes`` takes every other parcel as
-    negative; one with them ignores parcels of any other crop.
-    """
-    positive = parcels["gewascode"].isin(task["positive_crop_codes"])
-    negative_codes = task.get("negative_crop_codes")
-    negative = parcels["gewascode"].isin(negative_codes) if negative_codes else ~positive
-    labels = pd.Series(np.nan, index=parcels.index)
-    labels[negative] = 0
-    labels[positive] = 1
-    return labels
 
 
 def discover_sources(selected: list[str] | None, baseline: bool) -> list[Source]:
@@ -226,106 +205,14 @@ def wait_for_archives(source: Source, options: dict, attempts: int = 8, delay: f
             time.sleep(delay)
 
 
-# --- The classifier UDF -------------------------------------------------------
-
-
-def classifier_context(bench: dict, parcels: gpd.GeoDataFrame) -> dict:
-    """Everything the classifier UDF needs: the labeled parcels in the
-    benchmark projection (the cube is resampled to it), their spatial block
-    and each task's labels, plus the evaluation settings."""
-    labels = {task["id"]: task_labels(task, parcels) for task in bench["tasks"]}
-    used = np.zeros(len(parcels), dtype=bool)
-    for series in labels.values():
-        used |= series.notna().to_numpy()
-    selected = parcels[used]
-    projected = selected.to_crs(bench["projection"])
-    blocks = spatial_blocks(selected, bench)
-    points = projected.geometry.representative_point()
-    context_parcels = [
-        {
-            "id": parcel_id,
-            # Decimeter precision keeps the graph small.
-            "geometry": shapely.geometry.mapping(shapely.set_precision(geometry, 0.1)),
-            "point": [round(point.x, 1), round(point.y, 1)],
-            "block": block,
-        }
-        for parcel_id, geometry, point, block in zip(
-            selected["parcel_id"], projected.geometry, points, blocks
-        )
-    ]
-    return {
-        "parcels": context_parcels,
-        "tasks": [
-            {
-                "id": task["id"],
-                "labels": {
-                    parcel_id: int(label)
-                    for parcel_id, label in zip(parcels["parcel_id"], labels[task["id"]])
-                    if not np.isnan(label)
-                },
-            }
-            for task in bench["tasks"]
-        ],
-        "folds": int(bench["folds"]),
-        "train_fraction": float(bench.get("train_fraction", 1.0)),
-        "label_draws": int(bench.get("label_draws", 1)),
-        "seed": int(bench.get("seed", 0)),
-    }
-
-
-def window_size(bench: dict) -> int:
-    """``apply_neighborhood`` window in pixels covering the whole area at 10 m,
-    rounded up to a power of two, so one UDF call sees every parcel."""
-    extent = bench["spatial_extent"]
-    bounds = gpd.GeoSeries(
-        [shapely.geometry.box(extent["west"], extent["south"], extent["east"], extent["north"])],
-        crs=4326,
-    ).to_crs(bench["projection"]).total_bounds
-    pixels = max(bounds[2] - bounds[0], bounds[3] - bounds[1]) / 10 + 32
-    return int(2 ** math.ceil(math.log2(pixels)))
-
-
-def with_classifier(cube, bench: dict, context: dict):
-    """Append the classifier to an embedding cube: resample to the benchmark's
-    UTM grid (keeping each source's resolution) so the parcels in the context
-    line up, then run the UDF over one window covering the whole area."""
-    size = window_size(bench)
-    cube = cube.resample_spatial(resolution=0, projection=bench["projection"])
-    return cube.apply_neighborhood(
-        process=openeo.UDF(UDF_PATH.read_text(encoding="utf-8"), runtime="Python", context=context),
-        size=[
-            {"dimension": "x", "value": size, "unit": "px"},
-            {"dimension": "y", "value": size, "unit": "px"},
-        ],
-        overlap=[],
-    )
-
-
-def classifier_job_options(options: dict | None, args) -> dict:
-    """A model's job options plus the scikit-learn runtime archive, unpacked to
-    its own ``sklearn_deps`` directory next to the model's archives."""
-    options = dict(options or {})
-    archives = list(options.get("udf-dependency-archives", []))
-    archives.append(f"{args.base_url}/runtimes/{CLASSIFIER_RUNTIME}.zip#{CLASSIFIER_ARCHIVE_ALIAS}")
-    options["udf-dependency-archives"] = archives
-    options.setdefault("python-memory", "4g")
-    return options
-
-
-def embedding_cube(connection, source: Source, bench: dict, args):
+def embedding_graph(source: Source, bench: dict, args) -> tuple[dict, dict | None]:
     """A model's published process graph with the benchmark's parameters, as a
-    cube without its ``save_result``, and the graph's job options."""
+    flat graph ending in its ``save_result``, and the graph's job options."""
     _text, graph, _url, _archive = render(source.process_dir, args.base_url, version=args.version)
     flat = test_models.substitute_parameters(
         graph["process_graph"], model_parameters(source.config, bench)
     )
-    save = next(key for key, node in flat.items() if node.get("result"))
-    if flat[save]["process_id"] != "save_result":
-        raise RuntimeError(f"{source.id}: the graph does not end with save_result")
-    data = flat[save]["arguments"]["data"]["from_node"]
-    del flat[save]
-    flat[data]["result"] = True
-    return connection.datacube_from_flat_graph(flat), graph.get("default_job_options")
+    return flat, graph.get("default_job_options")
 
 
 def baseline_cube(connection, bench: dict):
@@ -362,19 +249,23 @@ def baseline_cube(connection, bench: dict):
     return merged.resample_spatial(resolution=10, projection=bench["projection"])
 
 
-def classification_job(connection, source: Source, bench: dict, context: dict, args):
+def classification_job(connection, source: Source, bench: dict, classifier: dict, args):
     """The whole modelling for one source as one openEO graph: embeddings (or
-    the baseline composites), then the classifier UDF, saved as NetCDF."""
+    the baseline composites), then the benchmark's classifier process (rendered
+    with ``evaluate``), saved as NetCDF. The job options are those a user of the
+    published processes passes (see ``benchmarks/usage.md.j2``)."""
     if source.kind == "model":
-        cube, options = embedding_cube(connection, source, bench, args)
+        flat, options = embedding_graph(source, bench, args)
     else:
-        cube, options = baseline_cube(connection, bench), None
-    options = classifier_job_options(options, args)
-    return with_classifier(cube, bench, context).save_result(format="NetCDF"), options
+        flat = baseline_cube(connection, bench).save_result(format="NetCDF").flat_graph()
+        options = None
+    flat = attach(flat, classifier, save={"format": "NetCDF"})
+    options = merge_job_options(options, classifier["default_job_options"])
+    return connection.datacube_from_flat_graph(flat), options
 
 
-def create_job(connection, source: Source, bench: dict, context: dict, args):
-    cube, options = classification_job(connection, source, bench, context, args)
+def create_job(connection, source: Source, bench: dict, classifier: dict, args):
+    cube, options = classification_job(connection, source, bench, classifier, args)
     wait_for_archives(source, options)
     return cube.create_job(
         title=f"ci_benchmark_{source.id}",
@@ -383,7 +274,7 @@ def create_job(connection, source: Source, bench: dict, context: dict, args):
     )
 
 
-def run_source(source: Source, bench: dict, context: dict, args) -> Outcome:
+def run_source(source: Source, bench: dict, classifier: dict, args) -> Outcome:
     """Run one CDSE job and download its NetCDF result."""
     outcome = Outcome(source)
     raster = args.output_dir / f"{source.id}.nc"
@@ -397,7 +288,7 @@ def run_source(source: Source, bench: dict, context: dict, args) -> Outcome:
     succeeded = False
     try:
         connection = test_models.connect(args.backend)
-        job = create_job(connection, source, bench, context, args)
+        job = create_job(connection, source, bench, classifier, args)
         print(f"[{source.id}] created job {job.job_id}")
         test_models.wait_for_job(job, args.timeout_minutes * 60, args.poll_interval)
         download_dir = args.output_dir / "downloads" / source.id
@@ -540,15 +431,6 @@ def parcel_features(raster: Path, parcels: gpd.GeoDataFrame) -> pd.DataFrame:
 
 
 # --- Classifier and metrics ------------------------------------------------
-
-
-def spatial_blocks(parcels: gpd.GeoDataFrame, bench: dict) -> np.ndarray:
-    """Square block id of every parcel's representative point."""
-    size = float(bench["block_size_m"])
-    points = parcels.to_crs(bench["projection"]).geometry.representative_point()
-    columns = np.floor(points.x / size).astype(int)
-    rows = np.floor(points.y / size).astype(int)
-    return np.array([f"{row}_{column}" for row, column in zip(rows, columns)])
 
 
 def scores(y: np.ndarray, probability: np.ndarray) -> dict[str, float]:
@@ -725,7 +607,9 @@ def main() -> None:
         f"sources: {', '.join(source.id for source in sources)}"
     )
 
-    context = classifier_context(bench, parcels)
+    # The published classifier process, rendered with the out-of-fold bands
+    # the benchmark scores.
+    _text, classifier, _url = render_classifier(args.base_url, args.version, evaluate=True)
     needs_jobs = not args.reuse or any(
         not (args.output_dir / f"{source.id}.nc").is_file() for source in sources
     )
@@ -738,7 +622,7 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=len(sources)) as pool:
         futures = []
         for source in sources:
-            futures.append(pool.submit(run_source, source, bench, context, args))
+            futures.append(pool.submit(run_source, source, bench, classifier, args))
             if needs_jobs:
                 time.sleep(args.stagger_seconds)
         outcomes = [future.result() for future in futures]

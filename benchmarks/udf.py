@@ -1,26 +1,29 @@
 """openEO UDF: train and evaluate a logistic regression on embeddings.
 
-``scripts/benchmark.py`` appends this UDF to every model's embedding process
-(and to the Sentinel-2 baseline): the cube is resampled to the benchmark's
-UTM grid and passed to ``apply_neighborhood`` with a window larger than the
-benchmark area, so one call sees every labeled parcel. scikit-learn comes from
-the ``py311-sklearn`` runtime archive, extracted to ``sklearn_deps``; numpy,
-scipy, xarray and rasterio come from the UDF sandbox.
+The benchmark's classifier process (``benchmarks/process_graph.json.j2``)
+runs this UDF after any model's embedding process (or the Sentinel-2
+baseline): the cube is resampled to the benchmark's UTM grid and passed to
+``apply_neighborhood`` with a window larger than the benchmark area, so one
+call sees every labeled parcel. scikit-learn comes from the ``py311-sklearn``
+runtime archive, extracted to ``sklearn_deps``; numpy, scipy, xarray and
+rasterio come from the UDF sandbox.
 
 For every task in the context the UDF
 
 1. rasterizes the task's parcels (given in the cube's CRS) onto the window and
    averages the embedding over each parcel's pixels;
-2. runs the spatial-block cross-validation ``label_draws`` times, each time
-   training on a random ``train_fraction`` of every fold's training parcels,
-   and writes the out-of-fold probability of each parcel into one band per
-   draw;
+2. only when the context sets ``evaluate``: runs the spatial-block
+   cross-validation ``label_draws`` times, each time training on a random
+   ``train_fraction`` of every fold's training parcels, and writes the
+   out-of-fold probability of each parcel into one band per draw;
 3. fits the classifier on all of the task's parcels and predicts every pixel,
    which gives a probability map of the positive class.
 
-Output bands, per task: ``<task>_probability`` and ``<task>_oof_<draw>``. The
-out-of-fold bands are NaN outside the task's parcels; the benchmark reads them
-at the parcels to compute its metrics, so the whole modelling runs in openEO.
+Output bands, per task: ``<task>_probability``, plus ``<task>_oof_<draw>``
+when evaluating. The out-of-fold bands are NaN outside the task's parcels;
+``scripts/benchmark.py`` sets ``evaluate`` and reads them at the parcels to
+compute its metrics, so the whole modelling runs in openEO. The published
+classifier process does not evaluate: users get only the classification.
 
 The classifier is a linear probe, the same for every source: median
 imputation, standardization and a class-balanced L2 logistic regression whose
@@ -53,11 +56,17 @@ from sklearn.preprocessing import StandardScaler
 PREDICT_BATCH = 65536
 
 
+def evaluating(context: dict) -> bool:
+    return bool(context.get("evaluate", False))
+
+
 def band_names(context: dict) -> list:
     names = []
     for task in context["tasks"]:
         names.append(f"{task['id']}_probability")
-        names += [f"{task['id']}_oof_{draw:02d}" for draw in range(int(context["label_draws"]))]
+        if evaluating(context):
+            draws = int(context["label_draws"])
+            names += [f"{task['id']}_oof_{draw:02d}" for draw in range(draws)]
     return names
 
 
@@ -193,7 +202,7 @@ def apply_datacube(cube: XarrayDataCube, context: dict) -> XarrayDataCube:
     means = parcel_means(features, ids, len(parcels))
 
     found = int(np.isfinite(means).any(axis=1).sum())
-    draws = int(context["label_draws"])
+    draws = int(context["label_draws"]) if evaluating(context) else 0
     layers = []
     if found == 0:
         # A window outside the benchmark area: nothing to learn or predict.
@@ -210,12 +219,13 @@ def apply_datacube(cube: XarrayDataCube, context: dict) -> XarrayDataCube:
                 [index for index, parcel in enumerate(parcels) if parcel["id"] in labels]
             )
             y = np.array([labels[parcels[index]["id"]] for index in members], dtype=int)
-            groups = np.array([parcels[index]["block"] for index in members])
             task_features = means[members]
             seed = int(context["seed"])
 
             model = fit(task_features, y, seed)
             layers.append(predict_pixels(model, features))
+            if draws:
+                groups = np.array([parcels[index]["block"] for index in members])
             for draw in range(draws):
                 probability = out_of_fold(
                     task_features,

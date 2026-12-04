@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["jinja2", "requests"]
+# dependencies = ["geopandas", "jinja2", "pyogrio", "requests", "shapely"]
 # ///
 """Upload a model release (process graphs and runtimes) to Zenodo.
 
@@ -10,6 +10,7 @@ Zenodo records can hold many files, which is what the published layout needs:
     https://zenodo.org/records/<record-id>/files/models/tessera_v2/process_graph.json
     https://zenodo.org/records/<record-id>/files/models/tessera_v2/udf.py
     https://zenodo.org/records/<record-id>/files/models/tessera_v2/README.md
+    https://zenodo.org/records/<record-id>/files/benchmarks/process_graph.json
     https://zenodo.org/records/<record-id>/files/runtimes/py311-onnx.zip
     https://zenodo.org/records/<record-id>/files/weights/terramind_v1_tiny.zip
     https://zenodo.org/records/<record-id>/files/stac/catalog.json
@@ -67,6 +68,7 @@ from typing import Callable
 
 import requests
 
+import benchmark_classifier
 from process_graphs import (
     CONCEPT_DOI,
     SITE_BASE_URL,
@@ -406,6 +408,20 @@ def stage_files(
         readme_target.write_text(readme_text, encoding="utf-8")
         print(f"rendered {readme_target_url} -> {readme_target.relative_to(staging)}")
         staged.append((readme_target.relative_to(staging).as_posix(), readme_target))
+
+    # The benchmark's classifier process, which the Benchmarks page of this
+    # version runs after any model's embeddings (scripts/benchmark_classifier.py).
+    text, graph, graph_url = benchmark_classifier.render(
+        base_url, version=version, zenodo_url=record_url
+    )
+    problems = benchmark_classifier.validate(graph, base_url)
+    if problems:
+        raise SystemExit("\n".join(problems))
+    target = staging / "benchmarks" / "process_graph.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    print(f"rendered {graph_url} -> {target.relative_to(staging)}")
+    staged.append((target.relative_to(staging).as_posix(), target))
 
     runtimes = REPO_ROOT / "runtimes"
     for runtime_dir in sorted(path for path in runtimes.iterdir() if path.is_dir()):

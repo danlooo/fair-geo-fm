@@ -1,0 +1,80 @@
+{
+  "id": "{{ process_id }}",
+  "summary": {{ ("Classify embeddings with the linear probe of the benchmark " ~ bench.name) | tojson }},
+  "description": {{ (bench.description ~ " Resamples the input cube to the benchmark's UTM grid, then trains the benchmark's classifier (median imputation, standardization and a class-balanced L2 logistic regression) on every labeled parcel and predicts each pixel. Returns one band per task, `<task>_probability`, with the probability of the task's positive class.") | tojson }},
+  "version": "{{ version }}",
+{% if zenodo_url %}  "zenodo_url": "{{ zenodo_url }}",
+{% endif %}  "parameters": [
+    {
+      "name": "data",
+      "description": "Embeddings (or any other feature cube) covering the benchmark area, e.g. the result of a model's embedding process.",
+      "schema": {
+        "type": "object",
+        "subtype": "datacube"
+      }
+    }
+  ],
+  "returns": {
+    "description": "Probability of each task's positive class, one band per task.",
+    "schema": {
+      "type": "object",
+      "subtype": "datacube"
+    }
+  },
+  "default_job_options": {
+    "python-memory": "4g",
+    "udf-dependency-archives": [
+      "{{ runtime_url }}"
+    ]
+  },
+  "process_graph": {
+    "classifierresample1": {
+      "process_id": "resample_spatial",
+      "arguments": {
+        "data": {
+          "from_parameter": "data"
+        },
+        "projection": {{ projection }},
+        "resolution": 0
+      }
+    },
+    "classifierapply1": {
+      "process_id": "apply_neighborhood",
+      "arguments": {
+        "data": {
+          "from_node": "classifierresample1"
+        },
+        "overlap": [],
+        "process": {
+          "process_graph": {
+            "runudf1": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {{ context_json }},
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": {{ udf_json }}
+              },
+              "result": true
+            }
+          }
+        },
+        "size": [
+          {
+            "dimension": "x",
+            "unit": "px",
+            "value": {{ window_size }}
+          },
+          {
+            "dimension": "y",
+            "unit": "px",
+            "value": {{ window_size }}
+          }
+        ]
+      },
+      "result": true
+    }
+  }
+}
