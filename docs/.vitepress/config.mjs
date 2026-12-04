@@ -71,7 +71,11 @@ function editLinkFor(page) {
         ? "models/index.md.j2"
         : rest === "benchmarks/index.md"
           ? "benchmarks/index.md.j2"
-          : rest.replace(/^models\/([^/]+)\/index\.md$/, "models/$1/README.md.j2");
+          : /^benchmarks\/[^/]+\/index\.md$/.test(rest)
+            ? "benchmarks/benchmark.md.j2"
+            : /^benchmarks\/[^/]+\/[^/]+\/index\.md$/.test(rest)
+              ? "benchmarks/model.md.j2"
+              : rest.replace(/^models\/([^/]+)\/index\.md$/, "models/$1/README.md.j2");
   // docs/src is the newest release, a snapshot of a v* tag, so edits are
   // proposed against the default branch. Archived pages have no edit link, so
   // this only produces URLs for that snapshot.
@@ -158,8 +162,9 @@ export default defineVersionedConfig({
         .filter(Boolean)
         .join(" ");
     }
-    // The benchmark tables have many numeric columns; widen like model pages.
-    if (/(^|\/)benchmarks\/index\.md$/.test(pageData.relativePath)) {
+    // The benchmark tables have many numeric columns, and a model's benchmark
+    // page embeds the process graph; widen like model pages.
+    if (/(^|\/)benchmarks\/(?:[^/]+\/)*index\.md$/.test(pageData.relativePath)) {
       frontmatter.pageClass = [frontmatter.pageClass, "benchmark-page"]
         .filter(Boolean)
         .join(" ");

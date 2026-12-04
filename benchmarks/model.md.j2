@@ -1,0 +1,36 @@
+# {{ model.name }} on {{ benchmark.name }}
+
+How the embeddings of {% if model.page %}[{{ model.name }}]({{ model.page }}){% endif %}{% if not model.page %}{{ model.name }}{% endif %} perform on the
+[{{ benchmark.name }}]({{ benchmark.page }}) benchmark, and how to run the
+benchmark's classifier with them yourself.
+
+## Results
+
+{{ run }}
+
+{{ results }}
+
+The [Benchmarks](/benchmarks/) page compares all models.
+
+## Methods
+
+{{ methods }}
+
+## Run the classifier
+
+Classify the benchmark area yourself. The examples run the model's published
+embedding process and the benchmark's classifier process, both of this
+version, with the same runtimes as the benchmark. The classifier trains on
+every labeled parcel and returns the probability of each task's positive class
+per pixel; it does not compute the performance metrics. Customize the
+embedding process, or pass your own cube as the classifier's `data`, to try
+other inputs on the same labels.
+
+{{ model.usage }}
+
+The model's embedding process followed by the benchmark's classifier, which
+resamples the embeddings to the benchmark's UTM grid and applies the
+classifier UDF, with the labeled parcels in its context, in one window over
+the whole area.
+
+<ProcessGraph id="process-graph-benchmark-{{ model.id }}" src="process_graph.json" :downloads="['../classifier-udf.py']" />

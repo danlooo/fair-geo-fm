@@ -18,8 +18,8 @@
 # ///
 """Benchmark every model's embeddings, with the whole modelling in openEO.
 
-The area, year and tasks are described by ``benchmarks/config.json`` and the
-labeled parcels (with their crop codes) in ``benchmarks/labels.geojson`` (see
+The area, year and tasks are described by ``benchmarks/<id>/config.json`` and
+the labeled parcels (with their crop codes) in ``benchmarks/<id>/labels.geojson`` (see
 ``scripts/build-benchmark-labels.py``). Every task is a binary split of those
 parcels by crop code.
 

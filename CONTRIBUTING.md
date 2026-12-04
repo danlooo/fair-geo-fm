@@ -549,7 +549,7 @@ is self-contained. The workflow talks to the Zenodo REST API
 
 `scripts/benchmark.py` demonstrates the whole modelling in openEO. For every
 model (and a Sentinel-2 L2A baseline of quarterly medians) it submits one CDSE
-batch job, all in parallel, over the area in `benchmarks/config.json`:
+batch job, all in parallel, over the area in `benchmarks/<id>/config.json`:
 
 1. the model's process graph, rendered as in `test-models.py`, with the
    benchmark's area and year;
@@ -558,7 +558,7 @@ batch job, all in parallel, over the area in `benchmarks/config.json`:
    window covering the whole area so a single call sees every labeled parcel.
    The UDF imports scikit-learn from the `py311-sklearn` runtime (added to the
    job's `udf-dependency-archives` as `#sklearn_deps`), averages the embedding
-   over each parcel of `benchmarks/labels.geojson`, and runs the same linear
+   over each parcel of `benchmarks/<id>/labels.geojson`, and runs the same linear
    probe for every source: median imputation, standardization and a
    class-balanced L2 logistic regression. It cross-validates the probe over
    spatial blocks, training on only `train_fraction` of each fold's training
@@ -579,14 +579,32 @@ The run is sized for about 20 minutes and well under a hundred credits, so a
 weekly run fits a 10,000-credit monthly quota. Check `total_credits` in the
 results and shrink `spatial_extent` if a run costs more.
 
-- `benchmarks/labels.geojson` is committed. It is extracted once from the Dutch
+- `benchmarks/<id>/labels.geojson` is committed. It is extracted once from the Dutch
   crop register by `uv run scripts/build-benchmark-labels.py`, which reads only
   the task area from the multi-GB GeoPackage over HTTP range requests. Rerun it
   after changing the area, crop codes or filters in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch and dispatches `publish-staging`.
-  `prepare-docs.mjs` renders those runs on the Benchmarks page from
-  `benchmarks/index.md.j2`. Each result records its trigger: a manual run
+  `prepare-docs.mjs` renders those runs into the benchmark pages:
+  - `/benchmarks/` (`benchmarks/index.md.j2`): what the benchmarks measure,
+    the run they come from, described once (`benchmarks/run.md.j2`, since all
+    benchmarks run together for one ref), and one results section per
+    benchmark, each rendered from `benchmarks/results.md.j2`.
+  - `/benchmarks/<benchmark id>/` (`benchmarks/benchmark.md.j2`): the
+    benchmark's tasks, methods (`benchmarks/methods.md.j2`) and a list of its
+    model pages.
+  - `/benchmarks/<benchmark id>/<model>/` (`benchmarks/model.md.j2`): the
+    model's results next to the baseline (again from `results.md.j2`), the
+    methods (repeated from the benchmark's page) and how
+    to run the classifier with it. Model pages under `/models/` are not
+    changed by the benchmarks.
+
+  Each benchmark has its own directory `benchmarks/<id>/` (`config.json`, whose
+  `id` must equal the directory name, `labels.geojson` and the rendered
+  `process_graph.json`); the templates, `udf.py` and `process_graph.json.j2`
+  in `benchmarks/` are shared. Each run records its `benchmark.id`; runs from
+  before that are assigned to the first benchmark.
+  Each result records its trigger: a manual run
   (`workflow_dispatch`) appears on `main` only, a run started by a published
   release appears on that release's pages, with earlier releases' runs as
   history. Set `DOCS_BENCHMARK_RESULTS_DIR` to a directory of result files to
@@ -604,23 +622,25 @@ Steps 2 and 3 are a published openEO process of their own,
 `uv run scripts/build-benchmark-classifier.py` from
 `benchmarks/process_graph.json.j2` with the UDF and the labeled parcels
 inlined and the `py311-sklearn` runtime in its `default_job_options`. It is
-published at `<base>/benchmarks/process_graph.json` next to the model graphs
-(staging and Zenodo). The benchmark renders the same template with
+published at `<base>/benchmarks/<benchmark id>/process_graph.json` next to the
+model graphs (staging and Zenodo), rendered locally to the git-ignored file at
+the same path. The benchmark renders the same template with
 `evaluate` set in the UDF context; the published process leaves it unset, so
 it trains on every labeled parcel and returns only `<task>_probability`, with
 no out-of-fold bands and no metrics.
 
-The Benchmarks page's "Run the classifier" section has a model selector and,
-for every model of that version, Web editor, Python and R tabs rendered from
-`benchmarks/usage.md.j2`: the model's embedding process as one namespaced node,
+The "Run the classifier" section of each model's benchmark page
+(`/benchmarks/<benchmark id>/<model>/`) has Web editor, Python and R tabs
+rendered from `benchmarks/usage.md.j2`: the model's embedding process as one namespaced node,
 the classifier process as another, and `save_result`. The R client cannot use
 namespaced nodes (Open-EO/openeo-r-client#143), so its tab inlines both
-definitions as the model page does. Below the tabs, the selected model's graph
+definitions as the model page does. Below the tabs, the model's graph
 is shown with the ModelBuilder: the embedding process as one namespaced node,
 the classifier's nodes with `data` bound to it, and `save_result`.
 `prepare-docs.mjs` writes it per version to
-`<version>/benchmarks/<model>/process_graph.json` (`writeBenchmarkGraphs`),
-next to `classifier-udf.py`, the UDF taken from that version's classifier
+`<version>/benchmarks/<benchmark id>/<model>/process_graph.json`
+(`writeBenchmarkGraphs`), and `<version>/benchmarks/<benchmark id>/classifier-udf.py`,
+the UDF taken from that version's classifier
 process, which the viewer offers as a download.
 
 - CDSE merges the `default_job_options` of namespaced processes but keeps one

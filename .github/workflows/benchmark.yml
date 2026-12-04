@@ -1,7 +1,7 @@
 name: benchmark
 
 # Benchmark the embeddings of every model on labeled classification tasks
-# (benchmarks/config.json) on CDSE, next to a Sentinel-2 baseline, with the
+# (benchmarks/<id>/config.json) on CDSE, next to a Sentinel-2 baseline, with the
 # same simple classifier for every source. The whole modelling runs in openEO:
 # each job computes the embeddings and then trains and cross-validates a
 # logistic regression in a UDF (benchmarks/udf.py) with the py311-sklearn

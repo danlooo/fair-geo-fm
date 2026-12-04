@@ -428,11 +428,13 @@ function writeStagingProcessGraphs() {
     cpSync(graph, target);
     count += 1;
   }
-  // The benchmark's classifier process (scripts/build-benchmark-classifier.py),
-  // which the Benchmarks page's usage examples reference.
-  const classifier = join(repoRoot, "benchmarks", "process_graph.json");
-  if (existsSync(classifier)) {
-    const target = join(publicDir, "main", "benchmarks", "process_graph.json");
+  // Each benchmark's classifier process (scripts/build-benchmark-classifier.py),
+  // which the benchmark pages' usage examples reference; built and published
+  // at the same path (published_path in scripts/benchmark_classifier.py).
+  for (const bench of benchmarkConfigsIn(repoRoot)) {
+    const classifier = join(repoRoot, classifierPath(bench.id));
+    if (!existsSync(classifier)) continue;
+    const target = join(publicDir, "main", classifierPath(bench.id));
     mkdirSync(dirname(target), { recursive: true });
     cpSync(classifier, target);
     count += 1;
@@ -520,18 +522,20 @@ async function writeVersionProcessGraphs() {
     }
   }
 
-  // The Benchmarks page renders the classifier process next to itself, like a
-  // model page renders its graph: a release's own copy from Zenodo, otherwise
-  // the staging copy. main already has it (writeStagingProcessGraphs).
-  for (const version of versions) {
-    if (!benchmarkClassifierVersions.has(version)) continue;
-    const target = join(publicDir, version, "benchmarks", "process_graph.json");
+  // The benchmark pages render the classifier process next to themselves, like
+  // a model page renders its graph: a release's own copy from Zenodo,
+  // otherwise the staging copy. main already has it (writeStagingProcessGraphs).
+  const classifiers = versions.flatMap((version) =>
+    [...(benchmarkGraphModels.get(version)?.keys() ?? [])].map((id) => [version, id]),
+  );
+  for (const [version, id] of classifiers) {
+    const target = join(publicDir, version, classifierPath(id));
     if (existsSync(target)) continue;
     mkdirSync(dirname(target), { recursive: true });
     const release = zenodoReleases.get(version);
     if (release) {
       try {
-        const url = `${release.filesBase}/benchmarks/process_graph.json`;
+        const url = `${release.filesBase}/${classifierPath(id)}`;
         const response = await fetch(url, {
           headers: {
             "User-Agent":
@@ -547,17 +551,17 @@ async function writeVersionProcessGraphs() {
         continue;
       } catch (error) {
         warn(
-          `${version}/benchmarks: could not download the release classifier ` +
+          `${version}/benchmarks/${id}: could not download the release classifier ` +
             `(${error.message}); using the staging copy`,
         );
       }
     }
-    const staging = join(publicDir, "main", "benchmarks", "process_graph.json");
+    const staging = join(publicDir, "main", classifierPath(id));
     if (existsSync(staging)) {
       cpSync(staging, target);
       copied += 1;
     } else {
-      warn(`${version}/benchmarks: no classifier process available; its graph will not render`);
+      warn(`${version}/benchmarks/${id}: no classifier process available; its graphs will not render`);
       missing += 1;
     }
   }
@@ -1139,10 +1143,51 @@ function runTrigger(run) {
   return run.run?.trigger === "release" ? "release" : "manual";
 }
 
-// Which run a version's Benchmarks page shows. A manual run is a development
-// result: it appears on main (and on the page of the branch it ran on), never
-// on a release. A release tag shows only the run its own release triggered.
-function benchmarkRunsFor(version) {
+// The benchmarks a version documents, each with its own pages under
+// /benchmarks/<id>/: every directory benchmarks/<id>/ with a config.json.
+// Refs from before that layout had a single benchmarks/config.json; refs
+// without any use the working tree's benchmarks.
+function benchmarkConfigsIn(root) {
+  const directory = join(root, "benchmarks");
+  if (!existsSync(directory)) return [];
+  const configs = readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(directory, entry.name, "config.json"))
+    .filter((file) => existsSync(file))
+    .sort()
+    .map((file) => JSON.parse(readFileSync(file, "utf8")));
+  const legacy = join(directory, "config.json");
+  if (configs.length === 0 && existsSync(legacy)) {
+    configs.push(JSON.parse(readFileSync(legacy, "utf8")));
+  }
+  return configs;
+}
+
+function benchmarkConfigs(root) {
+  const configs = benchmarkConfigsIn(root);
+  return configs.length > 0 ? configs : benchmarkConfigsIn(repoRoot);
+}
+
+// A benchmark page template of the ref, or the working tree's for refs from
+// before it (the navbar links every version to its Benchmarks page).
+function benchmarkTemplate(root, name) {
+  return [root, repoRoot]
+    .map((base) => join(base, "benchmarks", name))
+    .find((path) => existsSync(path));
+}
+
+// Runs written before results recorded the benchmark's id all belong to the
+// first benchmark.
+function runBenchmarkId(run) {
+  return run.benchmark?.id ?? benchmarkConfigs(repoRoot)[0]?.id;
+}
+
+// Which run of a benchmark a version's pages show. A manual run is a
+// development result: it appears on main (and on the page of the branch it ran
+// on), never on a release. A release tag shows only the run its own release
+// triggered.
+function benchmarkRunsFor(version, id) {
+  const benchmarkRuns = allBenchmarkRuns.filter((run) => runBenchmarkId(run) === id);
   if (isReleaseVersion(version)) {
     return {
       latest: benchmarkRuns.find(
@@ -1205,20 +1250,19 @@ const rocAuc = (result) =>
   result.status === "ok" ? result.metrics?.roc_auc : undefined;
 const openeoCredits = (result) => result.credits;
 
-// A source's name, linked to its model page when the version being rendered
-// has that page (an older version may predate the model; the baseline has
-// none). Absolute links get the version prefix from the versioning plugin,
-// like the guide's model links.
-function sourceName(result, modelPages) {
+// A source's name, linked to the page `sourceLink` gives for it, if any (an
+// older version may predate the model's pages; the baseline has none).
+// Absolute links get the version prefix from the versioning plugin, like the
+// guide's model links.
+function sourceName(result, sourceLink) {
   const name = cell(result.name);
-  return result.kind === "model" && modelPages.has(result.id)
-    ? `[${name}](/models/${result.id}/)`
-    : name;
+  const link = result.kind === "model" ? sourceLink(result.id) : null;
+  return link ? `[${name}](${link})` : name;
 }
 
 // One task's metrics as a Markdown table. The template cannot nest loops, so
 // the rows of every task are rendered here.
-function resultsTable(results, modelPages) {
+function resultsTable(results, sourceLink) {
   const rows = orderedBy(results, rocAuc, "descending").map((result) => {
     const ok = result.status === "ok";
     const metric = (name) =>
@@ -1227,7 +1271,7 @@ function resultsTable(results, modelPages) {
         : "—";
     const label = result.kind === "baseline" ? " <small>(baseline)</small>" : "";
     const cells = [
-      `${sourceName(result, modelPages)}${label}${ok ? "" : " <small>(failed)</small>"}`,
+      `${sourceName(result, sourceLink)}${label}${ok ? "" : " <small>(failed)</small>"}`,
       ok ? cell(result.features) : "—",
       ...METRIC_COLUMNS.map(metric),
     ];
@@ -1248,9 +1292,32 @@ const METRIC_COLUMNS = [
   "roc_auc",
 ];
 
-// Values for benchmarks/index.md.j2: the selected run in full. Every key is
-// always present, so the template renders the same way with and without runs.
-function benchmarkTemplateValues({ latest, empty }, modelPages = new Set()) {
+// The labels file at the commit a run used: benchmarks/<id>/ since
+// benchmarks have their own directories, benchmarks/ for runs from before,
+// when that commit (which a shallow clone may lack) still has it there.
+function labelsPath(commit, area) {
+  const file = area.labels ?? "labels.geojson";
+  const legacy = `benchmarks/${file}`;
+  if (!/^[0-9a-f]{40}$/.test(commit)) return `benchmarks/${area.id}/${file}`;
+  try {
+    execFileSync("git", ["cat-file", "-e", `${commit}:${legacy}`], {
+      cwd: repoRoot,
+      stdio: "ignore",
+    });
+    return legacy;
+  } catch {
+    return `benchmarks/${area.id}/${file}`;
+  }
+}
+
+// Values for the benchmark templates: the selected run in full, with only the
+// sources `include` accepts. Every key is always present, so the templates
+// render the same way with and without runs.
+function benchmarkTemplateValues(
+  { latest, empty },
+  sourceLink = () => null,
+  include = () => true,
+) {
   const values = {
     has_runs: Boolean(latest),
     empty_message: empty,
@@ -1274,6 +1341,7 @@ function benchmarkTemplateValues({ latest, empty }, modelPages = new Set()) {
       label_source: "",
       labels_url: "",
       tasks: [],
+      multiple_tasks: false,
       usage: [],
     },
   };
@@ -1303,7 +1371,7 @@ function benchmarkTemplateValues({ latest, empty }, modelPages = new Set()) {
     uncertainty: latest.tasks.some((task) =>
       (task.results ?? []).some((result) => result.sd),
     )
-      ? `its standard deviation over the ${prose(area.label_draws)} random draws of training labels`
+      ? "its standard deviation over the random draws of training labels"
       : "its 95% bootstrap interval over parcels",
     extent: ["west", "south", "east", "north"]
       .map((key) => prose(extent[key]))
@@ -1312,7 +1380,9 @@ function benchmarkTemplateValues({ latest, empty }, modelPages = new Set()) {
     label_source: /^https:\/\//.test(source.url ?? "")
       ? `[${prose(source.title)}](${source.url}) (${prose(source.publisher)}, ${prose(source.license)})`
       : prose(source.title),
-    labels_url: `${repositoryUrl}/blob/${commit || "main"}/benchmarks/labels.geojson`,
+    labels_url: `${repositoryUrl}/blob/${commit || "main"}/${labelsPath(commit, area)}`,
+    // A run with several tasks labels each task's table.
+    multiple_tasks: latest.tasks.length > 1,
     tasks: latest.tasks.map((task) => ({
       name: prose(task.name),
       description: prose(task.description),
@@ -1322,10 +1392,14 @@ function benchmarkTemplateValues({ latest, empty }, modelPages = new Set()) {
       positives: prose(task.positives),
       negatives: prose(task.negatives),
       blocks: prose(task.blocks),
-      table: resultsTable(task.results, modelPages),
+      table: resultsTable((task.results ?? []).filter(include), sourceLink),
     })),
-    usage: orderedBy(latest.sources, openeoCredits, "ascending").map((result) => ({
-      name: sourceName(result, modelPages),
+    usage: orderedBy(
+      (latest.sources ?? []).filter(include),
+      openeoCredits,
+      "ascending",
+    ).map((result) => ({
+      name: sourceName(result, sourceLink),
       credits: formatCredits(result.credits),
       cpu: formatUsage(result.cpu, result.cpu_unit),
       memory: formatUsage(result.memory, result.memory_unit),
@@ -1358,39 +1432,34 @@ function benchmarkDependencyArchives(config, filesBaseUrl) {
   return archives;
 }
 
-// Versions whose Benchmarks page shows the usage examples, and therefore the
-// classifier's process graph next to the page (see writeVersionProcessGraphs).
-const benchmarkClassifierVersions = new Set();
-// Per version, the models whose classification graph the page shows, with the
-// embedding node's namespace and arguments (see writeBenchmarkGraphs).
-const benchmarkGraphModels = new Map();
+// Where a benchmark's classifier process is published below a base URL or a
+// version folder (published_path in scripts/benchmark_classifier.py).
+function classifierPath(id) {
+  return `benchmarks/${id}/process_graph.json`;
+}
 
-// The Benchmarks page's "Run the classifier" section: one usage block per
-// model of this version, rendered from benchmarks/usage.md.j2 (mirrors
-// render_usage in scripts/benchmark_classifier.py, which test-models.py runs).
-// Only a version that publishes the classifier process has the section; refs
-// from before it fall back to the working tree's page template but have no
-// classifier to link.
-function benchmarkUsage(root, version) {
-  const template = join(root, "benchmarks", "usage.md.j2");
-  const benchConfig = join(root, "benchmarks", "config.json");
-  if (
-    !existsSync(template) ||
-    !existsSync(benchConfig) ||
-    !existsSync(join(root, "benchmarks", "process_graph.json.j2"))
-  ) {
-    return { has_usage: false, usage: "" };
-  }
-  const bench = JSON.parse(readFileSync(benchConfig, "utf8"));
-  const text = readFileSync(template, "utf8");
-  const overrides = {
-    spatial_extent: bench.spatial_extent,
-    temporal_extent: bench.temporal_extent,
-    projection: bench.projection,
-  };
+// Per version and benchmark, the models whose classification graph their page
+// shows, with the embedding node's namespace and arguments. Such a version
+// also gets the classifier process next to its benchmark pages (see
+// writeVersionProcessGraphs and writeBenchmarkGraphs).
+const benchmarkGraphModels = new Map();
+const benchmarkModelCache = new Map();
+
+// A ref publishes the classifier process (and so has model pages under each
+// benchmark) only from the commit that added it on.
+function hasBenchmarkClassifier(root) {
+  return (
+    benchmarkConfigsIn(root).length > 0 &&
+    ["usage.md.j2", "process_graph.json.j2"].every((name) =>
+      existsSync(join(root, "benchmarks", name)),
+    )
+  );
+}
+
+function benchmarkModelIds(root) {
   const models = join(root, "models");
-  const docsUrl = `${siteBaseUrl}/${version}/benchmarks/`;
-  const entries = readdirSync(models, { withFileTypes: true })
+  if (!existsSync(models)) return [];
+  return readdirSync(models, { withFileTypes: true })
     .filter(
       (entry) =>
         entry.isDirectory() &&
@@ -1398,9 +1467,27 @@ function benchmarkUsage(root, version) {
         existsSync(join(models, entry.name, "process_graph.json.j2")),
     )
     .map((entry) => entry.name)
-    .sort()
-    .map((model) => {
-      const config = modelConfig(join(models, model));
+    .sort();
+}
+
+// Every model of a benchmark's model pages, with its "Run the classifier" tabs
+// rendered from benchmarks/usage.md.j2 (mirrors render_usage in
+// scripts/benchmark_classifier.py, which test-models.py runs). Empty for refs
+// without the classifier.
+function benchmarkModelEntries(root, version, bench) {
+  const key = `${root}\0${version}\0${bench.id}`;
+  if (benchmarkModelCache.has(key)) return benchmarkModelCache.get(key);
+  let entries = [];
+  if (hasBenchmarkClassifier(root)) {
+    const template = join(root, "benchmarks", "usage.md.j2");
+    const text = readFileSync(template, "utf8");
+    const overrides = {
+      spatial_extent: bench.spatial_extent,
+      temporal_extent: bench.temporal_extent,
+      projection: bench.projection,
+    };
+    entries = benchmarkModelIds(root).map((model) => {
+      const config = modelConfig(join(root, "models", model));
       const required = (config.parameters ?? [])
         .filter((parameter) => parameter?.required)
         .map((parameter) => ({
@@ -1408,43 +1495,159 @@ function benchmarkUsage(root, version) {
           example:
             parameter.name in overrides ? overrides[parameter.name] : parameter.example,
         }));
-      return { model, config, required, base: modelTemplateValues(version, model) };
+      const base = modelTemplateValues(version, model);
+      const usage = renderTemplate(
+        text,
+        {
+          model,
+          config,
+          process_graph_url: base.process_graph_url,
+          classifier_id: `${bench.id}_classifier`,
+          classifier_url: `${base.base_url}/${classifierPath(bench.id)}`,
+          docs_url: `${siteBaseUrl}/${version}/benchmarks/${bench.id}/`,
+          model_docs_url: base.docs_url,
+          dependency_archives: benchmarkDependencyArchives(config, base.base_url),
+          required_parameters: required.map((parameter) => ({
+            ...parameter,
+            example_json: exampleJson(parameter.example),
+            example_python: examplePython(parameter.example),
+            example_r: exampleR(parameter.example),
+          })),
+        },
+        template,
+      );
+      return {
+        model,
+        name: prose(config.name ?? model),
+        usage,
+        graph: {
+          model,
+          process_graph_url: base.process_graph_url,
+          docs_url: base.docs_url,
+          arguments: Object.fromEntries(
+            required.map((parameter) => [parameter.name, parameter.example]),
+          ),
+        },
+      };
     });
-  const blocks = entries.map(({ model, config, required, base }) =>
-    renderTemplate(
+  }
+  if (entries.length > 0) {
+    const graphs = benchmarkGraphModels.get(version) ?? new Map();
+    graphs.set(bench.id, entries.map((entry) => entry.graph));
+    benchmarkGraphModels.set(version, graphs);
+  }
+  benchmarkModelCache.set(key, entries);
+  return entries;
+}
+
+// Values every benchmark template gets for one benchmark: its config, its
+// pages and the selected run, restricted to the sources `include` accepts.
+function benchmarkValues(bench, version, sourceLink, include) {
+  return {
+    id: bench.id,
+    name: prose(bench.name ?? bench.id),
+    description: prose(bench.description),
+    page: `/benchmarks/${bench.id}/`,
+    tasks: (bench.tasks ?? []).map((task) => ({
+      name: prose(task.name),
+      description: prose(task.description),
+    })),
+    ...benchmarkTemplateValues(benchmarkRunsFor(version, bench.id), sourceLink, include),
+  };
+}
+
+// The sentence describing a benchmark run (benchmarks/run.md.j2), or nothing
+// without one.
+function benchmarkRun(root, values) {
+  if (!values?.has_runs) return "";
+  const template = benchmarkTemplate(root, "run.md.j2");
+  return renderTemplate(readFileSync(template, "utf8"), { run: values }, template).trim();
+}
+
+// Render one page under benchmarks/: the overview (benchmarks/index.md, one
+// section per benchmark), a benchmark (benchmarks/<id>/index.md) or one model
+// on a benchmark (benchmarks/<id>/<model>/index.md).
+function renderBenchmarkPage(text, from, to, root, version, pages) {
+  const [, id, model] = to.replace(/\/?index\.md$/, "").split("/");
+  const has = (page) => pages.has(page);
+  const modelPage = (source) =>
+    has(`models/${source}/index.md`) ? `/models/${source}/` : null;
+
+  if (!id) {
+    // The overview's result tables link each model to its page on the benchmark.
+    const resultsTemplate = benchmarkTemplate(root, "results.md.j2");
+    const resultsText = readFileSync(resultsTemplate, "utf8");
+    const benchmarks = benchmarkConfigs(root).map((bench) => {
+      benchmarkModelEntries(root, version, bench);
+      const link = (source) =>
+        has(`benchmarks/${bench.id}/${source}/index.md`)
+          ? `/benchmarks/${bench.id}/${source}/`
+          : modelPage(source);
+      const values = benchmarkValues(bench, version, link, () => true);
+      return {
+        ...values,
+        results: renderTemplate(resultsText, { benchmark: values }, resultsTemplate),
+      };
+    });
+    // All benchmarks run together for one ref, so the run is described once,
+    // by the most recent run shown.
+    const [latest] = benchmarks
+      .filter((values) => values.has_runs)
+      .sort((a, b) => b.latest.date.localeCompare(a.latest.date));
+    return renderTemplate(text, { benchmarks, run: benchmarkRun(root, latest) }, from);
+  }
+
+  const bench = benchmarkConfigs(root).find((entry) => entry.id === id);
+  const entries = benchmarkModelEntries(root, version, bench);
+  // The benchmark's page and each model's page both describe the methods.
+  const methodsTemplate = benchmarkTemplate(root, "methods.md.j2");
+  const methods = (values) =>
+    renderTemplate(readFileSync(methodsTemplate, "utf8"), { benchmark: values }, methodsTemplate);
+  if (!model) {
+    const values = benchmarkValues(bench, version, modelPage, () => true);
+    return renderTemplate(
       text,
       {
-        model,
-        config,
-        process_graph_url: base.process_graph_url,
-        classifier_id: `${bench.id}_classifier`,
-        classifier_url: `${base.base_url}/benchmarks/process_graph.json`,
-        docs_url: docsUrl,
-        model_docs_url: base.docs_url,
-        dependency_archives: benchmarkDependencyArchives(config, base.base_url),
-        required_parameters: required.map((parameter) => ({
-          ...parameter,
-          example_json: exampleJson(parameter.example),
-          example_python: examplePython(parameter.example),
-          example_r: exampleR(parameter.example),
+        benchmark: values,
+        methods: methods(values),
+        models: entries.map((entry) => ({
+          name: entry.name,
+          page: `/benchmarks/${id}/${entry.model}/`,
         })),
       },
-      template,
-    ),
-  );
-  benchmarkGraphModels.set(
+      from,
+    );
+  }
+
+  // A model's page compares it with the baseline only; the overview has all.
+  const entry = entries.find((candidate) => candidate.model === model);
+  const values = benchmarkValues(
+    bench,
     version,
-    entries.map(({ model, required, base }) => ({
-      model,
-      process_graph_url: base.process_graph_url,
-      docs_url: base.docs_url,
-      arguments: Object.fromEntries(
-        required.map((parameter) => [parameter.name, parameter.example]),
-      ),
-    })),
+    modelPage,
+    (result) => result.id === model || result.kind === "baseline",
   );
-  if (blocks.length > 0) benchmarkClassifierVersions.add(version);
-  return { has_usage: blocks.length > 0, usage: blocks.join("\n") };
+  const resultsTemplate = benchmarkTemplate(root, "results.md.j2");
+  return renderTemplate(
+    text,
+    {
+      benchmark: values,
+      model: {
+        id: model,
+        name: entry.name,
+        page: modelPage(model) ?? "",
+        usage: entry.usage,
+      },
+      run: benchmarkRun(root, values),
+      results: renderTemplate(
+        readFileSync(resultsTemplate, "utf8"),
+        { benchmark: values },
+        resultsTemplate,
+      ),
+      methods: methods(values),
+    },
+    from,
+  );
 }
 
 // The graph the Benchmarks page shows for one model: the model's embedding
@@ -1489,44 +1692,42 @@ function benchmarkGraph(classifier, entry) {
   return { process_graph: nodes };
 }
 
-// Write <version>/benchmarks/<model>/process_graph.json for every version whose
-// Benchmarks page shows the usage examples, from the classifier process served
-// next to that page (writeStagingProcessGraphs, writeVersionProcessGraphs).
+// Write <version>/benchmarks/<id>/<model>/process_graph.json for every model
+// page of a benchmark, from the classifier process served for that version
+// (writeStagingProcessGraphs, writeVersionProcessGraphs), and the classifier's
+// UDF as <version>/benchmarks/<id>/classifier-udf.py.
 function writeBenchmarkGraphs() {
   let count = 0;
-  for (const [version, entries] of benchmarkGraphModels) {
-    if (entries.length === 0) continue;
-    const classifierFile = join(publicDir, version, "benchmarks", "process_graph.json");
-    if (!existsSync(classifierFile)) {
-      warn(`${version}/benchmarks: no classifier process; the page shows no graph`);
-      continue;
-    }
-    const classifier = JSON.parse(readFileSync(classifierFile, "utf8"));
-    // The classifier's UDF as a plain Python file, for readers who want the
-    // central step of the benchmark without digging it out of the JSON. Taken
-    // from the version's own classifier process, so it is the code that runs.
-    const udf = Object.values(classifier.process_graph ?? {})
-      .flatMap((node) => Object.values(node.arguments?.process?.process_graph ?? {}))
-      .find((node) => node.process_id === "run_udf")?.arguments?.udf;
-    if (typeof udf === "string") {
-      writeFileSync(join(publicDir, version, "benchmarks", "classifier-udf.py"), udf);
-    } else {
-      warn(`${version}/benchmarks: the classifier process has no run_udf code`);
-    }
-    for (const entry of entries) {
-      const target = join(
-        publicDir,
-        version,
-        "benchmarks",
-        entry.model,
-        "process_graph.json",
-      );
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(
-        target,
-        `${JSON.stringify(benchmarkGraph(classifier, entry), null, 2)}\n`,
-      );
-      count += 1;
+  for (const [version, benchmarks] of benchmarkGraphModels) {
+    for (const [id, entries] of benchmarks) {
+      const directory = join(publicDir, version, "benchmarks", id);
+      const classifierFile = join(publicDir, version, classifierPath(id));
+      if (!existsSync(classifierFile)) {
+        warn(`${version}/benchmarks/${id}: no classifier process; the model pages show no graph`);
+        continue;
+      }
+      const classifier = JSON.parse(readFileSync(classifierFile, "utf8"));
+      // The classifier's UDF as a plain Python file, for readers who want the
+      // central step of the benchmark without digging it out of the JSON.
+      // Taken from the version's own classifier process, so it is the code
+      // that runs.
+      const udf = Object.values(classifier.process_graph ?? {})
+        .flatMap((node) => Object.values(node.arguments?.process?.process_graph ?? {}))
+        .find((node) => node.process_id === "run_udf")?.arguments?.udf;
+      if (typeof udf === "string") {
+        writeFileSync(join(directory, "classifier-udf.py"), udf);
+      } else {
+        warn(`${version}/benchmarks/${id}: the classifier process has no run_udf code`);
+      }
+      for (const entry of entries) {
+        const target = join(directory, entry.model, "process_graph.json");
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(
+          target,
+          `${JSON.stringify(benchmarkGraph(classifier, entry), null, 2)}\n`,
+        );
+        count += 1;
+      }
     }
   }
   console.log(`prepare-docs: wrote ${count} benchmark classification graph(s)`);
@@ -1561,12 +1762,23 @@ function sitePages(root, version) {
   add("CONTRIBUTING.md", "contributing.md");
 
   // The navbar links every version to its Benchmarks page, so refs that
-  // predate the page get the working tree's template; the runs it lists are
-  // the same for every version anyway.
-  const benchmarks = [root, repoRoot]
-    .map((base) => join(base, "benchmarks", "index.md.j2"))
-    .find((file) => existsSync(file));
-  if (benchmarks) pages.set(join("benchmarks", "index.md"), benchmarks);
+  // predate the pages get the working tree's templates (benchmarkTemplate).
+  // Each benchmark has a page with its methods, and, from the ref that
+  // publishes the classifier on, one page per model that shows the model's
+  // results and how to run the classifier with it.
+  const overview = benchmarkTemplate(root, "index.md.j2");
+  const benchmarkPage = benchmarkTemplate(root, "benchmark.md.j2");
+  const modelPage = benchmarkTemplate(root, "model.md.j2");
+  if (overview && benchmarkPage && modelPage) {
+    pages.set("benchmarks/index.md", overview);
+    const modelIds = hasBenchmarkClassifier(root) ? benchmarkModelIds(root) : [];
+    for (const bench of benchmarkConfigs(root)) {
+      pages.set(`benchmarks/${bench.id}/index.md`, benchmarkPage);
+      for (const model of modelIds) {
+        pages.set(`benchmarks/${bench.id}/${model}/index.md`, modelPage);
+      }
+    }
+  }
   return pages;
 }
 
@@ -1581,23 +1793,8 @@ function writeTree(root, pages, destination, version) {
       if (from.endsWith(".md.j2")) {
         if (to === "models/index.md") {
           text = renderModelsIndex(text, from, version);
-        } else if (to === join("benchmarks", "index.md")) {
-          // Model pages of this version, for linking the benchmark's sources.
-          const modelPages = new Set(
-            [...pages.keys()]
-              .map((page) => /^models\/([^/]+)\/index\.md$/.exec(page)?.[1])
-              .filter(Boolean),
-          );
-          text = renderTemplate(
-            text,
-            {
-              benchmark: {
-                ...benchmarkTemplateValues(benchmarkRunsFor(version), modelPages),
-                ...benchmarkUsage(root, version),
-              },
-            },
-            from,
-          );
+        } else if (to.startsWith("benchmarks/")) {
+          text = renderBenchmarkPage(text, from, to, root, version, pages);
         } else {
           const model = to.split("/")[1];
           const dir = join(root, "models", model);
@@ -1691,7 +1888,7 @@ function writeCurrentVersionFrom(ref) {
 const zenodoReleases = await fetchZenodoReleases();
 
 // Read once; benchmarkRunsFor picks each version's runs from them.
-const benchmarkRuns = loadBenchmarkRuns();
+const allBenchmarkRuns = loadBenchmarkRuns();
 
 // The navbar STAC link follows the version being viewed: a released tag opens
 // the catalog in its Zenodo record, while main and unresolved/archived refs use

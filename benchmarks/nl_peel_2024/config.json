@@ -1,7 +1,7 @@
 {
   "id": "nl_peel_2024",
   "name": "De Peel, Netherlands 2024",
-  "description": "Agricultural parcels declared in the Dutch crop register for 2024 in a 4 x 4 km area of De Peel (Noord-Brabant) with maize, grassland, potatoes and sugar beet.",
+  "description": "Classify permanent against temporary grassland on the parcels of the Dutch crop register (BRP) 2024 in a 4 x 4 km area of De Peel, Noord-Brabant.",
   "spatial_extent": {
     "west": 5.812,
     "south": 51.442,

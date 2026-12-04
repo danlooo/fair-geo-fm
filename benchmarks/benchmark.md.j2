@@ -1,0 +1,28 @@
+# {{ benchmark.name }}
+
+{{ benchmark.description }}
+
+{% for task in benchmark.tasks %}
+- **{{ task.name }}:** {{ task.description }}
+{% endfor %}
+
+Every model's embedding goes through the same linear probe, trained on few
+labels and evaluated over spatial blocks; a Sentinel-2 baseline built from raw
+reflectances shows what the raw data achieve. The results of all models are on
+the [Benchmarks](/benchmarks/) page.
+
+## Methods
+
+{{ methods }}
+{% if models %}
+## Run the classifier
+
+Classify the benchmark area yourself with any model's embeddings, in the
+openEO Web Editor, Python or R. Each model's page shows its results on this
+benchmark and how to run its published embedding process followed by the
+benchmark's classifier process, with the same runtimes as the benchmark:
+
+{% for model in models %}
+- [{{ model.name }}]({{ model.page }})
+{% endfor %}
+{% endif %}

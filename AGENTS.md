@@ -28,7 +28,7 @@ the published catalog. Publishes to two targets with the same layout:
 | [scripts/](scripts/) | Build, validate and publish tooling. PEP 723 inline dependencies; run with `uv run`. |
 | [docs/](docs/) | VitePress site. `docs/.vitepress/` (config, theme) is hand-maintained; `docs/src/`, `docs/public/`, `docs/archive/` are generated. |
 | [stac/](stac/) | Generated STAC catalog. Git-ignored, never committed. |
-| [benchmarks/](benchmarks/) | Benchmark area and tasks (`config.json`), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`), the classifier UDF that runs the logistic regression inside each openEO job (`udf.py`, with the `py311-sklearn` runtime), the classifier process template (`process_graph.json.j2`, published as `benchmarks/process_graph.json` and used by both the benchmark and the page's usage examples), the Benchmarks page template (`index.md.j2`) and its per-model usage block (`usage.md.j2`). Results live on the orphan `benchmark-results` branch. |
+| [benchmarks/](benchmarks/) | One directory per benchmark, `benchmarks/<id>/`, with everything specific to it: area and tasks (`config.json`, whose `id` is the directory name), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`) and the rendered classifier process (`process_graph.json`, git-ignored). Shared by all benchmarks: the classifier UDF that runs the logistic regression inside each openEO job (`udf.py`, with the `py311-sklearn` runtime), the classifier process template (`process_graph.json.j2`, rendered to and published as `benchmarks/<id>/process_graph.json`, used by both the benchmark and the page's usage examples), the site templates: overview with one results section per benchmark (`index.md.j2`, section body `results.md.j2`), the benchmark's page `/benchmarks/<id>/` (`benchmark.md.j2`), and one page per model `/benchmarks/<id>/<model>/` (`model.md.j2`) with the model's results and the "Run the classifier" tabs (`usage.md.j2`); both of the latter include the methods (`methods.md.j2`). Results live on the orphan `benchmark-results` branch. |
 | [.github/workflows/](.github/workflows/) | `build` (validation), `test` (runs examples on CDSE), `benchmark` (scores embeddings on CDSE), `publish-staging`, `publish-release`. |
 
 A model directory with a `process_graph.json.j2` contains:
@@ -93,15 +93,15 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
 OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/benchmark.py --output-dir benchmark-output
 
-# Re-extract the benchmark labels after changing benchmarks/config.json
-uv run scripts/build-benchmark-labels.py
+# Re-extract a benchmark's labels after changing benchmarks/<id>/config.json
+uv run scripts/build-benchmark-labels.py nl_peel_2024
 
 # Render or validate the benchmark's classifier process (with the labels and
-# UDF inlined) and every model's usage block of the Benchmarks page
+# UDF inlined) and every model's usage block of its benchmark page
 uv run scripts/build-benchmark-classifier.py
 uv run scripts/build-benchmark-classifier.py --check
 
-# Run the Benchmarks page's usage examples for one model on CDSE
+# Run a model's benchmark page usage examples on CDSE
 OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/test-models.py --model tessera_v1 --benchmark \
     --client web --client python --client r
@@ -125,7 +125,7 @@ without them, validate with the `--check` commands above.
 | `models/*/stac.json` | `runtimes/*/dependencies.zip` |
 | `models/model.md.j2`, `models/index.md.j2` | `models/*/index.md` (rendered) |
 | `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/archive/`, `docs/.vitepress/{current-version,stac-bases,zenodo-records}.json` |
-| `benchmarks/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/process_graph.json`, `benchmark-output/`, the `benchmark-results` branch (written by CI) |
+| `benchmarks/*/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/*/process_graph.json`, `benchmark-output/`, the `benchmark-results` branch (written by CI) |
 | `runtimes/*/requirements.txt` | `checksums.sha256` |
 | `scripts/export-*-onnx.py`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |
 

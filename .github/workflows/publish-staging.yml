@@ -148,9 +148,9 @@ jobs:
           done
 
       - name: Render the staging classifier process
-        # The benchmark's classifier, which the Benchmarks page's usage
+        # The benchmark's classifier, which the benchmark pages' usage
         # examples run after a model's embeddings; served at
-        # /main/benchmarks/process_graph.json by prepare-docs.
+        # /main/benchmarks/<id>/process_graph.json by prepare-docs.
         env:
           BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/main
         run: uv run scripts/build-benchmark-classifier.py --base-url "$BASE_URL"

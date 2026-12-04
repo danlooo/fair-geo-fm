@@ -6,12 +6,12 @@
 """Render the benchmark's classifier process from ``benchmarks/process_graph.json.j2``.
 
 The template wraps the classifier UDF (``benchmarks/udf.py``, inlined), the
-labeled parcels of ``benchmarks/labels.geojson`` (inlined into the UDF
-context) and the ``py311-sklearn`` runtime archive. It is published next to
+labeled parcels of the benchmark (``benchmarks/<id>/labels.geojson``, inlined
+into the UDF context) and the ``py311-sklearn`` runtime archive. It is published next to
 the model graphs, so users can run the benchmark's classification on any
 model's embeddings (see ``scripts/benchmark_classifier.py``):
 
-    https://danlooo.github.io/fair-geo-fm/main/benchmarks/process_graph.json
+    https://danlooo.github.io/fair-geo-fm/main/benchmarks/<id>/process_graph.json
 
 The Benchmarks page's usage examples are rendered for every model as well, so
 the build catches unknown template variables, and the archives the page
@@ -23,11 +23,13 @@ Usage:
     uv run scripts/build-benchmark-classifier.py --check
     uv run scripts/build-benchmark-classifier.py \\
         --base-url https://zenodo.org/records/123456/files \\
-        --output /tmp/release/benchmarks/process_graph.json
+        --output /tmp/release
 
-``--check`` writes nothing and fails when an existing
-``benchmarks/process_graph.json`` no longer matches the template; a missing
-file is fine, since it is generated rather than committed.
+Every benchmark in ``benchmarks/<id>/`` is rendered to
+``benchmarks/<id>/process_graph.json`` (or below ``--output`` at the same
+path). ``--check`` writes nothing and fails when an existing rendered process
+no longer matches the template; a missing file is fine, since it is generated
+rather than committed.
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ def model_dirs() -> list[Path]:
     )
 
 
-def check_models(base_url: str) -> list[str]:
+def check_models(base_url: str, benchmark_id: str) -> list[str]:
     """Every model's usage block renders, and the archives the page derives
     from config.json are those of the model's rendered graph."""
     problems = []
@@ -67,20 +69,30 @@ def check_models(base_url: str) -> list[str]:
                 "model_archives() in scripts/benchmark_classifier.py and "
                 "benchmarkDependencyArchives() in scripts/prepare-docs.mjs"
             )
-        benchmark_classifier.render_usage(process_dir, base_url)
+        benchmark_classifier.render_usage(process_dir, base_url, benchmark_id=benchmark_id)
     return problems
 
 
 def build(base_url: str, check: bool, output: Path | None) -> int:
-    text, graph, url = benchmark_classifier.render(base_url)
-    problems = benchmark_classifier.validate(graph, base_url) + check_models(base_url)
+    status = 0
+    for benchmark_id in benchmark_classifier.benchmark_ids():
+        status = max(status, build_one(benchmark_id, base_url, check, output))
+    return status
+
+
+def build_one(benchmark_id: str, base_url: str, check: bool, output: Path | None) -> int:
+    text, graph, url = benchmark_classifier.render(base_url, benchmark_id=benchmark_id)
+    problems = benchmark_classifier.validate(graph, base_url) + check_models(
+        base_url, benchmark_id
+    )
     if problems:
         for problem in problems:
-            print(problem, file=sys.stderr)
+            print(f"{benchmark_id}: {problem}", file=sys.stderr)
         return 1
     print(f"classifier process: {url} ({len(text) / 1024:.0f} KiB)")
 
-    path = benchmark_classifier.OUTPUT_PATH
+    bench = benchmark_classifier.load_config(benchmark_id)
+    path = benchmark_classifier.output_path(bench)
     if check:
         if not path.is_file():
             print(f"{path} is generated from the template; nothing to compare")
@@ -94,7 +106,7 @@ def build(base_url: str, check: bool, output: Path | None) -> int:
         print(f"{path} is up to date")
         return 0
 
-    target = output or path
+    target = output / benchmark_classifier.published_path(bench) if output else path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     print(f"wrote {target}")
@@ -111,12 +123,12 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        help="write the rendered process here instead of benchmarks/process_graph.json",
+        help="write each rendered process below this directory, at benchmarks/<id>/process_graph.json",
     )
     parser.add_argument(
         "--check",
         action="store_true",
-        help="render without writing; fail if an existing process_graph.json is stale",
+        help="render without writing; fail if an existing rendered process is stale",
     )
     args = parser.parse_args()
     raise SystemExit(build(args.base_url, args.check, args.output))

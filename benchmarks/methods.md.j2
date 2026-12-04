@@ -1,0 +1,53 @@
+{% if not benchmark.has_runs %}
+The methods are recorded with each benchmark run. {{ benchmark.empty_message }}
+
+{% endif %}
+{% if benchmark.has_runs %}
+{{ benchmark.latest.area_description }}
+
+- **Area (WGS84 west, south, east, north):** {{ benchmark.latest.extent }}
+- **Period:** {{ benchmark.latest.period }}
+- **Label source:** {{ benchmark.latest.label_source }}
+- **Labeled parcels:** [labels.geojson]({{ benchmark.latest.labels_url }})
+
+1. **Embeddings.** Each model's published process runs as one openEO batch job
+   on the Copernicus Data Space Ecosystem for the whole area and year with its
+   documented default parameters. The baseline is the quarterly median of ten
+   cloud-masked Sentinel-2 L2A bands (40 features).
+2. **Parcel features.** Every parcel is shrunk by
+   {{ benchmark.latest.interior_buffer_m }} m to avoid mixed pixels at field
+   edges. Its feature vector is the mean of the pixels inside it.
+3. **Classifier.** The same pipeline for every source: median imputation,
+   standardization and a class-balanced L2 logistic regression whose
+   regularization strength is chosen by an inner cross-validation. This linear
+   probe measures how much of the class the embedding already separates, not
+   the capacity of the classifier. It runs in openEO: each job resamples the
+   embeddings to the area's UTM grid and passes them to
+   `apply_neighborhood` with a UDF
+   ([benchmarks/udf.py](https://github.com/danlooo/fair-geo-fm/blob/main/benchmarks/udf.py))
+   that uses scikit-learn from the `py311-sklearn` runtime archive. The UDF
+   cross-validates the classifier, writes each parcel's out-of-fold
+   probability, and fits a final model on all parcels to predict a
+   probability map of the whole area.
+4. **Few labels.** Each fold trains on a random
+   {{ benchmark.latest.train_fraction }} of its training parcels, drawn per
+   class and identical for every source. Fewer labels make the task harder
+   and reward embeddings that need little training data. A single draw is
+   noisy, so the whole cross-validation is repeated with
+   {{ benchmark.latest.label_draws }} different draws; every value is the
+   mean over the draws, with their standard deviation.
+5. **Evaluation.** Parcels are grouped into square blocks of
+   {{ benchmark.latest.block_size_m }} m. A
+   {{ benchmark.latest.folds }}-fold cross-validation holds out whole blocks,
+   so neighboring parcels are never split between training and testing. Every
+   parcel is predicted once, by the model that did not see its block.
+
+| Metric | Meaning |
+| --- | --- |
+| Accuracy | Share of all parcels classified correctly |
+| Sensitivity | Share of positive parcels found (recall, true positive rate) |
+| Specificity | Share of negative parcels correctly rejected (true negative rate) |
+| Balanced accuracy | Mean of sensitivity and specificity; robust to class imbalance |
+| ROC AUC | Ranking quality of the predicted probabilities, independent of the 0.5 threshold |
+
+{% endif %}

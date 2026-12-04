@@ -5,11 +5,13 @@ appends to every model's embeddings: ``resample_spatial`` to the benchmark's
 UTM grid, then ``apply_neighborhood`` with the UDF from ``benchmarks/udf.py``
 over one window covering the whole area. The labeled parcels are inlined into
 the UDF context, and ``default_job_options`` names the ``py311-sklearn``
-runtime archive that provides scikit-learn. The rendered
-``benchmarks/process_graph.json`` is published next to the model graphs:
+runtime archive that provides scikit-learn. Everything specific to one
+benchmark lives in ``benchmarks/<id>/``: its ``config.json``, its labels and
+the rendered process, ``benchmarks/<id>/process_graph.json``, which is
+published at the same path next to the model graphs:
 
-    staging   https://danlooo.github.io/fair-geo-fm/main/benchmarks/process_graph.json
-    release   https://zenodo.org/records/<record-id>/files/benchmarks/process_graph.json
+    staging   https://danlooo.github.io/fair-geo-fm/main/benchmarks/<id>/process_graph.json
+    release   https://zenodo.org/records/<record-id>/files/benchmarks/<id>/process_graph.json
 
 The published process only classifies (``evaluate`` is false in its context):
 it trains on every labeled parcel and returns one probability band per task.
@@ -53,10 +55,10 @@ from process_graphs import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+# Shared by every benchmark: the process template, the UDF and the docs
+# templates. Each benchmark has its own directory below (benchmark_dir).
 BENCHMARK_DIR = REPO_ROOT / "benchmarks"
-CONFIG_PATH = BENCHMARK_DIR / "config.json"
 TEMPLATE_PATH = BENCHMARK_DIR / "process_graph.json.j2"
-OUTPUT_PATH = BENCHMARK_DIR / "process_graph.json"
 UDF_PATH = BENCHMARK_DIR / "udf.py"
 USAGE_TEMPLATE_PATH = BENCHMARK_DIR / "usage.md.j2"
 
@@ -64,11 +66,39 @@ USAGE_TEMPLATE_PATH = BENCHMARK_DIR / "usage.md.j2"
 # extracted to its own directory, next to a model's ``feature_deps``.
 CLASSIFIER_RUNTIME = "py311-sklearn"
 CLASSIFIER_ARCHIVE_ALIAS = "sklearn_deps"
-CLASSIFIER_URL_TEMPLATE = jinja2.Template("{{ base_url }}/benchmarks/process_graph.json")
 
 
-def load_config() -> dict:
-    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+def benchmark_ids() -> list[str]:
+    """Every benchmark: a directory of ``benchmarks/`` with a ``config.json``."""
+    return sorted(
+        path.name for path in BENCHMARK_DIR.iterdir() if (path / "config.json").is_file()
+    )
+
+
+def benchmark_dir(benchmark_id: str | None = None) -> Path:
+    """``benchmarks/<id>``; without an id, the only benchmark there is."""
+    if benchmark_id is None:
+        ids = benchmark_ids()
+        if len(ids) != 1:
+            raise SystemExit(f"name one of the benchmarks {ids}")
+        benchmark_id = ids[0]
+    path = BENCHMARK_DIR / benchmark_id
+    if not (path / "config.json").is_file():
+        raise SystemExit(f"{path} has no config.json; benchmarks: {benchmark_ids()}")
+    return path
+
+
+def load_config(benchmark_id: str | None = None) -> dict:
+    path = benchmark_dir(benchmark_id) / "config.json"
+    bench = json.loads(path.read_text(encoding="utf-8"))
+    if bench.get("id") != path.parent.name:
+        raise SystemExit(f"{path}: id must be the directory name {path.parent.name!r}")
+    return bench
+
+
+def output_path(bench: dict) -> Path:
+    """Where the rendered process is written (git-ignored)."""
+    return BENCHMARK_DIR / bench["id"] / "process_graph.json"
 
 
 def process_id(bench: dict) -> str:
@@ -76,8 +106,13 @@ def process_id(bench: dict) -> str:
     return f"{bench['id']}_classifier"
 
 
-def classifier_url(base_url: str) -> str:
-    return CLASSIFIER_URL_TEMPLATE.render(base_url=base_url.rstrip("/"))
+def published_path(bench: dict) -> str:
+    """Where the classifier process is published below a base URL."""
+    return f"benchmarks/{bench['id']}/process_graph.json"
+
+
+def classifier_url(base_url: str, bench: dict) -> str:
+    return f"{base_url.rstrip('/')}/{published_path(bench)}"
 
 
 def classifier_runtime_url(base_url: str) -> str:
@@ -88,12 +123,12 @@ def classifier_runtime_url(base_url: str) -> str:
 # --- Labels -------------------------------------------------------------------
 
 
-def load_benchmark():
+def load_benchmark(benchmark_id: str | None = None):
     """The benchmark area with its tasks, and every labeled parcel in it."""
     import geopandas as gpd
 
-    bench = load_config()
-    parcels = gpd.read_file(BENCHMARK_DIR / bench["labels"])
+    bench = load_config(benchmark_id)
+    parcels = gpd.read_file(benchmark_dir(bench["id"]) / bench["labels"])
     if parcels.crs is None:
         parcels = parcels.set_crs(4326)
     parcels = parcels.sort_values("parcel_id").reset_index(drop=True)
@@ -212,14 +247,16 @@ def render(
     zenodo_url: str | None = None,
     *,
     evaluate: bool = False,
+    benchmark_id: str | None = None,
 ) -> tuple[str, dict, str]:
-    """Render ``benchmarks/process_graph.json.j2`` for ``base_url``.
+    """Render ``benchmarks/process_graph.json.j2`` for one benchmark and
+    ``base_url``.
 
     Returns ``(text, graph, url)`` like ``process_graphs.render``. The
     published process does not evaluate; ``benchmark.py`` renders it with
     ``evaluate=True``.
     """
-    bench, parcels = load_benchmark()
+    bench, parcels = load_benchmark(benchmark_id)
     environment = jinja2.Environment(keep_trailing_newline=True, autoescape=False)
     rendered = environment.from_string(TEMPLATE_PATH.read_text(encoding="utf-8")).render(
         process_id=process_id(bench),
@@ -236,7 +273,7 @@ def render(
     )
     graph = json.loads(rendered)
     text = json.dumps(graph, indent=2, ensure_ascii=False) + "\n"
-    return text, graph, classifier_url(base_url)
+    return text, graph, classifier_url(base_url, bench)
 
 
 def validate(graph: dict, base_url: str) -> list[str]:
@@ -352,18 +389,19 @@ def render_usage(
     base_url: str,
     site_base_url: str = SITE_BASE_URL,
     version: str = "main",
+    benchmark_id: str | None = None,
 ) -> str:
-    """One model's usage block of the Benchmarks page, as published.
+    """One model's usage block of its benchmark page, as published.
 
-    Mirrors ``benchmarkUsage`` in ``scripts/prepare-docs.mjs``, which renders
+    Mirrors ``benchmarkModelEntries`` in ``scripts/prepare-docs.mjs``, which renders
     the same template for the documentation site. ``version`` is the
-    documentation version the node descriptions link to (the Benchmarks page
+    documentation version the node descriptions link to (the benchmark's page
     and the model page of that version); ``main`` matches the staging
     ``base_url``.
     """
     from process_graphs import example_literals
 
-    bench = load_config()
+    bench = load_config(benchmark_id)
     config = model_config(process_dir)
     model = process_dir.name
     environment = jinja2.Environment(keep_trailing_newline=True, autoescape=False)
@@ -372,8 +410,8 @@ def render_usage(
         config=config,
         process_graph_url=process_graph_url(base_url, model),
         classifier_id=process_id(bench),
-        classifier_url=classifier_url(base_url),
-        docs_url=f"{site_base_url.rstrip('/')}/{version}/benchmarks/",
+        classifier_url=classifier_url(base_url, bench),
+        docs_url=f"{site_base_url.rstrip('/')}/{version}/benchmarks/{bench['id']}/",
         model_docs_url=f"{site_base_url.rstrip('/')}/{version}/models/{model}/",
         dependency_archives=dependency_archives(process_dir, base_url),
         required_parameters=[

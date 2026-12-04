@@ -10,7 +10,7 @@
 # ///
 """Extract the benchmark's labeled parcels from the Dutch crop register.
 
-Reads ``benchmarks/config.json`` and writes ``benchmarks/labels.geojson``: the
+Reads ``benchmarks/<id>/config.json`` and writes ``benchmarks/<id>/labels.geojson``: the
 agricultural parcels of the Basisregistratie Gewaspercelen (BRP) that lie
 completely inside the benchmark area, with their crop code (``gewascode``) and
 name. The benchmark derives each task's positive and negative class from the
@@ -27,7 +27,8 @@ than ``min_area_ha`` are dropped. Geometries are simplified by 1 m and written
 in WGS84 with six decimals (about 0.1 m).
 
 Usage:
-    uv run scripts/build-benchmark-labels.py
+    uv run scripts/build-benchmark-labels.py            # the only benchmark
+    uv run scripts/build-benchmark-labels.py nl_peel_2024
 
     # From a local copy of the GeoPackage instead of the remote file
     uv run scripts/build-benchmark-labels.py --source brpgewaspercelen_definitief_2024.gpkg
@@ -44,7 +45,7 @@ import pyogrio
 from shapely.geometry import box
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TASK_DIR = REPO_ROOT / "benchmarks"
+BENCHMARKS = REPO_ROOT / "benchmarks"
 # Dutch national grid (RD New), the CRS of the BRP GeoPackage.
 BRP_CRS = 28992
 
@@ -52,12 +53,21 @@ BRP_CRS = 28992
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
+        "benchmark",
+        nargs="?",
+        help="benchmark id, i.e. a directory of benchmarks/ (default: the only one)",
+    )
+    parser.add_argument(
         "--source",
         help="local BRP GeoPackage (or GeoParquet) to read instead of label_source.url",
     )
     args = parser.parse_args()
 
-    bench = json.loads((TASK_DIR / "config.json").read_text(encoding="utf-8"))
+    ids = sorted(p.name for p in BENCHMARKS.iterdir() if (p / "config.json").is_file())
+    if args.benchmark is None and len(ids) != 1:
+        parser.error(f"name one of the benchmarks {ids}")
+    task_dir = BENCHMARKS / (args.benchmark or ids[0])
+    bench = json.loads((task_dir / "config.json").read_text(encoding="utf-8"))
     extent = bench["spatial_extent"]
 
     area = gpd.GeoSeries(
@@ -91,7 +101,7 @@ def main() -> None:
     labels = parcels[
         ["parcel_id", "gewascode", "gewas", "category", "area_ha", "geometry"]
     ].to_crs(4326)
-    output = TASK_DIR / bench["labels"]
+    output = task_dir / bench["labels"]
     output.unlink(missing_ok=True)
     pyogrio.write_dataframe(
         labels,
