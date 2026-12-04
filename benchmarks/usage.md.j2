@@ -19,7 +19,7 @@
     "{{ model }}_embeddings1": {
       "process_id": "{{ model }}_embeddings",
       "namespace": "{{ process_graph_url }}",
-      "description": "Documentation: {{ docs_url }}",
+      "description": "Documentation: {{ model_docs_url }}",
       "arguments": {
 {% for parameter in required_parameters %}        "{{ parameter.name }}": {{ parameter.example_json }}{% if not loop.last %},{% endif %}
 {% endfor %}      }

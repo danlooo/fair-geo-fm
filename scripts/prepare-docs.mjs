@@ -1420,6 +1420,7 @@ function benchmarkUsage(root, version) {
         classifier_id: `${bench.id}_classifier`,
         classifier_url: `${base.base_url}/benchmarks/process_graph.json`,
         docs_url: docsUrl,
+        model_docs_url: base.docs_url,
         dependency_archives: benchmarkDependencyArchives(config, base.base_url),
         required_parameters: required.map((parameter) => ({
           ...parameter,
@@ -1436,7 +1437,7 @@ function benchmarkUsage(root, version) {
     entries.map(({ model, required, base }) => ({
       model,
       process_graph_url: base.process_graph_url,
-      docs_url: docsUrl,
+      docs_url: base.docs_url,
       arguments: Object.fromEntries(
         required.map((parameter) => [parameter.name, parameter.example]),
       ),

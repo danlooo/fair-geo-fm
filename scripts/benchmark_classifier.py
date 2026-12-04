@@ -347,11 +347,19 @@ def benchmark_parameters(config: dict, bench: dict) -> list[dict]:
     return parameters
 
 
-def render_usage(process_dir: Path, base_url: str, site_base_url: str = SITE_BASE_URL) -> str:
+def render_usage(
+    process_dir: Path,
+    base_url: str,
+    site_base_url: str = SITE_BASE_URL,
+    version: str = "main",
+) -> str:
     """One model's usage block of the Benchmarks page, as published.
 
     Mirrors ``benchmarkUsage`` in ``scripts/prepare-docs.mjs``, which renders
-    the same template for the documentation site.
+    the same template for the documentation site. ``version`` is the
+    documentation version the node descriptions link to (the Benchmarks page
+    and the model page of that version); ``main`` matches the staging
+    ``base_url``.
     """
     from process_graphs import example_literals
 
@@ -365,7 +373,8 @@ def render_usage(process_dir: Path, base_url: str, site_base_url: str = SITE_BAS
         process_graph_url=process_graph_url(base_url, model),
         classifier_id=process_id(bench),
         classifier_url=classifier_url(base_url),
-        docs_url=f"{site_base_url.rstrip('/')}/main/benchmarks/",
+        docs_url=f"{site_base_url.rstrip('/')}/{version}/benchmarks/",
+        model_docs_url=f"{site_base_url.rstrip('/')}/{version}/models/{model}/",
         dependency_archives=dependency_archives(process_dir, base_url),
         required_parameters=[
             {**parameter, **example_literals(parameter["example"])}
