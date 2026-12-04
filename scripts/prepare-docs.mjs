@@ -1272,14 +1272,13 @@ function resultsTable(results, sourceLink) {
     const label = result.kind === "baseline" ? " <small>(baseline)</small>" : "";
     const cells = [
       `${sourceName(result, sourceLink)}${label}${ok ? "" : " <small>(failed)</small>"}`,
-      ok ? cell(result.features) : "—",
       ...METRIC_COLUMNS.map(metric),
     ];
     return `| ${cells.join(" | ")} |`;
   });
   return [
-    "| Source | Features | Accuracy | Sensitivity | Specificity | Balanced accuracy | ROC AUC |",
-    "| --- | --: | --: | --: | --: | --: | --: |",
+    "| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | ROC AUC |",
+    "| --- | --: | --: | --: | --: | --: |",
     ...rows,
   ].join("\n");
 }
