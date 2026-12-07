@@ -2,7 +2,7 @@
 {{ benchmark.empty_message }}
 {% endif %}
 {% if benchmark.has_runs %}
-### Performance
+**Performance**
 
 {% for task in benchmark.latest.tasks %}
 {% if benchmark.latest.multiple_tasks %}**{{ task.name }}**
@@ -14,12 +14,8 @@
 </SortableTable>
 
 {% endfor %}
-### Resource usage
 
-What each CDSE batch job of this run used, as reported by the back-end,
-cheapest first. CPU and memory are integrated over the job's runtime
-(CPU-hours and GB-hours). Processing time is the back-end's own runtime
-without queueing.
+**Resource usage**
 
 <SortableTable sorted="openEO credits" direction="ascending">
 
