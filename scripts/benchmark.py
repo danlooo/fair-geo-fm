@@ -60,13 +60,16 @@ Authentication works as in ``test-models.py`` (OIDC client credentials):
 
 Usage:
     OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \\
-        uv run scripts/benchmark.py --output-dir benchmark-output
+        uv run scripts/benchmark.py --benchmark grasslands_nl \\
+        --output-dir benchmark-output/grasslands_nl
 
     # Only some models (the baseline always runs unless --no-baseline)
-    uv run scripts/benchmark.py --model alphaearth --model tessera_v1
+    uv run scripts/benchmark.py --benchmark rotterdam_buildings \\
+        --model alphaearth --model tessera_v1
 
     # Re-evaluate rasters downloaded by an earlier run without using credits
-    uv run scripts/benchmark.py --output-dir benchmark-output --reuse
+    uv run scripts/benchmark.py --benchmark grasslands_nl \\
+        --output-dir benchmark-output/grasslands_nl --reuse
 """
 
 from __future__ import annotations
@@ -500,7 +503,7 @@ def git_commit() -> str:
         return ""
 
 
-def run_metadata(args) -> dict:
+def run_metadata(args, bench: dict) -> dict:
     now = datetime.now(UTC).replace(microsecond=0)
     safe_version = "".join(c if c.isalnum() or c in "._-" else "-" for c in args.version)
     run_url = ""
@@ -516,7 +519,9 @@ def run_metadata(args) -> dict:
     # manual development run, shown on main only (scripts/prepare-docs.mjs).
     trigger = "release" if os.environ.get("GITHUB_EVENT_NAME") == "release" else "manual"
     return {
-        "id": f"{now:%Y%m%dT%H%M%SZ}_{safe_version}",
+        # The benchmark id keeps runs of several benchmarks in one workflow
+        # run apart on the benchmark-results branch.
+        "id": f"{now:%Y%m%dT%H%M%SZ}_{safe_version}_{bench['id']}",
         "date": now.isoformat().replace("+00:00", "Z"),
         "trigger": trigger,
         "ref": args.version,
@@ -551,6 +556,11 @@ def main() -> None:
         "--version",
         default=os.environ.get("GITHUB_REF_NAME", "main"),
         help="version label of the benchmarked ref (default: GITHUB_REF_NAME or main)",
+    )
+    parser.add_argument(
+        "--benchmark",
+        metavar="ID",
+        help="benchmark to run, a directory of benchmarks/ (default: the only one)",
     )
     parser.add_argument(
         "--model",
@@ -599,7 +609,7 @@ def main() -> None:
     args.output_dir = args.output_dir.resolve()
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    bench, parcels = load_benchmark()
+    bench, parcels = load_benchmark(args.benchmark)
     sources = discover_sources(args.models, baseline=not args.no_baseline)
     print(
         f"benchmark {bench['id']}: {len(parcels)} parcels, tasks: "
@@ -609,7 +619,9 @@ def main() -> None:
 
     # The published classifier process, rendered with the out-of-fold bands
     # the benchmark scores.
-    _text, classifier, _url = render_classifier(args.base_url, args.version, evaluate=True)
+    _text, classifier, _url = render_classifier(
+        args.base_url, args.version, evaluate=True, benchmark_id=bench["id"]
+    )
     needs_jobs = not args.reuse or any(
         not (args.output_dir / f"{source.id}.nc").is_file() for source in sources
     )
@@ -682,7 +694,7 @@ def main() -> None:
     task_entries = []
     failed_evaluations = []
     for task in bench["tasks"]:
-        labels = task_labels(task, parcels)
+        labels = task_labels(task, parcels, bench)
         # Score every source on the same parcels: those with an out-of-fold
         # probability in every draw of every source.
         selected = labels.notna().to_numpy().copy()
@@ -739,7 +751,7 @@ def main() -> None:
     credits = [entry["credits"] for entry in source_entries if entry["credits"] is not None]
     document = {
         "schema": 2,
-        "run": run_metadata(args),
+        "run": run_metadata(args, bench),
         "benchmark": {
             "id": bench["id"],
             "name": bench["name"],
@@ -747,6 +759,7 @@ def main() -> None:
             "spatial_extent": bench["spatial_extent"],
             "temporal_extent": bench["temporal_extent"],
             "label_source": bench["label_source"],
+            "samples": bench["samples"],
             "interior_buffer_m": bench["interior_buffer_m"],
             "block_size_m": bench["block_size_m"],
             "folds": bench["folds"],

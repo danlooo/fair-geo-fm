@@ -89,19 +89,23 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/test-models.py --model alphaearth \
     --client web --client python --client r
 
-# Benchmark every model on the tasks in benchmarks/ (needs credentials; ~20 min)
+# Benchmark every model on one benchmark's tasks (needs credentials; ~20 min
+# per benchmark; the workflow runs every benchmark in benchmarks/)
 OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
-    uv run scripts/benchmark.py --output-dir benchmark-output
+    uv run scripts/benchmark.py --benchmark grasslands_nl \
+    --output-dir benchmark-output/grasslands_nl
 
-# Re-extract a benchmark's labels after changing benchmarks/<id>/config.json
-uv run scripts/build-benchmark-labels.py nl_peel_2024
+# Rebuild a benchmark's labels after changing benchmarks/<id>/config.json
+# (label_source.type picks the builder: brp crop parcels or 3dbag grid cells)
+uv run scripts/build-benchmark-labels.py grasslands_nl
 
 # Render or validate the benchmark's classifier process (with the labels and
 # UDF inlined) and every model's usage block of its benchmark page
 uv run scripts/build-benchmark-classifier.py
 uv run scripts/build-benchmark-classifier.py --check
 
-# Run a model's benchmark page usage examples on CDSE
+# Run a model's benchmark page usage examples on CDSE (every benchmark, or
+# those named with --benchmark-id)
 OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/test-models.py --model tessera_v1 --benchmark \
     --client web --client python --client r

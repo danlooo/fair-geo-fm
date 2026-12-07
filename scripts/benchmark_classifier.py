@@ -98,6 +98,14 @@ def load_config(benchmark_id: str | None = None) -> dict:
     bench = json.loads(path.read_text(encoding="utf-8"))
     if "id" in bench:
         raise SystemExit(f"{path}: remove 'id'; the directory name is the benchmark id")
+    missing = [key for key in ("label_field", "samples") if key not in bench]
+    missing += [
+        f"tasks[{task.get('id')}].positive_values"
+        for task in bench.get("tasks", [])
+        if "positive_values" not in task
+    ]
+    if missing:
+        raise SystemExit(f"{path}: missing {', '.join(missing)}")
     return {"id": path.parent.name, **bench}
 
 
@@ -107,7 +115,7 @@ def output_path(bench: dict) -> Path:
 
 
 def process_id(bench: dict) -> str:
-    """``<benchmark id>_classifier``, e.g. ``nl_peel_2024_classifier``."""
+    """``<benchmark id>_classifier``, e.g. ``grasslands_nl_classifier``."""
     return f"{bench['id']}_classifier"
 
 
@@ -137,22 +145,24 @@ def load_benchmark(benchmark_id: str | None = None):
     if parcels.crs is None:
         parcels = parcels.set_crs(4326)
     parcels = parcels.sort_values("parcel_id").reset_index(drop=True)
-    parcels["gewascode"] = parcels["gewascode"].astype(int)
     return bench, parcels
 
 
-def task_labels(task: dict, parcels):
-    """1 for the task's positive crops, 0 for its negative ones, NaN otherwise.
+def task_labels(task: dict, parcels, bench: dict):
+    """1 for the task's positive values, 0 for its negative ones, NaN otherwise.
 
-    A task without ``negative_crop_codes`` takes every other parcel as
-    negative; one with them ignores parcels of any other crop.
+    The values are those of the benchmark's ``label_field`` (a crop code, a
+    height class, ...). A task without ``negative_values`` takes every other
+    labeled polygon as negative; one with them ignores polygons of any other
+    value.
     """
     import numpy as np
     import pandas as pd
 
-    positive = parcels["gewascode"].isin(task["positive_crop_codes"])
-    negative_codes = task.get("negative_crop_codes")
-    negative = parcels["gewascode"].isin(negative_codes) if negative_codes else ~positive
+    values = parcels[bench["label_field"]]
+    positive = values.isin(task["positive_values"])
+    negative_values = task.get("negative_values")
+    negative = values.isin(negative_values) if negative_values else ~positive
     labels = pd.Series(np.nan, index=parcels.index)
     labels[negative] = 0
     labels[positive] = 1
@@ -182,7 +192,7 @@ def classifier_context(bench: dict, parcels, *, evaluate: bool) -> dict:
     import shapely
     import shapely.geometry
 
-    labels = {task["id"]: task_labels(task, parcels) for task in bench["tasks"]}
+    labels = {task["id"]: task_labels(task, parcels, bench) for task in bench["tasks"]}
     used = np.zeros(len(parcels), dtype=bool)
     for series in labels.values():
         used |= series.notna().to_numpy()

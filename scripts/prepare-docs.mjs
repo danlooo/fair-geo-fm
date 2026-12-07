@@ -1226,6 +1226,7 @@ function normalizeRun(run) {
       spatial_extent: task.spatial_extent,
       temporal_extent: task.temporal_extent,
       label_source: task.label_source,
+      samples: "parcels",
       interior_buffer_m: task.interior_buffer_m,
       block_size_m: task.block_size_m,
       folds: task.folds,
@@ -1331,7 +1332,9 @@ function benchmarkTemplateValues(
       run_link: "",
       area_name: "",
       area_description: "",
+      samples: "",
       interior_buffer_m: "",
+      buffer_sentence: "",
       block_size_m: "",
       folds: "",
       train_fraction: "",
@@ -1364,7 +1367,15 @@ function benchmarkTemplateValues(
     run_link: runLink(latest.run),
     area_name: prose(area.name),
     area_description: prose(area.description),
+    // Runs written before results recorded the samples were all of parcels.
+    samples: prose(area.samples ?? "parcels"),
     interior_buffer_m: prose(area.interior_buffer_m),
+    // The template language has no nested blocks, so the optional sentence is
+    // composed here.
+    buffer_sentence:
+      isNumber(area.interior_buffer_m) && area.interior_buffer_m > 0
+        ? `Every polygon is shrunk by ${prose(area.interior_buffer_m)} m to avoid mixed pixels at its edges. `
+        : "",
     block_size_m: prose(area.block_size_m),
     folds: prose(area.folds),
     train_fraction: `${Math.round(fraction * 100)}%`,
@@ -1373,7 +1384,7 @@ function benchmarkTemplateValues(
       (task.results ?? []).some((result) => result.sd),
     )
       ? "its standard deviation over the random draws of training labels"
-      : "its 95% bootstrap interval over parcels",
+      : "its 95% bootstrap interval over samples",
     extent: ["west", "south", "east", "north"]
       .map((key) => prose(extent[key]))
       .join(", "),

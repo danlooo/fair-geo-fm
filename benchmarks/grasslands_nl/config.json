@@ -13,7 +13,10 @@
   ],
   "projection": 32631,
   "labels": "labels.geojson",
+  "label_field": "gewascode",
+  "samples": "agricultural parcels",
   "label_source": {
+    "type": "brp",
     "title": "Basisregistratie Gewaspercelen (BRP) 2024, definitief",
     "publisher": "RVO via PDOK",
     "license": "Public Domain Mark 1.0",
@@ -30,10 +33,10 @@
       "description": "Separate permanent grassland from temporary grassland, which is ploughed and resown as part of a crop rotation. Both are grass, so they differ mainly in management and history rather than in what grows.",
       "positive_class": "permanent grassland",
       "negative_class": "temporary grassland",
-      "positive_crop_codes": [
+      "positive_values": [
         265
       ],
-      "negative_crop_codes": [
+      "negative_values": [
         266
       ]
     }

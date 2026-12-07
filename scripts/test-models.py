@@ -51,7 +51,7 @@ so a broken documented example fails the test:
   a subprocess.
 - ``r``: run the page's R snippet with ``Rscript`` and the official R client.
 
-``--benchmark`` (with ``--client``) tests the Benchmarks page's usage
+``--benchmark`` (with ``--client``) tests every benchmark page's usage
 examples for the selected models instead: the model's embeddings followed by
 the benchmark's classifier process, rendered from ``benchmarks/usage.md.j2``.
 The result must hold exactly one ``<task>_probability`` band per benchmark
@@ -99,6 +99,7 @@ from __future__ import annotations
 import argparse
 import copy
 import csv
+import itertools
 import json
 import os
 import re
@@ -710,7 +711,9 @@ def run_snippet(
     return results[0]
 
 
-def benchmark_examples(process_dir: Path, base_url: str) -> dict[str, str | list]:
+def benchmark_examples(
+    process_dir: Path, base_url: str, benchmark_id: str
+) -> dict[str, str | list]:
     """The Benchmarks page's usage examples for one model, as published.
 
     The block is rendered from ``benchmarks/usage.md.j2`` the way
@@ -718,7 +721,7 @@ def benchmark_examples(process_dir: Path, base_url: str) -> dict[str, str | list
     blocks: the process graph and the ``udf-dependency-archives`` list it tells
     users to set, so ``web`` maps to both, in that order.
     """
-    usage = benchmark_classifier.render_usage(process_dir, base_url)
+    usage = benchmark_classifier.render_usage(process_dir, base_url, benchmark_id=benchmark_id)
     fences = re.findall(r"```(\w+)\n(.*?)```", usage, re.DOTALL)
     examples: dict[str, str | list] = {}
     for client, language in CLIENTS.items():
@@ -733,9 +736,9 @@ def benchmark_examples(process_dir: Path, base_url: str) -> dict[str, str | list
     return examples
 
 
-def verify_classification(result: Path) -> None:
+def verify_classification(result: Path, benchmark_id: str) -> None:
     """One probability band per benchmark task, with values in [0, 1]."""
-    bench = benchmark_classifier.load_config()
+    bench = benchmark_classifier.load_config(benchmark_id)
     expected = {f"{task['id']}_probability" for task in bench["tasks"]}
     with xr.open_dataset(result) as dataset:
         bands = {
@@ -772,22 +775,23 @@ def test_client(
     keep_jobs: bool,
     download_attempts: int = 4,
     stats_file: Path | None = None,
-    benchmark: bool = False,
+    benchmark: str | None = None,
 ) -> Path:
     """Run one client's documented example and verify its result.
 
-    With ``benchmark`` the example is the Benchmarks page's classification of
-    the model's embeddings instead of the model page's embeddings.
+    With ``benchmark`` (a benchmark id) the example is that benchmark page's
+    classification of the model's embeddings instead of the model page's
+    embeddings.
     """
     config = json.loads((process_dir / "config.json").read_text(encoding="utf-8"))
     if benchmark:
-        code = benchmark_examples(process_dir, base_url)[client]
+        code = benchmark_examples(process_dir, base_url, benchmark)[client]
     else:
         code = usage_examples(process_dir, base_url)[client]
 
     def verify(result: Path) -> None:
         if benchmark:
-            verify_classification(result)
+            verify_classification(result, benchmark)
         else:
             verify_dataset(result, config)
 
@@ -910,8 +914,16 @@ def main() -> None:
         action="store_true",
         help=(
             "with --client: test the Benchmarks page's usage examples (the "
-            "model's embeddings classified by the benchmark's classifier)"
+            "model's embeddings classified by the benchmark's classifier) of "
+            "every benchmark, or of those named with --benchmark-id"
         ),
+    )
+    parser.add_argument(
+        "--benchmark-id",
+        action="append",
+        dest="benchmark_ids",
+        metavar="ID",
+        help="with --benchmark: test only this benchmark; may be repeated",
     )
     parser.add_argument(
         "--timeout-minutes",
@@ -981,12 +993,20 @@ def main() -> None:
             traceback.print_exc()
             failures.append(label)
 
+    # Without --benchmark, one pass over the model page's examples (None).
+    benchmarks: list[str | None] = [None]
+    if args.benchmark:
+        benchmarks = args.benchmark_ids or benchmark_classifier.benchmark_ids()
+
     for process_dir in models:
         if args.clients:
-            for client in args.clients:
+            for client, benchmark in itertools.product(args.clients, benchmarks):
+                label = f"{process_dir.name}/{client}"
+                if benchmark:
+                    label = f"{process_dir.name}/benchmark/{benchmark}/{client}"
                 run(
-                    f"{process_dir.name}/{'benchmark/' if args.benchmark else ''}{client}",
-                    lambda process_dir=process_dir, client=client: test_client(
+                    label,
+                    lambda process_dir=process_dir, client=client, benchmark=benchmark: test_client(
                         connection,
                         process_dir,
                         client,
@@ -994,12 +1014,12 @@ def main() -> None:
                         timeout_seconds=timeout_seconds,
                         poll_interval=args.poll_interval,
                         download_dir=(
-                            download_root / process_dir.name / client
+                            download_root / process_dir.name / (benchmark or "") / client
                         ),
                         keep_jobs=args.keep_jobs,
                         download_attempts=args.download_retries,
                         stats_file=args.stats_file,
-                        benchmark=args.benchmark,
+                        benchmark=benchmark,
                     ),
                 )
         else:

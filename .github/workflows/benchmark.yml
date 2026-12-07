@@ -76,7 +76,8 @@ jobs:
   benchmark:
     name: benchmark models
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Benchmarks run one after the other, about 20 minutes each.
+    timeout-minutes: 120
     # One CDSE service account: never run two benchmarks at once.
     concurrency:
       group: benchmark
@@ -99,44 +100,56 @@ jobs:
           MODELS: ${{ inputs.models }}
         run: |
           set -euo pipefail
-          args=(--version "$REF" --output-dir benchmark-output --timeout-minutes 30)
+          args=(--version "$REF" --timeout-minutes 30)
           IFS=',' read -ra selected <<< "$MODELS"
           for model in "${selected[@]}"; do
             model="$(echo "$model" | xargs)"
             [ -n "$model" ] && args+=(--model "$model")
           done
-          uv run scripts/benchmark.py "${args[@]}"
+          # One run per benchmark (a directory of benchmarks/ with a
+          # config.json), each into benchmark-output/<id>/. A failed benchmark
+          # does not stop the others; the step fails at the end.
+          status=0
+          for config in benchmarks/*/config.json; do
+            id="$(basename "$(dirname "$config")")"
+            uv run scripts/benchmark.py --benchmark "$id" \
+              --output-dir "benchmark-output/$id" "${args[@]}" || status=1
+          done
+          exit "$status"
 
       - name: Summarize
-        if: always() && hashFiles('benchmark-output/results.json') != ''
+        if: always() && hashFiles('benchmark-output/*/results.json') != ''
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob
           import json
-          doc = json.load(open("benchmark-output/results.json"))
-          print(f"{doc['total_credits']} openEO credits, {doc['duration_seconds']} s\n")
-          for task in doc["tasks"]:
-              print(f"### {task['name']}\n")
-              print(f"{task['positives']} {task['positive_class']}, "
-                    f"{task['negatives']} {task['negative_class']}\n")
-              print("| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | AUC |")
-              print("| --- | --- | --- | --- | --- | --- |")
-              for r in task["results"]:
-                  m, sd = r.get("metrics") or {}, r.get("sd") or {}
-                  cells = [(f"{m[k]:.3f} ± {sd[k]:.3f}" if sd.get(k) is not None else f"{m[k]:.3f}")
-                           if m.get(k) is not None else "—" for k in
-                           ("accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc")]
-                  name = r["name"] if r["status"] == "ok" else f"{r['name']} (failed)"
-                  print(f"| {name} | {' | '.join(cells)} |")
-              print()
-          print("### CDSE jobs\n")
-          print("| Source | Job | openEO credits | CPU | Memory | Wall time (s) |")
-          print("| --- | --- | --- | --- | --- | --- |")
-          def show(value, unit=""):
-              return "—" if value is None else f"{value} {unit}".strip()
-          for s in doc["sources"]:
-              print(f"| {s['name']} | {s.get('cdse_job_id') or '—'} | {show(s.get('credits'))} | "
-                    f"{show(s.get('cpu'), s.get('cpu_unit', ''))} | "
-                    f"{show(s.get('memory'), s.get('memory_unit', ''))} | {show(s.get('job_time'))} |")
+          for path in sorted(glob.glob("benchmark-output/*/results.json")):
+            doc = json.load(open(path))
+            print(f"## {doc['benchmark']['name']}\n")
+            print(f"{doc['total_credits']} openEO credits, {doc['duration_seconds']} s\n")
+            for task in doc["tasks"]:
+                print(f"### {task['name']}\n")
+                print(f"{task['positives']} {task['positive_class']}, "
+                      f"{task['negatives']} {task['negative_class']}\n")
+                print("| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | AUC |")
+                print("| --- | --- | --- | --- | --- | --- |")
+                for r in task["results"]:
+                    m, sd = r.get("metrics") or {}, r.get("sd") or {}
+                    cells = [(f"{m[k]:.3f} ± {sd[k]:.3f}" if sd.get(k) is not None else f"{m[k]:.3f}")
+                             if m.get(k) is not None else "—" for k in
+                             ("accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc")]
+                    name = r["name"] if r["status"] == "ok" else f"{r['name']} (failed)"
+                    print(f"| {name} | {' | '.join(cells)} |")
+                print()
+            print("### CDSE jobs\n")
+            print("| Source | Job | openEO credits | CPU | Memory | Wall time (s) |")
+            print("| --- | --- | --- | --- | --- | --- |")
+            def show(value, unit=""):
+                return "—" if value is None else f"{value} {unit}".strip()
+            for s in doc["sources"]:
+                print(f"| {s['name']} | {s.get('cdse_job_id') or '—'} | {show(s.get('credits'))} | "
+                      f"{show(s.get('cpu'), s.get('cpu_unit', ''))} | "
+                      f"{show(s.get('memory'), s.get('memory_unit', ''))} | {show(s.get('job_time'))} |")
           PY
 
       # Each job's NetCDF holds the probability map and the out-of-fold bands
@@ -148,20 +161,19 @@ jobs:
         with:
           name: benchmark-output
           path: |
-            benchmark-output/results.json
-            benchmark-output/predictions/
-            benchmark-output/*.nc
+            benchmark-output/*/results.json
+            benchmark-output/*/predictions/
+            benchmark-output/*/*.nc
           if-no-files-found: ignore
           retention-days: 30
 
       - name: Commit results to the benchmark-results branch
         id: commit
-        if: always() && inputs.publish && hashFiles('benchmark-output/results.json') != ''
+        if: always() && inputs.publish && hashFiles('benchmark-output/*/results.json') != ''
         env:
           BRANCH: benchmark-results
         run: |
           set -euo pipefail
-          run_id="$(python3 -c 'import json; print(json.load(open("benchmark-output/results.json"))["run"]["id"])')"
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           worktree="$RUNNER_TEMP/benchmark-results"
@@ -180,9 +192,14 @@ jobs:
               > "$worktree/README.md"
           fi
           mkdir -p "$worktree/results"
-          cp benchmark-output/results.json "$worktree/results/$run_id.json"
+          run_ids=()
+          for results in benchmark-output/*/results.json; do
+            run_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run"]["id"])' "$results")"
+            cp "$results" "$worktree/results/$run_id.json"
+            run_ids+=("$run_id")
+          done
           git -C "$worktree" add README.md results
-          git -C "$worktree" commit -m "Add benchmark results $run_id"
+          git -C "$worktree" commit -m "Add benchmark results ${run_ids[*]}"
           for attempt in 1 2 3; do
             if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
               exit 0

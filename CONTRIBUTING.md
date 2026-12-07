@@ -569,20 +569,31 @@ batch job, all in parallel, over the area in `benchmarks/<id>/config.json`:
 
 The script reads the out-of-fold bands at the parcels and reports accuracy,
 sensitivity, specificity, balanced accuracy and ROC AUC as the mean and
-standard deviation over the draws, plus each job's CDSE usage. The config's
-`tasks` are binary splits of the parcels by crop code, so adding a task only
-needs crop codes; changing the area needs new labels and must keep it inside
-one `apply_neighborhood` window (the UDF fails if it sees only part of the
-parcels).
+standard deviation over the draws, plus each job's CDSE usage. "Parcels" in
+the code are any labeled polygons: crop parcels in `grasslands_nl`, grid
+cells in `rotterdam_buildings`. The config names the column of
+`labels.geojson` that holds the class (`label_field`, e.g. `gewascode` or
+`height_class`) and how the methods describe the polygons (`samples`, e.g.
+`"agricultural parcels"`). Its `tasks` are binary splits of the polygons by
+that column: `positive_values` and optionally `negative_values` (without
+them, every other polygon is negative). Adding a task only needs values;
+changing the area needs new labels and must keep it inside one
+`apply_neighborhood` window (the UDF fails if it sees only part of the
+polygons). Every labeled polygon is inlined into the published classifier
+process, so keep their number to a few thousand.
 
 The run is sized for about 20 minutes and well under a hundred credits, so a
 weekly run fits a 10,000-credit monthly quota. Check `total_credits` in the
 results and shrink `spatial_extent` if a run costs more.
 
-- `benchmarks/<id>/labels.geojson` is committed. It is extracted once from the Dutch
-  crop register by `uv run scripts/build-benchmark-labels.py`, which reads only
-  the task area from the multi-GB GeoPackage over HTTP range requests. Rerun it
-  after changing the area, crop codes or filters in `config.json`.
+- `benchmarks/<id>/labels.geojson` is committed. It is built once by
+  `uv run scripts/build-benchmark-labels.py <id>`, which reads only the task
+  area from the remote source over HTTP range requests. `label_source.type`
+  selects the builder: `brp` extracts crop parcels from the Dutch crop
+  register (`categories`, `interior_buffer_m`, `min_area_ha`); `3dbag` labels
+  a `grid_size_m` grid from 3D BAG building heights (`height_field`,
+  `ground_field`, `min_built_fraction`, `high_rise_min_m`, `low_rise_max_m`).
+  Rerun it after changing the area, filters or thresholds in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch and dispatches `publish-staging`.
   `prepare-docs.mjs` renders those runs into the benchmark pages:
@@ -609,8 +620,10 @@ results and shrink `spatial_extent` if a run costs more.
   release appears on that release's pages, with earlier releases' runs as
   history. Set `DOCS_BENCHMARK_RESULTS_DIR` to a directory of result files to
   preview a local run with `npm run dev`.
-- Run it locally with the credentials of the test workflow:
-  `uv run scripts/benchmark.py --output-dir benchmark-output`. `--model`
+- Run it locally with the credentials of the test workflow, one benchmark at
+  a time: `uv run scripts/benchmark.py --benchmark <id> --output-dir
+  benchmark-output/<id>` (the workflow loops over every benchmark the same
+  way). `--model`
   restricts the models, and `--reuse` re-scores the downloaded results without
   using credits. The UDF can also be called locally on an `xarray` cube with
   scikit-learn installed, as `apply_neighborhood` would call it.
@@ -618,7 +631,7 @@ results and shrink `spatial_extent` if a run costs more.
 #### The classifier process
 
 Steps 2 and 3 are a published openEO process of their own,
-`<benchmark id>_classifier` (e.g. `nl_peel_2024_classifier`), rendered by
+`<benchmark id>_classifier` (e.g. `grasslands_nl_classifier`), rendered by
 `uv run scripts/build-benchmark-classifier.py` from
 `benchmarks/process_graph.json.j2` with the UDF and the labeled parcels
 inlined and the `py311-sklearn` runtime in its `default_job_options`. It is
