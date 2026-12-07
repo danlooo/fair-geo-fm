@@ -67,8 +67,8 @@ function editLinkFor(page) {
   const source =
     rest === "contributing.md"
       ? "CONTRIBUTING.md"
-      : rest === "models/index.md"
-        ? "models/index.md.j2"
+      : rest === "models/index.md" || rest === "guide/index.md"
+        ? `${rest}.j2`
         : rest === "benchmarks/index.md"
           ? "benchmarks/index.md.j2"
           : /^benchmarks\/[^/]+\/index\.md$/.test(rest)

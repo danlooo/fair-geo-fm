@@ -1582,8 +1582,9 @@ function usageHours(value, unit, perHour) {
 // of each benchmark's selected run, with its performance metrics, their
 // standard deviations, and the source's job usage. `models` fixes the color
 // order by model id, so a model keeps its color whichever models have results.
-// Links are relative to the overview page (benchmarks/index.md), so they keep
-// the version prefix without the versioning plugin's Markdown rewriting.
+// Links are relative to a page one level below the version root
+// (benchmarks/index.md, guide/index.md), so they keep the version prefix
+// without the versioning plugin's Markdown rewriting.
 function benchmarkOverviewData(root, version, has) {
   const series = new Map();
   const groups = [];
@@ -1634,7 +1635,7 @@ function benchmarkOverviewData(root, version, has) {
             Object.entries(result.sd ?? {}).filter(([, value]) => isNumber(value)),
           ),
           link: has(`benchmarks/${bench.id}/${result.id}/index.md`)
-            ? `${bench.id}/${result.id}/`
+            ? `../benchmarks/${bench.id}/${result.id}/`
             : null,
         });
       }
@@ -1656,6 +1657,14 @@ function benchmarkOverviewData(root, version, has) {
     if (!model.baseline && model.slot === null) model.slot = next++;
   }
   return { has_points: points.length > 0, series: models, groups, points };
+}
+
+// Values for a template that shows the overview chart: whether there is
+// anything to plot, and the data for the chart's one attribute. Vue decodes
+// the entities, so the JSON reaches the component unchanged.
+function benchmarkOverview(root, version, has) {
+  const data = benchmarkOverviewData(root, version, has);
+  return { has_points: data.has_points, data: escapeHtml(JSON.stringify(data)) };
 }
 
 // The sentence describing a benchmark run (benchmarks/run.md.j2), or nothing
@@ -1696,16 +1705,13 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
     const [latest] = benchmarks
       .filter((values) => values.has_runs)
       .sort((a, b) => b.latest.date.localeCompare(a.latest.date));
-    // The overview chart reads its points from one attribute; Vue decodes the
-    // entities, so the JSON reaches the component unchanged.
-    const data = benchmarkOverviewData(root, version, has);
-    const overview = {
-      has_points: data.has_points,
-      data: escapeHtml(JSON.stringify(data)),
-    };
     return renderTemplate(
       text,
-      { benchmarks, overview, run: benchmarkRun(root, latest) },
+      {
+        benchmarks,
+        overview: benchmarkOverview(root, version, has),
+        run: benchmarkRun(root, latest),
+      },
       from,
     );
   }
@@ -1857,8 +1863,10 @@ function sitePages(root, version) {
   };
 
   add("index.md", "index.md");
-  for (const file of markdownFiles(join(root, "guide"))) {
-    add(join("guide", file), join("guide", file));
+  // Guide pages are Markdown, or templates (.md.j2) for the overview chart.
+  for (const file of filesBelow(join(root, "guide"))) {
+    if (file.endsWith(".md")) add(join("guide", file), join("guide", file));
+    if (file.endsWith(".md.j2")) add(join("guide", file), join("guide", file.slice(0, -3)));
   }
   add("models/index.md.j2", "models/index.md");
 
@@ -1906,6 +1914,13 @@ function writeTree(root, pages, destination, version) {
       if (from.endsWith(".md.j2")) {
         if (to === "models/index.md") {
           text = renderModelsIndex(text, from, version);
+        } else if (to.startsWith("guide/")) {
+          const has = (page) => pages.has(page);
+          text = renderTemplate(
+            text,
+            { overview: benchmarkOverview(root, version, has) },
+            from,
+          );
         } else if (to.startsWith("benchmarks/")) {
           text = renderBenchmarkPage(text, from, to, root, version, pages);
         } else {

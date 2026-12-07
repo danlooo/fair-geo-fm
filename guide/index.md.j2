@@ -220,6 +220,20 @@ download_results(job, folder = "embeddings")
 
 :::
 
+## Benchmarks
+
+Which model to pick depends on the task and on what it may cost. The
+[benchmarks](/benchmarks/) run every model on the same mapping tasks; compare
+their scores with the openEO credits they took, or choose other metrics from
+the menus at the axes.
+
+{% if overview.has_points %}
+<BenchmarkScatter data="{{ overview.data }}" x="credits" y="roc_auc" />
+{% endif %}
+{% if not overview.has_points %}
+No benchmark results to compare yet.
+{% endif %}
+
 ## What are geospatial foundation models?
 
 Foundation models are large neural networks pre-trained on broad data. Geospatial
