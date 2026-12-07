@@ -8,8 +8,13 @@ name: benchmark
 # runtime; this workflow only turns the out-of-fold predictions into metrics.
 # See scripts/benchmark.py.
 #
-# The run is sized for about 20 minutes and well under a hundred CDSE credits:
-# one small area, one batch job per model, all jobs in parallel.
+# Every benchmark (a directory of benchmarks/ with a config.json) is its own
+# job, at most three at a time; each is sized for about 20 minutes and well
+# under a hundred CDSE credits: one small area, one batch job per model, all
+# jobs in parallel. A final job publishes the results of every benchmark that
+# finished. The run fails when any benchmark fails: benchmark.py exits non-zero
+# when any source (model or baseline) fails, which fails that benchmark's job,
+# and the publish job fails after publishing the rest.
 #
 # Triggers: by hand from the Actions tab, and from publish-release.yml after
 # the release smoke test passed (no `release` trigger here, so publish-release
@@ -73,14 +78,40 @@ permissions:
   actions: write
 
 jobs:
-  benchmark:
-    name: benchmark models
+  list:
+    name: list benchmarks
     runs-on: ubuntu-latest
-    # Benchmarks run one after the other, about 20 minutes each.
+    outputs:
+      ids: ${{ steps.list.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: List the benchmarks
+        id: list
+        run: |
+          ids="$(python3 -c 'import glob, json, os; print(json.dumps(sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob("benchmarks/*/config.json"))))')"
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          echo "benchmarks: $ids"
+
+  benchmark:
+    name: benchmark ${{ matrix.id }}
+    needs: list
+    runs-on: ubuntu-latest
+    # CDSE queues jobs when busy, and three benchmarks submit about twenty
+    # jobs at once: wait up to 90 minutes per job.
     timeout-minutes: 120
-    # One CDSE service account: never run two benchmarks at once.
+    strategy:
+      # A failed benchmark does not stop the others.
+      fail-fast: false
+      # At most three benchmarks share the CDSE account at a time.
+      max-parallel: 3
+      matrix:
+        id: ${{ fromJSON(needs.list.outputs.ids) }}
+    # Never run the same benchmark twice at once.
     concurrency:
-      group: benchmark
+      group: benchmark-${{ matrix.id }}
       cancel-in-progress: false
     env:
       REF: ${{ inputs.ref || github.ref_name }}
@@ -98,24 +129,17 @@ jobs:
           OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
           OPENEO_BACKEND: https://openeo.dataspace.copernicus.eu
           MODELS: ${{ inputs.models }}
+          BENCHMARK: ${{ matrix.id }}
         run: |
           set -euo pipefail
-          args=(--version "$REF" --timeout-minutes 30)
+          args=(--version "$REF" --timeout-minutes 90)
           IFS=',' read -ra selected <<< "$MODELS"
           for model in "${selected[@]}"; do
             model="$(echo "$model" | xargs)"
             [ -n "$model" ] && args+=(--model "$model")
           done
-          # One run per benchmark (a directory of benchmarks/ with a
-          # config.json), each into benchmark-output/<id>/. A failed benchmark
-          # does not stop the others; the step fails at the end.
-          status=0
-          for config in benchmarks/*/config.json; do
-            id="$(basename "$(dirname "$config")")"
-            uv run scripts/benchmark.py --benchmark "$id" \
-              --output-dir "benchmark-output/$id" "${args[@]}" || status=1
-          done
-          exit "$status"
+          uv run scripts/benchmark.py --benchmark "$BENCHMARK" \
+            --output-dir "benchmark-output/$BENCHMARK" "${args[@]}"
 
       - name: Summarize
         if: always() && hashFiles('benchmark-output/*/results.json') != ''
@@ -159,7 +183,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: benchmark-output
+          name: benchmark-output-${{ matrix.id }}
           path: |
             benchmark-output/*/results.json
             benchmark-output/*/predictions/
@@ -167,9 +191,31 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  publish:
+    name: publish results
+    needs: benchmark
+    # Publish whatever benchmarks finished, even when another one failed.
+    if: always() && inputs.publish && needs.benchmark.result != 'skipped'
+    runs-on: ubuntu-latest
+    # One writer of the benchmark-results branch at a time.
+    concurrency:
+      group: benchmark-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Download the results of every benchmark
+        uses: actions/download-artifact@v7
+        with:
+          pattern: benchmark-output-*
+          path: benchmark-output
+          merge-multiple: true
+
       - name: Commit results to the benchmark-results branch
         id: commit
-        if: always() && inputs.publish && hashFiles('benchmark-output/*/results.json') != ''
+        if: hashFiles('benchmark-output/*/results.json') != ''
         env:
           BRANCH: benchmark-results
         run: |
@@ -211,10 +257,18 @@ jobs:
           exit 1
 
       - name: Rebuild the documentation site
-        if: always() && steps.commit.outcome == 'success'
+        if: steps.commit.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh workflow run publish-staging.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref "${{ github.event.repository.default_branch }}"
+
+      # The results of the benchmarks that finished are published above; the
+      # run still fails when any benchmark (or any source in it) failed.
+      - name: Fail if a benchmark failed
+        if: needs.benchmark.result != 'success'
+        run: |
+          echo "a benchmark failed or was cancelled: ${{ needs.benchmark.result }}" >&2
+          exit 1

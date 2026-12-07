@@ -34,6 +34,18 @@ Reads ``benchmarks/<id>/config.json`` and writes ``benchmarks/<id>/labels.geojso
     The 3D BAG tiles covering the area are found in the release's tile index
     (``label_source.tile_index``) and downloaded from ``label_source.tile_url``.
 
+``treesatai``
+    The 60 m patches of the TreeSatAI Benchmark Archive (also one of the
+    GEO-Bench-2 datasets) that lie completely inside the benchmark area and
+    were labeled in one of ``label_years``. Every patch carries the share of
+    each tree genus in it; patches whose main genus covers less than
+    ``min_purity`` are dropped, the rest take the leaf type (``leaf_type``:
+    ``broadleaf``, ``needleleaf`` or ``cleared``) and genus of their main
+    genus. Patches overlap where inventory plots are close, and overlapping
+    samples would share pixels, so of overlapping patches only the purest is
+    kept. The patch footprints (``label_source.patches``) and genus shares
+    (``label_source.species``) are two small zip files of the Zenodo record.
+
 Each task's positive and negative class is a set of values of
 ``label_field`` in the config, so adding a task needs no new labels file. The
 labels file is committed: the benchmark then runs without this download and on
@@ -43,6 +55,7 @@ exactly the same polygons. Geometries are written in WGS84 with six decimals
 Usage:
     uv run scripts/build-benchmark-labels.py grasslands_nl
     uv run scripts/build-benchmark-labels.py rotterdam_buildings
+    uv run scripts/build-benchmark-labels.py treesatai_de
 
     # From a local copy of the source instead of the remote file
     uv run scripts/build-benchmark-labels.py grasslands_nl \\
@@ -53,10 +66,12 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import io
 import json
 import math
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import geopandas as gpd
@@ -82,7 +97,8 @@ def main() -> None:
         "--source",
         help=(
             "local copy of the label source to read instead of the remote one: "
-            "the BRP GeoPackage (or GeoParquet), or a 3D BAG GeoPackage covering the area"
+            "the BRP GeoPackage (or GeoParquet), a 3D BAG GeoPackage covering the area, "
+            "or a directory with the extracted TreeSatAI geojson.zip and labels.zip"
         ),
     )
     args = parser.parse_args()
@@ -98,7 +114,7 @@ def main() -> None:
         crs=4326,
     )
 
-    builders = {"brp": build_brp, "3dbag": build_3dbag}
+    builders = {"brp": build_brp, "3dbag": build_3dbag, "treesatai": build_treesatai}
     source_type = bench["label_source"].get("type")
     if source_type not in builders:
         parser.error(f"label_source.type must be one of {sorted(builders)}, not {source_type!r}")
@@ -258,6 +274,57 @@ def build_3dbag(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.Geo
 
     cells = stable_ids(cells, "c")
     return cells[["parcel_id", "height_class", "height_m", "built_fraction", "geometry"]]
+
+
+def download_zip(url: str, directory: Path) -> None:
+    """Extract the zip file at ``url`` into ``directory``."""
+    with urllib.request.urlopen(url, timeout=300) as response:
+        zipfile.ZipFile(io.BytesIO(response.read())).extractall(directory)
+
+
+def build_treesatai(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
+    """TreeSatAI 60 m patches inside the area, labeled by their main genus."""
+    label_source = bench["label_source"]
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(source or temporary)
+        if not source:
+            download_zip(label_source["patches"], directory)
+            download_zip(label_source["species"], directory)
+            print("downloaded the TreeSatAI patch footprints and genus shares")
+        patches = pyogrio.read_dataframe(directory / label_source["patch_layer"])
+        shares = json.loads((directory / label_source["species_file"]).read_text())
+    print(f"read {len(patches)} TreeSatAI patches")
+
+    patches = patches[patches.within(area.to_crs(patches.crs).iloc[0])]
+    patches = patches[patches["YEAR"].isin(bench["label_years"])].copy()
+
+    # Genus shares per image file, e.g. [["Picea", 0.85], ["Fagus", 0.15]].
+    main = {
+        name.removesuffix(".tif"): max(genera, key=lambda genus: genus[1])
+        for name, genera in shares.items()
+        if genera
+    }
+    patches = patches[patches["IMG_ID"].isin(main.keys())].copy()
+    patches["genus"] = patches["IMG_ID"].map(lambda image: main[image][0])
+    patches["purity"] = patches["IMG_ID"].map(lambda image: round(main[image][1], 3))
+    patches = patches[patches["purity"] >= float(bench["min_purity"])]
+    # l1 of the archive is the leaf type of the patch's labeled stand.
+    patches = patches.rename(columns={"l1": "leaf_type", "BT_BOT": "species", "YEAR": "year"})
+
+    # Of overlapping patches keep the purest (then the first by image id).
+    patches = patches.sort_values(["purity", "IMG_ID"], ascending=[False, True])
+    kept, keep = [], []
+    for geometry in patches.geometry:
+        free = not any(geometry.overlaps(other) for other in kept)
+        keep.append(free)
+        if free:
+            kept.append(geometry)
+    patches = patches[keep]
+
+    patches = stable_ids(patches.to_crs(bench["projection"]), "t")
+    return patches[
+        ["parcel_id", "leaf_type", "genus", "species", "purity", "year", "IMG_ID", "geometry"]
+    ]
 
 
 if __name__ == "__main__":

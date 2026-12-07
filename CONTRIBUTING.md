@@ -594,7 +594,10 @@ results and shrink `spatial_extent` if a run costs more.
   selects the builder: `brp` extracts crop parcels from the Dutch crop
   register (`categories`, `interior_buffer_m`, `min_area_ha`); `3dbag` labels
   a `grid_size_m` grid from 3D BAG building heights (`height_field`,
-  `ground_field`, `min_built_fraction`, `high_rise_min_m`, `low_rise_max_m`).
+  `ground_field`, `min_built_fraction`, `high_rise_min_m`, `low_rise_max_m`);
+  `treesatai` takes the 60 m forest patches of the TreeSatAI archive (a
+  GEO-Bench-2 dataset) by leaf type of their main genus (`label_years`,
+  `min_purity`), keeping the purest of overlapping patches.
   Rerun it after changing the area, filters or thresholds in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch and dispatches `publish-staging`.
@@ -624,8 +627,9 @@ results and shrink `spatial_extent` if a run costs more.
   preview a local run with `npm run dev`.
 - Run it locally with the credentials of the test workflow, one benchmark at
   a time: `uv run scripts/benchmark.py --benchmark <id> --output-dir
-  benchmark-output/<id>` (the workflow loops over every benchmark the same
-  way). `--model`
+  benchmark-output/<id>` (the workflow runs every benchmark the same way,
+  as one job per benchmark, at most three at a time, then publishes all
+  results in one commit). `--model`
   restricts the models, and `--reuse` re-scores the downloaded results without
   using credits. The UDF can also be called locally on an `xarray` cube with
   scikit-learn installed, as `apply_neighborhood` would call it.

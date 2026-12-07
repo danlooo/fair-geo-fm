@@ -90,13 +90,15 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     --client web --client python --client r
 
 # Benchmark every model on one benchmark's tasks (needs credentials; ~20 min
-# per benchmark; the workflow runs every benchmark in benchmarks/)
+# per benchmark; the workflow runs every benchmark in benchmarks/ as its own
+# job, three at a time)
 OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/benchmark.py --benchmark grasslands_nl \
     --output-dir benchmark-output/grasslands_nl
 
 # Rebuild a benchmark's labels after changing benchmarks/<id>/config.json
-# (label_source.type picks the builder: brp crop parcels or 3dbag grid cells)
+# (label_source.type picks the builder: brp crop parcels, 3dbag grid cells or
+# treesatai forest patches)
 uv run scripts/build-benchmark-labels.py grasslands_nl
 
 # Render or validate the benchmark's classifier process (with the labels and

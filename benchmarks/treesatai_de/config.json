@@ -1,0 +1,54 @@
+{
+  "name": "Broadleaf vs needleleaf forest in the Deister, Lower Saxony",
+  "description": "Classify the 60 m forest patches of the TreeSatAI benchmark archive, one of the GEO-Bench-2 datasets, by their dominant tree type, broadleaf against needleleaf, in a 4 x 4 km area of the Deister ridge southwest of Hanover. The labels are forest stand records of Lower Saxony, matched to aerial images of 2020, and the embeddings are of 2024, the only year with AlphaEarth embeddings here; patches that changed in between, e.g. spruce lost to bark beetles, add label noise. Beech dominates the broadleaf patches, spruce, larch and Douglas fir the needleleaf ones.",
+  "spatial_extent": {
+    "west": 9.461,
+    "south": 52.246,
+    "east": 9.52,
+    "north": 52.282
+  },
+  "temporal_extent": [
+    "2024-01-01",
+    "2025-01-01"
+  ],
+  "projection": 32632,
+  "labels": "labels.geojson",
+  "label_field": "leaf_type",
+  "samples": "60 m forest patches",
+  "label_source": {
+    "type": "treesatai",
+    "title": "TreeSatAI Benchmark Archive for Deep Learning in Forest Applications",
+    "publisher": "Ahlswede et al., TU Berlin and DFKI",
+    "license": "CC BY 4.0",
+    "url": "https://zenodo.org/records/6778154",
+    "patches": "https://zenodo.org/records/6778154/files/geojson.zip",
+    "patch_layer": "geojson/bb_60m.GeoJSON",
+    "species": "https://zenodo.org/records/6778154/files/labels.zip",
+    "species_file": "labels/TreeSatBA_v9_60m_multi_labels.json"
+  },
+  "label_years": [
+    "2020"
+  ],
+  "min_purity": 0.8,
+  "tasks": [
+    {
+      "id": "needleleaf",
+      "name": "Needleleaf vs. broadleaf",
+      "description": "Separate patches dominated by needleleaf trees (spruce, pine, larch, Douglas fir, fir) from patches dominated by broadleaf trees (beech, oak, maple, ash, alder, birch). Each patch takes the class of its main species, which covers at least 80% of it; cleared patches are left out.",
+      "positive_class": "needleleaf",
+      "negative_class": "broadleaf",
+      "positive_values": [
+        "needleleaf"
+      ],
+      "negative_values": [
+        "broadleaf"
+      ]
+    }
+  ],
+  "interior_buffer_m": 0,
+  "block_size_m": 1000,
+  "folds": 5,
+  "train_fraction": 0.2,
+  "label_draws": 20,
+  "seed": 0
+}
