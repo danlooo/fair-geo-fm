@@ -23,7 +23,7 @@ the published catalog. Publishes to two targets with the same layout:
 | Path | What it is |
 | --- | --- |
 | [models/](models/) | One directory per major model version (`tessera_v2/`, `alphaearth/`, ...). See below. |
-| [runtimes/](runtimes/) | One directory per interpreter/stack (`py311-onnx/`, `py311-sklearn/`) containing `requirements.txt` plus optional `platform.txt` / `no-deps.txt` / `sandbox.txt` markers. |
+| [runtimes/](runtimes/) | One directory per interpreter/stack (`py311-onnx/`, `py311-sklearn/`, `py311-zstd/`) containing `requirements.txt` plus optional `platform.txt` / `no-deps.txt` / `sandbox.txt` markers. |
 | `weights/` | Exported model archives (e.g. the TerraMind ONNX encoder), built by CI and published with the release. Git-ignored. |
 | [scripts/](scripts/) | Build, validate and publish tooling. PEP 723 inline dependencies; run with `uv run`. |
 | [docs/](docs/) | VitePress site. `docs/.vitepress/` (config, theme) is hand-maintained; `docs/src/`, `docs/public/`, `docs/archive/` are generated. |

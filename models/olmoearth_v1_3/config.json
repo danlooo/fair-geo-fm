@@ -1,0 +1,148 @@
+{
+    "name": "OlmoEarth v1.3",
+    "description": "Frozen global annual 10 m pixel embeddings from Ai2's OlmoEarth-v1_3-Base model, derived from Sentinel-1, Sentinel-2 and Landsat 8/9. Read on demand from the published Zarr store on Source Cooperative, dequantized from signed 8-bit values and sampled onto a UTM grid.",
+    "warning": "The store has no STAC collection, so a UDF reads its Zarr shards over HTTPS instead of load_stac. No-data pixels mean that the area is outside the coverage (59.5° S to 83.6° N, no Antarctica, no embeddings in the antimeridian window of UTM zones 1 and 60) or that no imagery was available that year. The embeddings are not L2-normalized; normalize them before using a dot product as cosine similarity, and do not mix 64- and 128-dimensional vectors in one analysis.",
+    "runtime": "py311-zstd",
+    "type": "frozen embeddings",
+    "architecture": "Vision Transformer",
+    "input_sources": [
+        "Sentinel-1",
+        "Sentinel-2",
+        "Landsat 8",
+        "Landsat 9"
+    ],
+    "multimodal": false,
+    "spatial_extent": [
+        -180.0,
+        -59.5,
+        180.0,
+        83.6
+    ],
+    "temporal_extent": [
+        "2017-01-01",
+        "2025-12-31"
+    ],
+    "spatial_resolution": "10 m",
+    "temporal_resolution": "annual",
+    "dimensions": [
+        64,
+        128
+    ],
+    "dimensions_label": "Matryoshka",
+    "parameters": [
+        {
+            "name": "spatial_extent",
+            "required": true,
+            "default": "—",
+            "description": "Area to read embeddings for (WGS84 bounding box).",
+            "schema": {
+                "type": "object",
+                "subtype": "bounding-box"
+            },
+            "example": {
+                "west": 11.55,
+                "south": 50.88,
+                "east": 11.65,
+                "north": 50.96
+            }
+        },
+        {
+            "name": "temporal_extent",
+            "required": true,
+            "default": "—",
+            "description": "Period whose annual embeddings to read. Only the start year is used; 2017 to 2025 are available.",
+            "schema": {
+                "type": "array",
+                "subtype": "temporal-interval"
+            },
+            "example": [
+                "2024-01-01",
+                "2025-01-01"
+            ]
+        },
+        {
+            "name": "projection",
+            "required": true,
+            "default": "—",
+            "description": "EPSG code of the target UTM zone, e.g. `32632` for UTM 32N. Output pixels are 10 m in this CRS; each pixel is read from the store's group for the UTM zone its longitude falls in, so areas crossing a zone boundary are covered.",
+            "schema": {
+                "type": "integer",
+                "subtype": "epsg-code",
+                "minimum": 32601,
+                "maximum": 32760
+            },
+            "example": 32632
+        },
+        {
+            "name": "embedding_length",
+            "required": false,
+            "default": "`128`",
+            "default_value": 128,
+            "description": "Embedding length: `128`, or the Matryoshka prefix `64`, which is a complete embedding on its own and reads half the data.",
+            "schema": {
+                "type": "integer",
+                "enum": [
+                    64,
+                    128
+                ]
+            }
+        },
+        {
+            "name": "store_url",
+            "required": false,
+            "default": "`https://data.source.coop/olmoearth/olmoearth-v1-3-embeddings/embeddings.zarr`",
+            "default_value": "https://data.source.coop/olmoearth/olmoearth-v1-3-embeddings/embeddings.zarr",
+            "description": "HTTPS URL of the OlmoEarth v1.3 Zarr store. Override it to read from a mirror with the same layout.",
+            "schema": {
+                "type": "string",
+                "format": "uri"
+            }
+        },
+        {
+            "name": "dummy_collection",
+            "required": false,
+            "default": "`COPERNICUS_30`",
+            "default_value": "COPERNICUS_30",
+            "description": "Collection used only to define the output grid and provide a temporal dimension for the UDF trigger; its pixel values are ignored. Override it when another backend names the static reference collection differently.",
+            "schema": {
+                "type": "string",
+                "subtype": "collection-id"
+            }
+        },
+        {
+            "name": "dummy_band",
+            "required": false,
+            "default": "`DEM`",
+            "default_value": "DEM",
+            "description": "Band of `dummy_collection` used only to define the output grid and trigger the UDF; its values are ignored. Override it when another backend names the band of the static reference collection differently.",
+            "schema": {
+                "type": "string",
+                "subtype": "band-name"
+            }
+        }
+    ],
+    "publication": {
+        "title": "OlmoEarth v1.3: Embeddings",
+        "url": "https://arxiv.org/abs/2610.32294",
+        "citation": "Tseng, G. et al. (2026). _arXiv_ [Preprint]. Accessed: 7 December 2026.",
+        "abstract": "We make some OlmoEarth embeddings. To do this, we train a new model: OlmoEarth v1.3. OlmoEarth v1.3 is designed to condense multimodal, multitemporal remote sensing data into a single digestible 64 or 128-dimensional vector. OlmoEarth v1.3 produces state-of-the-art embeddings. In addition, OlmoEarth v1.3 is a strong encoder backbone -- competitive with OlmoEarth v1 and v1.2 -- while requiring 18% and 53% of the GPU hours to train, respectively. We use OlmoEarth v1.3 to compute global, annualized 10m embeddings, which we release under the OlmoEarth artifact license."
+    },
+    "links": [
+        {
+            "title": "OlmoEarth v1.3 embeddings on Source Cooperative",
+            "url": "https://source.coop/olmoearth/olmoearth-v1-3-embeddings"
+        },
+        {
+            "title": "OlmoEarth-v1_3-Base model card and weights",
+            "url": "https://huggingface.co/allenai/OlmoEarth-v1_3-Base"
+        },
+        {
+            "title": "OlmoEarth pretraining code",
+            "url": "https://github.com/allenai/olmoearth_pretrain"
+        },
+        {
+            "title": "OlmoEarth Artifact License",
+            "url": "https://data.source.coop/olmoearth/olmoearth-v1-3-embeddings/LICENSE.txt"
+        }
+    ]
+}

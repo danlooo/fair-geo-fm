@@ -1,0 +1,4 @@
+# zstd decompression for UDFs that read Zarr v3 shards themselves (the
+# OlmoEarth v1.3 store). zstandard has no runtime dependencies; numpy, xarray
+# and pyproj come from the openEO UDF sandbox.
+zstandard==0.26.0

@@ -1,0 +1,69 @@
+{
+  "id": "olmoearth_v1_3",
+  "title": "OlmoEarth v1.3",
+  "license": "other",
+  "keywords": [
+    "embeddings",
+    "OlmoEarth",
+    "Ai2",
+    "precomputed",
+    "openEO",
+    "Zarr",
+    "Sentinel-1",
+    "Sentinel-2",
+    "Landsat 8/9"
+  ],
+  "datetime": "2026-10-22T00:00:00Z",
+  "bbox": [-180.0, -59.5, 180.0, 83.6],
+  "properties": {
+    "mlm:architecture": "Vision Transformer",
+    "mlm:tasks": ["representation-learning"],
+    "mlm:framework": "PyTorch",
+    "mlm:pretrained": true,
+    "mlm:pretrained_source": "OlmoEarth-v1_3-Base (ViT-Base encoder, Perceiver pooler and linear student) pretrained by Ai2 on multimodal, multitemporal Sentinel-1, Sentinel-2 and Landsat data",
+    "mlm:input": [
+      {
+        "name": "earth-observation-time-series",
+        "description": "One year of Sentinel-1, Sentinel-2 and Landsat 8/9 imagery per embedding, condensed by OlmoEarth-v1_3-Base into one vector per 10 m pixel.",
+        "bands": [],
+        "variables": [],
+        "input": {
+          "shape": [-1, -1, -1],
+          "dim_order": ["batch", "y", "x"],
+          "data_type": "float32"
+        },
+        "value_scaling": null,
+        "resize_type": null,
+        "pre_processing_function": null
+      }
+    ],
+    "mlm:output": [
+      {
+        "name": "embedding",
+        "description": "128-dimensional annual per-pixel embedding whose first 64 bands form a standalone Matryoshka embedding, decoded from signed 8-bit integers to floats in [-1, 1].",
+        "tasks": ["representation-learning"],
+        "bands": [],
+        "variables": [],
+        "result": {
+          "shape": [-1, 128],
+          "dim_order": ["batch", "embedding"],
+          "data_type": "float32"
+        },
+        "post_processing_function": null
+      }
+    ]
+  },
+  "processing": {
+    "lineage": "Frozen global annual 10 m OlmoEarth v1.3 embeddings are read from Ai2's Zarr v3 store on Source Cooperative with HTTP range requests, dequantized with the store's signed_power formula float_val = sign(q) * (|q| / 127.5) ** 2 (q = -128 is no data), and nearest-neighbor sampled onto the requested UTM grid by the openEO user-defined process olmoearth_v1_3_embeddings.",
+    "software": {
+      "Python": "3.11",
+      "zstandard": "0.26.0"
+    }
+  },
+  "publications": [
+    {
+      "citation": "Tseng, G. et al. (2026) 'OlmoEarth v1.3: Embeddings', arXiv:2610.32294",
+      "doi": "10.48550/arXiv.2610.32294"
+    }
+  ]
+}

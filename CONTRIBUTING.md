@@ -287,9 +287,11 @@ belongs in a separate embedding catalog and links back to the model Item with
   `default_job_options.udf-dependency-archives`. The build rejects a graph that
   declares archives without naming a runtime.
 - One directory per interpreter/stack combination, named after both, containing
-  `requirements.txt`: `runtimes/py311-onnx/` (Python 3.11 + ONNX Runtime) and
+  `requirements.txt`: `runtimes/py311-onnx/` (Python 3.11 + ONNX Runtime),
   `runtimes/py311-sklearn/` (Python 3.11 + scikit-learn, used by the benchmark's
-  classifier UDF). The target Python version is encoded in the name (`py311` ->
+  classifier UDF) and `runtimes/py311-zstd/` (Python 3.11 + zstandard, used by
+  the OlmoEarth v1.3 UDF to decompress the Zarr v3 shards it reads over HTTPS,
+  because the CDSE back-end cannot load Zarr itself). The target Python version is encoded in the name (`py311` ->
   3.11) and the file may also pin an index via `--extra-index-url`.
 - Two optional markers tune the archive builder:
   `platform.txt` overrides the wheel platform (default
