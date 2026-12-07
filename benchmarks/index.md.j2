@@ -14,11 +14,16 @@ embedding goes through the same simple model?
 - **Evaluation:** cross-validation over spatial blocks, repeated with random
   draws of the training labels.
 
-Each benchmark's page gives its area, labels and exact methods. Click a model
-in a results table to see how to run the benchmark with that model's
-embeddings yourself.
-
 {{ run }}
+
+## Overview
+
+{% if overview.has_points %}
+<BenchmarkScatter data="{{ overview.data }}" x="credits" y="roc_auc" />
+{% endif %}
+{% if not overview.has_points %}
+No benchmark results to compare yet.
+{% endif %}
 
 {% for benchmark in benchmarks %}
 ## {{ benchmark.name }}

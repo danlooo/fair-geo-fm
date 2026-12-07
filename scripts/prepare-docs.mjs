@@ -1568,6 +1568,96 @@ function benchmarkValues(bench, version, sourceLink, include) {
   };
 }
 
+// CDSE usage in the units the tables show (formatUsage); other units have no
+// common scale, so the overview chart leaves them out.
+function usageHours(value, unit, perHour) {
+  const normalized = String(unit ?? "").toLowerCase();
+  if (!isNumber(value)) return null;
+  if (normalized === "cpu-seconds" && perHour === "cpu") return value / 3600;
+  if (normalized === "mb-seconds" && perHour === "memory") return value / 1024 / 3600;
+  return null;
+}
+
+// The overview chart's points (BenchmarkScatter.vue): one per source and task
+// of each benchmark's selected run, with its performance metrics, their
+// standard deviations, and the source's job usage. `models` fixes the color
+// order by model id, so a model keeps its color whichever models have results.
+// Links are relative to the overview page (benchmarks/index.md), so they keep
+// the version prefix without the versioning plugin's Markdown rewriting.
+function benchmarkOverviewData(root, version, has) {
+  const series = new Map();
+  const groups = [];
+  const points = [];
+  for (const bench of benchmarkConfigs(root)) {
+    const { latest } = benchmarkRunsFor(version, bench.id);
+    if (!latest) continue;
+    const usage = new Map((latest.sources ?? []).map((source) => [source.id, source]));
+    const multiple = latest.tasks.length > 1;
+    latest.tasks.forEach((task, index) => {
+      const group = `${bench.id}/${task.id ?? index}`;
+      groups.push({
+        id: group,
+        name: multiple
+          ? `${bench.name ?? bench.id}: ${task.name ?? task.id}`
+          : String(bench.name ?? bench.id),
+      });
+      for (const result of task.results ?? []) {
+        if (result.status !== "ok") continue;
+        const job = usage.get(result.id) ?? {};
+        const values = {
+          ...Object.fromEntries(
+            METRIC_COLUMNS.map((name) => [name, result.metrics?.[name]]),
+          ),
+          credits: job.credits,
+          cpu: usageHours(job.cpu, job.cpu_unit, "cpu"),
+          memory: usageHours(job.memory, job.memory_unit, "memory"),
+          processing_time: isNumber(job.processing_time) ? job.processing_time / 60 : null,
+        };
+        if (!series.has(result.id)) {
+          series.set(result.id, {
+            id: result.id,
+            name: String(result.name ?? result.id),
+            baseline: result.kind === "baseline",
+            link:
+              result.kind === "model" && has(`models/${result.id}/index.md`)
+                ? `../models/${result.id}/`
+                : null,
+          });
+        }
+        points.push({
+          series: result.id,
+          group,
+          values: Object.fromEntries(
+            Object.entries(values).filter(([, value]) => isNumber(value)),
+          ),
+          sd: Object.fromEntries(
+            Object.entries(result.sd ?? {}).filter(([, value]) => isNumber(value)),
+          ),
+          link: has(`benchmarks/${bench.id}/${result.id}/index.md`)
+            ? `${bench.id}/${result.id}/`
+            : null,
+        });
+      }
+    });
+  }
+  // Every model of the ref takes a color slot in id order; the baseline is
+  // drawn in neutral gray after them.
+  const order = benchmarkModelIds(root);
+  const rank = (entry) =>
+    entry.baseline ? Infinity : order.includes(entry.id) ? order.indexOf(entry.id) : order.length;
+  const models = [...series.values()].sort(
+    (a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id),
+  );
+  for (const model of models) {
+    model.slot = model.baseline ? null : order.includes(model.id) ? order.indexOf(model.id) : null;
+  }
+  let next = order.length;
+  for (const model of models) {
+    if (!model.baseline && model.slot === null) model.slot = next++;
+  }
+  return { has_points: points.length > 0, series: models, groups, points };
+}
+
 // The sentence describing a benchmark run (benchmarks/run.md.j2), or nothing
 // without one.
 function benchmarkRun(root, values) {
@@ -1606,7 +1696,18 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
     const [latest] = benchmarks
       .filter((values) => values.has_runs)
       .sort((a, b) => b.latest.date.localeCompare(a.latest.date));
-    return renderTemplate(text, { benchmarks, run: benchmarkRun(root, latest) }, from);
+    // The overview chart reads its points from one attribute; Vue decodes the
+    // entities, so the JSON reaches the component unchanged.
+    const data = benchmarkOverviewData(root, version, has);
+    const overview = {
+      has_points: data.has_points,
+      data: escapeHtml(JSON.stringify(data)),
+    };
+    return renderTemplate(
+      text,
+      { benchmarks, overview, run: benchmarkRun(root, latest) },
+      from,
+    );
   }
 
   const bench = benchmarkConfigs(root).find((entry) => entry.id === id);
