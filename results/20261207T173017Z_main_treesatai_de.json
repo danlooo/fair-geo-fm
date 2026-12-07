@@ -1,0 +1,305 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261207T173017Z_main_treesatai_de",
+    "date": "2026-12-07T17:30:17Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "5b04fc8634faa5e3cda5bac0eccbaeabc19ab147",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/47860689824",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "treesatai_de",
+    "name": "Broadleaf vs needleleaf forest in the Deister, Lower Saxony",
+    "description": "Classify the 60 m forest patches of the TreeSatAI benchmark archive, one of the GEO-Bench-2 datasets, by their dominant tree type, broadleaf against needleleaf, in a 4 x 4 km area of the Deister ridge southwest of Hanover. The labels are forest stand records of Lower Saxony, matched to aerial images of 2020, and the embeddings are of 2024, the only year with AlphaEarth embeddings here; patches that changed in between, e.g. spruce lost to bark beetles, add label noise. Beech dominates the broadleaf patches, spruce, larch and Douglas fir the needleleaf ones.",
+    "spatial_extent": {
+      "west": 9.461,
+      "south": 52.246,
+      "east": 9.52,
+      "north": 52.282
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "type": "treesatai",
+      "title": "TreeSatAI Benchmark Archive for Deep Learning in Forest Applications",
+      "publisher": "Ahlswede et al., TU Berlin and DFKI",
+      "license": "CC BY 4.0",
+      "url": "https://zenodo.org/records/6778154",
+      "patches": "https://zenodo.org/records/6778154/files/geojson.zip",
+      "patch_layer": "geojson/bb_60m.GeoJSON",
+      "species": "https://zenodo.org/records/6778154/files/labels.zip",
+      "species_file": "labels/TreeSatBA_v9_60m_multi_labels.json"
+    },
+    "samples": "60 m forest patches",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: classifier UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 88.0,
+  "duration_seconds": 5457,
+  "tasks": [
+    {
+      "id": "needleleaf",
+      "name": "Needleleaf vs. broadleaf",
+      "description": "Separate patches dominated by needleleaf trees (spruce, pine, larch, Douglas fir, fir) from patches dominated by broadleaf trees (beech, oak, maple, ash, alder, birch). Each patch takes the class of its main species, which covers at least 80% of it; cleared patches are left out.",
+      "positive_class": "needleleaf",
+      "negative_class": "broadleaf",
+      "parcels": 164,
+      "positives": 50,
+      "negatives": 114,
+      "blocks": 22,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "accuracy": 0.8665,
+            "sensitivity": 0.723,
+            "specificity": 0.9294,
+            "balanced_accuracy": 0.8262,
+            "roc_auc": 0.9014
+          },
+          "sd": {
+            "accuracy": 0.0205,
+            "sensitivity": 0.0365,
+            "specificity": 0.0216,
+            "balanced_accuracy": 0.0231,
+            "roc_auc": 0.0281
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9058,
+            "sensitivity": 0.814,
+            "specificity": 0.9461,
+            "balanced_accuracy": 0.88,
+            "roc_auc": 0.9311
+          },
+          "sd": {
+            "accuracy": 0.0123,
+            "sensitivity": 0.041,
+            "specificity": 0.0167,
+            "balanced_accuracy": 0.018,
+            "roc_auc": 0.0276
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.7195,
+            "sensitivity": 0.468,
+            "specificity": 0.8298,
+            "balanced_accuracy": 0.6489,
+            "roc_auc": 0.676
+          },
+          "sd": {
+            "accuracy": 0.0442,
+            "sensitivity": 0.1232,
+            "specificity": 0.0566,
+            "balanced_accuracy": 0.0584,
+            "roc_auc": 0.0962
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.7335,
+            "sensitivity": 0.506,
+            "specificity": 0.8333,
+            "balanced_accuracy": 0.6697,
+            "roc_auc": 0.7391
+          },
+          "sd": {
+            "accuracy": 0.0307,
+            "sensitivity": 0.0951,
+            "specificity": 0.0265,
+            "balanced_accuracy": 0.0465,
+            "roc_auc": 0.0527
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.8966,
+            "sensitivity": 0.807,
+            "specificity": 0.936,
+            "balanced_accuracy": 0.8715,
+            "roc_auc": 0.9187
+          },
+          "sd": {
+            "accuracy": 0.0091,
+            "sensitivity": 0.0318,
+            "specificity": 0.0144,
+            "balanced_accuracy": 0.0132,
+            "roc_auc": 0.0216
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "failed",
+          "error": "TimeoutError: job j-2612071559564b5a80a71ce27ddff462 did not finish within 90 minutes"
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Sentinel-2 L2A quarterly medians",
+          "kind": "baseline",
+          "status": "failed",
+          "error": "TimeoutError: job j-26120715595741f390d5118e04bfe819 did not finish within 90 minutes"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120715592544028481783354c91a5d",
+      "credits": 4.0,
+      "cpu": 252.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 2718720.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 157.0,
+      "job_time": 162.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-261207155930470ba6842d03e92b04cb",
+      "credits": 7.0,
+      "cpu": 678.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 11520000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 511.0,
+      "job_time": 523.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612071559424287bb49ccb6a1ab09f3",
+      "credits": 12.0,
+      "cpu": 1218.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 29429760.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1946.0,
+      "job_time": 1950.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612071559404bc68a1d88239e81827d",
+      "credits": 60.0,
+      "cpu": 8136.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 182108160.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 5373.0,
+      "job_time": 5394.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612071559454d509cf915d058fef179",
+      "credits": 5.0,
+      "cpu": 306.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 4915200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 2475.0,
+      "job_time": 2480.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "failed",
+      "error": "TimeoutError: job j-2612071559564b5a80a71ce27ddff462 did not finish within 90 minutes",
+      "cdse_job_id": "j-2612071559564b5a80a71ce27ddff462",
+      "credits": null,
+      "cpu": null,
+      "cpu_unit": "",
+      "memory": null,
+      "memory_unit": "",
+      "processing_time": null,
+      "job_time": 5381.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Sentinel-2 L2A quarterly medians",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "failed",
+      "error": "TimeoutError: job j-26120715595741f390d5118e04bfe819 did not finish within 90 minutes",
+      "cdse_job_id": "j-26120715595741f390d5118e04bfe819",
+      "credits": null,
+      "cpu": null,
+      "cpu_unit": "",
+      "memory": null,
+      "memory_unit": "",
+      "processing_time": null,
+      "job_time": 5380.0
+    }
+  ]
+}

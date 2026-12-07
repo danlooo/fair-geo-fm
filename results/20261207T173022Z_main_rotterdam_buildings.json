@@ -1,0 +1,303 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261207T173022Z_main_rotterdam_buildings",
+    "date": "2026-12-07T17:30:22Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "5b04fc8634faa5e3cda5bac0eccbaeabc19ab147",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/47860689824",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "rotterdam_buildings",
+    "name": "High-rise vs low-rise buildings in Rotterdam",
+    "description": "Classify 50 m grid cells by the mean height of the buildings in them, high-rise against low-rise, from the 3D BAG in a 4 x 4 km area of central Rotterdam (Centrum, Kop van Zuid, Kralingen and Feijenoord). Building height is a 3D property that a 10 m image shows only indirectly, through shadows, facades and radar double bounce.",
+    "spatial_extent": {
+      "west": 4.45,
+      "south": 51.89,
+      "east": 4.51,
+      "north": 51.926
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "type": "3dbag",
+      "title": "3DBAG v2025.09.03",
+      "publisher": "3D geoinformation group, TU Delft, and 3DGI",
+      "license": "CC BY 4.0",
+      "url": "https://data.3dbag.nl/v20250903/metadata.json",
+      "tile_index": "https://data.3dbag.nl/v20250903/tile_index.fgb",
+      "tile_url": "https://data.3dbag.nl/v20250903/tiles/{tile_id}/{tile_name}.gpkg.gz"
+    },
+    "samples": "50 m grid cells",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: classifier UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 96.0,
+  "duration_seconds": 5462,
+  "tasks": [
+    {
+      "id": "high_rise",
+      "name": "High-rise vs. low-rise",
+      "description": "Separate cells whose buildings average at least 25 m (about eight floors) from cells whose buildings average at most 12 m (up to about four floors). Cells in between, and cells with less than 15% of their area built, are left out.",
+      "positive_class": "high-rise",
+      "negative_class": "low-rise",
+      "parcels": 1658,
+      "positives": 507,
+      "negatives": 1151,
+      "blocks": 25,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "accuracy": 0.9298,
+            "sensitivity": 0.9107,
+            "specificity": 0.9382,
+            "balanced_accuracy": 0.9245,
+            "roc_auc": 0.9724
+          },
+          "sd": {
+            "accuracy": 0.0074,
+            "sensitivity": 0.0178,
+            "specificity": 0.0109,
+            "balanced_accuracy": 0.0084,
+            "roc_auc": 0.0065
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9447,
+            "sensitivity": 0.9368,
+            "specificity": 0.9481,
+            "balanced_accuracy": 0.9425,
+            "roc_auc": 0.9802
+          },
+          "sd": {
+            "accuracy": 0.0061,
+            "sensitivity": 0.0127,
+            "specificity": 0.0093,
+            "balanced_accuracy": 0.0063,
+            "roc_auc": 0.0045
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.8326,
+            "sensitivity": 0.7335,
+            "specificity": 0.8763,
+            "balanced_accuracy": 0.8049,
+            "roc_auc": 0.8744
+          },
+          "sd": {
+            "accuracy": 0.0199,
+            "sensitivity": 0.0595,
+            "specificity": 0.0177,
+            "balanced_accuracy": 0.0294,
+            "roc_auc": 0.033
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.8692,
+            "sensitivity": 0.83,
+            "specificity": 0.8865,
+            "balanced_accuracy": 0.8583,
+            "roc_auc": 0.9178
+          },
+          "sd": {
+            "accuracy": 0.0115,
+            "sensitivity": 0.024,
+            "specificity": 0.0181,
+            "balanced_accuracy": 0.0116,
+            "roc_auc": 0.012
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.8978,
+            "sensitivity": 0.8572,
+            "specificity": 0.9156,
+            "balanced_accuracy": 0.8864,
+            "roc_auc": 0.9461
+          },
+          "sd": {
+            "accuracy": 0.0078,
+            "sensitivity": 0.0178,
+            "specificity": 0.0099,
+            "balanced_accuracy": 0.0092,
+            "roc_auc": 0.0096
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "failed",
+          "error": "TimeoutError: job j-261207160003488fabdf9af6e45f6261 did not finish within 90 minutes"
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Sentinel-2 L2A quarterly medians",
+          "kind": "baseline",
+          "status": "failed",
+          "error": "TimeoutError: job j-2612071600014a5f9d07716100170e4e did not finish within 90 minutes"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612071559284c36a5ca6fe888ba71ad",
+      "credits": 4.0,
+      "cpu": 162.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 1589760.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 292.0,
+      "job_time": 300.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612071559334cc9b8347e5af0fb4a76",
+      "credits": 8.0,
+      "cpu": 774.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 13824000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 364.0,
+      "job_time": 369.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612071559464624abf90fded1d37c73",
+      "credits": 36.0,
+      "cpu": 3588.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 108994560.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 3297.0,
+      "job_time": 3301.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-261207155943427eb9ffd45ac25b6d53",
+      "credits": 42.0,
+      "cpu": 5841.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 125706240.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 4047.0,
+      "job_time": 4059.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120715594741ee90e28830078f9933",
+      "credits": 6.0,
+      "cpu": 495.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 8448000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 2683.0,
+      "job_time": 2687.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "failed",
+      "error": "TimeoutError: job j-261207160003488fabdf9af6e45f6261 did not finish within 90 minutes",
+      "cdse_job_id": "j-261207160003488fabdf9af6e45f6261",
+      "credits": null,
+      "cpu": null,
+      "cpu_unit": "",
+      "memory": null,
+      "memory_unit": "",
+      "processing_time": null,
+      "job_time": 5368.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Sentinel-2 L2A quarterly medians",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "failed",
+      "error": "TimeoutError: job j-2612071600014a5f9d07716100170e4e did not finish within 90 minutes",
+      "cdse_job_id": "j-2612071600014a5f9d07716100170e4e",
+      "credits": null,
+      "cpu": null,
+      "cpu_unit": "",
+      "memory": null,
+      "memory_unit": "",
+      "processing_time": null,
+      "job_time": 5375.0
+    }
+  ]
+}
