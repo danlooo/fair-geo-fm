@@ -29,11 +29,14 @@ the time series into four frames, matching the four-timestep pretraining.
 Empty date bins fall back to the whole window, so short requests still produce
 four frames.
 
-The UDF runs inside ``apply_dimension(dimension="t", target_dimension="bands")``:
-it receives ``[t, bands, y, x]``, masks clouds from SCL, bins the time series
-into four frames, runs the frozen encoder in 224x224 windows, and returns
-``[768, y, x]``. Prithvi is a patch model: the 14x14 token grid is upsampled
-back to the 224x224 window, so neighboring pixels share context.
+The UDF runs inside ``apply_neighborhood`` with 192x192 px blocks and a 16 px
+overlap, so each call gets exactly one 224x224 encoder window with the whole
+time series: ``[t, bands, y, x]``. It masks clouds from SCL, bins the time
+series into four frames, runs the frozen encoder, and returns ``[768, y, x]``
+without ``t``; the graph then drops the time dimension. Prithvi is a patch
+model: the 14x14 token grid is upsampled back to the 224x224 window, so
+neighboring pixels share context. Windows smaller than 224 px (at the edge of
+the area) are padded with NaN, Prithvi's nodata signal.
 
 Keep the openEO annotations as runtime objects: do not add
 ``from __future__ import annotations``. The openEO UDF runner locates its entry

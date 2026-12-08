@@ -5,7 +5,7 @@
 {% endif %}  "model": {{ config_json | indent(2) }},
   "parameters": {{ parameters_json }},
   "default_job_options": {
-    {# 768 float32 output bands make one 128x128 tile about 50 MB. The CDSE
+    {# 768 float32 output bands make one 192x192 block about 113 MB. The CDSE
        NetCDF writer materializes a whole partition while serializing the
        result, so the six-tile example extent needs more than the default 3g
        JVM heap on both the executors and the driver. #}
@@ -130,13 +130,29 @@
         }
       }
     },
-    "applydimension1": {
-      "process_id": "apply_dimension",
+    "applyneighborhood1": {
+      "process_id": "apply_neighborhood",
       "arguments": {
         "data": {
           "from_node": "mergecubes1"
         },
-        "dimension": "t",
+        {# 192 + 2 x 16 px overlap = one 224 px encoder window, so every
+           forward pass sees real data on all sides. Both are multiples of
+           the 16 px token, keeping the token grid aligned across windows;
+           the overlap is trimmed, which removes seams between chunks. The
+           time dimension is not listed, so the UDF gets the whole series. #}
+        "overlap": [
+          {
+            "dimension": "x",
+            "value": 16,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 16,
+            "unit": "px"
+          }
+        ],
         "process": {
           "process_graph": {
             "runudf1": {
@@ -160,14 +176,34 @@
             }
           }
         },
-        "target_dimension": "bands"
+        "size": [
+          {
+            "dimension": "x",
+            "value": 192,
+            "unit": "px"
+          },
+          {
+            "dimension": "y",
+            "value": 192,
+            "unit": "px"
+          }
+        ]
+      }
+    },
+    "dropdimension1": {
+      "process_id": "drop_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "applyneighborhood1"
+        },
+        "name": "t"
       }
     },
     "saveresult1": {
       "process_id": "save_result",
       "arguments": {
         "data": {
-          "from_node": "applydimension1"
+          "from_node": "dropdimension1"
         },
         "format": "NetCDF",
         "options": {}
