@@ -51,29 +51,30 @@
 }
 
 /**
- * Minimal elevation contours behind the whole home page, from the top down to
- * the footer, like the lines on a topographic map: summit contours are earth
- * brown (#65421F), lower lines are ocean blue (#05668D). contours.png is
- * contours.svg extended downward to 1440 x 1520 and rendered at 2x by
- * scripts/build-contours.py. .VPContent rather than .VPHome, so the lines also
- * run through the home page's bottom margin.
+ * Minimal elevation contours behind the home page, like the lines on a
+ * topographic map: summit contours are earth brown (#65421F), lower lines are
+ * ocean blue (#05668D). A mask fades them out before the features so the copy
+ * stays readable.
  */
-.VPContent.is-home {
+.VPHome {
   position: relative;
   isolation: isolate;
 }
 
-.VPContent.is-home::before {
+.VPHome::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto 0;
+  height: min(760px, 95vh);
   z-index: -1;
   pointer-events: none;
-  background: url("./contours.png") center top / cover no-repeat;
+  background: url("./contours.svg") center top / cover no-repeat;
   opacity: 0.75;
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
 }
 
-.dark .VPContent.is-home::before {
+.dark .VPHome::before {
   opacity: 0.4;
 }
 
