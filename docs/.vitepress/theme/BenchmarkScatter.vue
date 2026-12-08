@@ -18,7 +18,8 @@
           <svg class="benchmark-scatter-key" viewBox="-7 -7 14 14" aria-hidden="true">
             <path :d="shapePath(index, 5)" />
           </svg>
-          {{ group.name }}
+          <a v-if="group.link" :href="group.link">{{ group.name }}</a>
+          <span v-else>{{ group.name }}</span>
         </li>
       </ul>
     </div>

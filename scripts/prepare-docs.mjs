@@ -1613,6 +1613,7 @@ function benchmarkOverviewData(root, version, has, up = "../") {
         name: multiple
           ? `${bench.name ?? bench.id}: ${task.name ?? task.id}`
           : String(bench.name ?? bench.id),
+        link: has(`benchmarks/${bench.id}/index.md`) ? `${up}benchmarks/${bench.id}/` : null,
       });
       for (const result of task.results ?? []) {
         if (result.status !== "ok") continue;
