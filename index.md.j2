@@ -46,3 +46,12 @@ features:
   </div>
   <img src="/openeo-graph.png" alt="openEO process graph for tessera embeddings" />
 </div>
+{% if overview.has_points %}
+
+<div class="feature-card benchmark-card">
+  <div>
+    <h2><a href="./benchmarks/">Benchmarks</a></h2>
+    <BenchmarkScatter data="{{ overview.data }}" x="credits" y="roc_auc" />
+  </div>
+</div>
+{% endif %}
