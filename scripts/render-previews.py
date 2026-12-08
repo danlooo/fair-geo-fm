@@ -61,7 +61,7 @@ from process_graphs import DEFAULT_BASE_URL, SHARED_EXAMPLES, render
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BANDS = 3
 BASELINE_ID = "s2_baseline"
-BASELINE_NAME = "Baseline Sentinel 2 (RGB)"
+BASELINE_NAME = "Baseline Sentinel 2"
 BASELINE_BANDS = ["B04", "B03", "B02"]
 # SCL classes masked before compositing, as in scripts/benchmark.py: no data,
 # saturated, cloud shadow, cloud medium/high probability, thin cirrus, snow.
