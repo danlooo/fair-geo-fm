@@ -88,6 +88,13 @@
           :y1="height - PAD.bottom"
           :y2="height - PAD.bottom"
         />
+        <line
+          class="benchmark-scatter-baseline"
+          :x1="PAD.left"
+          :x2="PAD.left"
+          :y1="PAD.top"
+          :y2="height - PAD.bottom"
+        />
 
         <g
           v-for="point in shown"
