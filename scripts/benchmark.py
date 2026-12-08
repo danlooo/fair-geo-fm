@@ -131,7 +131,7 @@ def _load_test_models():
 test_models = _load_test_models()
 
 BASELINE_ID = "s2_baseline"
-BASELINE_NAME = "Sentinel-2 L2A quarterly medians"
+BASELINE_NAME = "Baseline Sentinel 2"
 BASELINE_BANDS = ["B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B11", "B12"]
 # SCL classes masked before compositing: no data, saturated, cloud shadow,
 # cloud medium/high probability, thin cirrus, snow.

@@ -1260,13 +1260,24 @@ const rocAuc = (result) =>
   result.status === "ok" ? result.metrics?.roc_auc : undefined;
 const openeoCredits = (result) => result.credits;
 
+// The baseline's name everywhere on the site, whatever name its runs recorded,
+// and its page (benchmarks/baseline.md), served where a model's page would be.
+const BASELINE_NAME = "Baseline Sentinel 2";
+const BASELINE_PAGE = "models/s2_baseline/index.md";
+
+function displayName(result) {
+  return result.kind === "baseline" || result.id === "s2_baseline"
+    ? BASELINE_NAME
+    : String(result.name ?? result.id);
+}
+
 // A source's name, linked to the page `sourceLink` gives for it, if any (an
-// older version may predate the model's pages; the baseline has none).
+// older version may predate the model's or the baseline's pages).
 // Absolute links get the version prefix from the versioning plugin, like the
 // guide's model links.
 function sourceName(result, sourceLink) {
-  const name = cell(result.name);
-  const link = result.kind === "model" ? sourceLink(result.id) : null;
+  const name = cell(displayName(result));
+  const link = sourceLink(result.id);
   return link ? `[${name}](${link})` : name;
 }
 
@@ -1279,9 +1290,8 @@ function resultsTable(results, sourceLink) {
       ok
         ? formatMetric(result.metrics?.[name], result.sd?.[name], result.ci95?.[name])
         : "—";
-    const label = result.kind === "baseline" ? " <small>(baseline)</small>" : "";
     const cells = [
-      `${sourceName(result, sourceLink)}${label}${ok ? "" : " <small>(failed)</small>"}`,
+      `${sourceName(result, sourceLink)}${ok ? "" : " <small>(failed)</small>"}`,
       ...METRIC_COLUMNS.map(metric),
     ];
     return `| ${cells.join(" | ")} |`;
@@ -1630,12 +1640,9 @@ function benchmarkOverviewData(root, version, has, up = "../") {
         if (!series.has(result.id)) {
           series.set(result.id, {
             id: result.id,
-            name: String(result.name ?? result.id),
+            name: displayName(result),
             baseline: result.kind === "baseline",
-            link:
-              result.kind === "model" && has(`models/${result.id}/index.md`)
-                ? `${up}models/${result.id}/`
-                : null,
+            link: has(`models/${result.id}/index.md`) ? `${up}models/${result.id}/` : null,
           });
         }
         points.push({
@@ -1911,6 +1918,9 @@ function sitePages(root, version) {
     if (file.endsWith(".md.j2")) add(join("guide", file), join("guide", file.slice(0, -3)));
   }
   add("models/index.md.j2", "models/index.md");
+  // The benchmarks' baseline is no model, but its name links to a page like a
+  // model's (BASELINE_PAGE).
+  add("benchmarks/baseline.md", BASELINE_PAGE);
 
   const models = join(root, "models");
   const template = join(models, "model.md.j2");
