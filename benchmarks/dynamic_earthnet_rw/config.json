@@ -1,6 +1,6 @@
 {
   "name": "Agriculture vs forest in northwestern Rwanda",
-  "description": "Classify 48 m grid cells of one area of DynamicEarthNet, one of the GEO-Bench-2 datasets, by their land cover, agriculture against forest and other vegetation, in a 3 x 3 km area of the hills of northwestern Rwanda. The labels are monthly land-cover maps drawn on 3 m Planet images of 2018; each cell takes the class that covers most of it over the year. Small fields on steep slopes, tree lots and wetlands make the two classes interleave at fine scale.",
+  "description": "Classify 48 m grid cells of one area of DynamicEarthNet, one of the GEO-Bench-2 datasets, by their land cover, agriculture against forest and other vegetation, in a 3 x 3 km area of the hills of northwestern Rwanda. The labels are monthly land-cover maps drawn on 3 m Planet images of 2018; each cell takes the class that covers most of it over the year. Small fields on steep slopes, tree lots and wetlands make the two classes interleave at fine scale. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
   "spatial_extent": {
     "west": 29.5394,
     "south": -1.5738,
