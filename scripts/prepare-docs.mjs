@@ -1223,6 +1223,14 @@ function formatUsage(value, unit) {
   return `${value} ${cell(unit)}`.trim();
 }
 
+// Only the templates of releases up to v0.5 show the processing time; it
+// mostly measures CDSE queueing, so the current pages leave it out.
+function formatDuration(seconds) {
+  if (!isNumber(seconds)) return "—";
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")} min`;
+}
+
 function formatCredits(value) {
   return isNumber(value) ? value.toFixed(1) : "—";
 }
@@ -1531,6 +1539,7 @@ function benchmarkTemplateValues(
       credits: formatCredits(result.credits),
       cpu: formatUsage(result.cpu, result.cpu_unit),
       memory: formatUsage(result.memory, result.memory_unit),
+      processing_time: formatDuration(result.processing_time),
     })),
   };
   return values;
