@@ -46,6 +46,12 @@ features:
   </div>
   <img src="/openeo-graph.png" alt="openEO process graph for tessera embeddings" />
 </div>
+{% if previews.has_models %}
+
+<div class="feature-card embedding-card">
+  <EmbeddingMap data="{{ previews.data }}" default-model="tessera_v1" />
+</div>
+{% endif %}
 {% if overview.has_points %}
 
 <div class="feature-card benchmark-card">

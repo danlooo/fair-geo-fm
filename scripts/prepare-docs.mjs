@@ -4,7 +4,8 @@
 // The canonical pages stay where they belong in the repository (index.md.j2,
 // guide/, models/model.md.j2, benchmarks/index.md.j2, CONTRIBUTING.md). The
 // Benchmarks page is filled from the `benchmark-results` branch (see
-// loadBenchmarkRuns). The versioning plugin
+// loadBenchmarkRuns), and the home page map from the `embedding-previews`
+// branch (see loadEmbeddingPreviews). The versioning plugin
 // expects one folder per version, so this script copies those pages into
 //
 //   docs/src/                 the current version (the newest v* tag)
@@ -18,6 +19,9 @@
 //   openeo-graph.png, favicon.svg, favicon.ico, apple-touch-icon.png
 //                             site mark, home-page image and icons, copied
 //                             from docs/.vitepress/theme/
+//   docs/public/previews/<model>.tif  first three embedding dimensions of
+//                             every model for the home page map, from the
+//                             embedding-previews branch
 //   docs/public/vendor/openeo/  openEO ModelBuilder web component, copied from
 //                             node_modules to render the graphs on model pages
 //   docs/public/vendor/fontawesome/  icons for the model builder's toolbar
@@ -1081,6 +1085,104 @@ function loadBenchmarkRuns() {
   return runs;
 }
 
+// The home page map (EmbeddingMap.vue) shows the first three embedding
+// dimensions of each model, rendered by scripts/render-previews.py and written
+// by .github/workflows/previews.yml as previews/<model>.{tif,json} on this
+// orphan branch, like the benchmark results. Set DOCS_EMBEDDING_PREVIEWS_DIR
+// to read them from a local directory instead; without the branch, a local
+// render-previews.py run in previews-output/ is used.
+const previewsBranch = "embedding-previews";
+
+function loadEmbeddingPreviews() {
+  const read = [];
+  const ref = [`origin/${previewsBranch}`, previewsBranch].find(hasRef);
+  const local = join(repoRoot, "previews-output");
+  const directory =
+    process.env.DOCS_EMBEDDING_PREVIEWS_DIR || (!ref && existsSync(local) ? local : "");
+  if (directory) {
+    if (!process.env.DOCS_EMBEDDING_PREVIEWS_DIR) {
+      warn(`no ${previewsBranch} branch; reading embedding previews from ${relative(repoRoot, local)}/`);
+    }
+    // Only the top level: render-previews.py keeps raw job downloads below.
+    const root = resolve(directory);
+    for (const file of existsSync(root) ? readdirSync(root) : []) {
+      if (!file.endsWith(".json")) continue;
+      read.push([file, () => readFileSync(join(root, file), "utf8"), (name) => {
+        const path = join(root, name);
+        return existsSync(path) ? readFileSync(path) : null;
+      }]);
+    }
+  } else {
+    if (!ref) {
+      warn(`no ${previewsBranch} branch; the home page shows no embedding map`);
+      return [];
+    }
+    const files = git(["ls-tree", "-r", "--name-only", ref, "--", "previews"]).split("\n");
+    for (const file of files.filter((name) => name.endsWith(".json"))) {
+      read.push([file, () => git(["show", `${ref}:${file}`]), (name) => {
+        const path = join(dirname(file), name);
+        if (!files.includes(path)) return null;
+        return execFileSync("git", ["show", `${ref}:${path}`], {
+          cwd: repoRoot,
+          maxBuffer: 256 * 1024 * 1024,
+        });
+      }]);
+    }
+  }
+
+  const previews = [];
+  for (const [file, text, binary] of read) {
+    try {
+      const meta = JSON.parse(text());
+      if (!/^\w+$/.test(meta?.model ?? "") || typeof meta.file !== "string") {
+        throw new Error("not an embedding preview");
+      }
+      const tif = binary(meta.file);
+      if (!tif) throw new Error(`${meta.file} is missing`);
+      previews.push({ meta, tif });
+    } catch (error) {
+      warn(`skipping embedding preview ${file}: ${error.message}`);
+    }
+  }
+  // Models by name, then the Sentinel-2 baseline, as on the Benchmarks page.
+  const rank = ({ meta }) => (meta.kind === "baseline" ? 1 : 0);
+  previews.sort((a, b) => rank(a) - rank(b) || a.meta.name.localeCompare(b.meta.name));
+  console.log(`prepare-docs: read ${previews.length} embedding preview(s)`);
+  return previews;
+}
+
+// Previews are not versioned: every version's home page loads them from the
+// site root, and offers the models that version has, plus the baseline.
+function writeEmbeddingPreviews() {
+  const target = join(publicDir, "previews");
+  rmSync(target, { recursive: true, force: true });
+  if (allEmbeddingPreviews.length === 0) return;
+  mkdirSync(target, { recursive: true });
+  for (const { meta, tif } of allEmbeddingPreviews) {
+    writeFileSync(join(target, `${meta.model}.tif`), tif);
+  }
+  console.log(`prepare-docs: wrote ${allEmbeddingPreviews.length} embedding preview(s) under docs/public/previews`);
+}
+
+function embeddingPreviews(root) {
+  const models = allEmbeddingPreviews
+    .filter(
+      ({ meta }) =>
+        meta.kind === "baseline" || existsSync(join(root, "models", meta.model, "config.json")),
+    )
+    .map(({ meta }) => ({
+      id: meta.model,
+      name: meta.name,
+      kind: meta.kind ?? "model",
+      url: `/previews/${meta.model}.tif`,
+      extent: meta.spatial_extent,
+    }));
+  return {
+    has_models: models.length > 0,
+    data: escapeHtml(JSON.stringify({ models })),
+  };
+}
+
 // Text for Markdown prose and for a table cell (no column separators). Inline
 // code shows entities literally, so it only drops the backticks.
 function prose(value) {
@@ -1980,7 +2082,10 @@ function writeTree(root, pages, destination, version) {
           const up = to === "index.md" ? "./" : "../";
           text = renderTemplate(
             text,
-            { overview: benchmarkOverview(root, version, has, up) },
+            {
+              overview: benchmarkOverview(root, version, has, up),
+              previews: embeddingPreviews(root),
+            },
             from,
           );
         } else if (to.startsWith("benchmarks/")) {
@@ -2016,8 +2121,8 @@ function refsToArchive() {
     .split("\n")
     .filter((name) => name && name !== "HEAD");
   for (const name of branches) {
-    // The results branch holds data for the Benchmarks page, not a site.
-    if (name === benchmarkBranch) continue;
+    // The results and previews branches hold data for the site, not a site.
+    if (name === benchmarkBranch || name === previewsBranch) continue;
     if (name !== currentVersion) refs.set(name, `origin/${name}`);
   }
 
@@ -2079,6 +2184,7 @@ const zenodoReleases = await fetchZenodoReleases();
 
 // Read once; benchmarkRunsFor picks each version's runs from them.
 const allBenchmarkRuns = loadBenchmarkRuns();
+const allEmbeddingPreviews = loadEmbeddingPreviews();
 
 // The navbar STAC link follows the version being viewed: a released tag opens
 // the catalog in its Zenodo record, while main and unresolved/archived refs use
@@ -2144,6 +2250,7 @@ if (!withArchives) {
   writeVueComponents();
   writeFontAwesome();
   writeThemeAssets();
+  writeEmbeddingPreviews();
   process.exit(0);
 }
 
@@ -2194,3 +2301,4 @@ writeStagingStac();
 writeVueComponents();
 writeFontAwesome();
 writeThemeAssets();
+writeEmbeddingPreviews();

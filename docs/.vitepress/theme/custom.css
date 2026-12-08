@@ -114,6 +114,12 @@
   min-width: 0;
 }
 
+/* The map fills the whole card. */
+.embedding-card .embedding-map {
+  flex: 1;
+  min-width: 0;
+}
+
 .feature-card h2 a {
   color: inherit;
   text-decoration: none;

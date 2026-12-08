@@ -418,6 +418,20 @@ hand. Components in `docs/.vitepress/theme/` are registered globally in
   parsed as Markdown. Cells sort by their leading number, `m:ss` durations by
   seconds and other text alphabetically; `—` sorts last, and rows whose first
   cell is bold (a total) stay at the bottom.
+- `EmbeddingMap.vue` is the home page map: the first three embedding
+  dimensions of one model, chosen in a dropdown, as red, green and blue over
+  the documented example area. `scripts/render-previews.py` renders them on
+  CDSE with the openEO Python client (the model's graph, then
+  `apply_dimension` keeping three bands, saved as GeoTIFF), plus the
+  Sentinel-2 baseline as a true-color yearly median (`s2_baseline`, stretched
+  over all three bands together so the colors stay true); the `previews`
+  workflow (run by hand, and by `publish-release` after the benchmark of a
+  release) fails unless every model has its GeoTIFF, and commits `previews/<model>.{tif,json}` to the orphan
+  `embedding-previews` branch, like the benchmark results, and
+  `prepare-docs.mjs` serves them under `/previews/` (or from
+  `DOCS_EMBEDDING_PREVIEWS_DIR`). The component reads them with `geotiff`,
+  stretches each band to its 2nd–98th percentile and warps the raster to Web
+  Mercator with `proj4`. Without previews the map's card is left out.
 - `custom.css` styles these components. `config.mjs` adds the `model-page`
   class to model pages, which widens the content column for the graph viewer.
 

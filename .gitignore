@@ -19,6 +19,8 @@ checksums.sha256
 
 # Rasters, parcel features and results written by scripts/benchmark.py.
 benchmark-output/
+# GeoTIFFs written by scripts/render-previews.py.
+previews-output/
 
 # Downloaded GitHub Actions artifacts, not sources.
 dependency-archives/

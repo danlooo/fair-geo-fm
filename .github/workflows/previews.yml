@@ -1,0 +1,237 @@
+name: previews
+
+# Render the first three embedding dimensions of every model over the
+# documented example area on CDSE (scripts/render-previews.py), and a
+# Sentinel-2 true-color baseline (s2_baseline), for the map on the home page. Like the benchmark results, the GeoTIFFs are committed as
+# previews/<model>.{tif,json} to an orphan branch, `embedding-previews`, which
+# scripts/prepare-docs.mjs serves under /previews/; the workflow then
+# dispatches publish-staging to rebuild the site.
+#
+# Triggers: by hand from the Actions tab, and from publish-release.yml for a
+# published release (no `release` trigger here, so publish-release stays the
+# single release entry point).
+#
+# The run fails unless every selected model produced its GeoTIFF, and, when
+# publishing, unless the branch then holds a preview for every model of the
+# ref. A failed model keeps its previous preview on the branch; the previews
+# that were rendered are still published.
+#
+# Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
+# repository secrets also used by test.yml.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to render (a release tag when called from publish-release)"
+        required: false
+        type: string
+        default: ""
+      models:
+        description: "Comma-separated model directories or s2_baseline (empty = all)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit the previews and rebuild the site"
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      OPENEO_AUTH_CLIENT_ID:
+        required: true
+      OPENEO_AUTH_CLIENT_SECRET:
+        required: true
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to render (default: the branch selected in the UI)"
+        required: false
+        type: string
+        default: ""
+      models:
+        description: "Comma-separated model directories or s2_baseline (empty = all)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit the previews and rebuild the site"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  # Push to the embedding-previews branch.
+  contents: write
+  # Dispatch publish-staging to rebuild the home page.
+  actions: write
+
+# One writer of the embedding-previews branch at a time.
+concurrency:
+  group: previews
+  cancel-in-progress: false
+
+jobs:
+  previews:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      REF: ${{ inputs.ref || github.ref_name }}
+      MODELS: ${{ inputs.models }}
+      BRANCH: embedding-previews
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Select models
+        id: models
+        run: |
+          set -euo pipefail
+          # Every model with a graph template, or those named in the `models`
+          # input (an unknown name fails here rather than rendering nothing).
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import glob, os, sys
+          known = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob("models/*/process_graph.json.j2"))
+          known.append("s2_baseline")  # the Sentinel-2 true-color baseline
+          selected = [s.strip() for s in os.environ["MODELS"].split(",") if s.strip()]
+          unknown = sorted(set(selected) - set(known))
+          if unknown:
+              sys.exit(f"unknown models {unknown}; known: {known}")
+          print(f"selected={' '.join(selected or known)}")
+          print(f"all={' '.join(known)}")
+          PY
+
+      - name: Render the previews
+        env:
+          OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
+          OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+          OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
+          SELECTED: ${{ steps.models.outputs.selected }}
+        run: |
+          set -euo pipefail
+          args=(--version "$REF")
+          for model in $SELECTED; do args+=(--model "$model"); done
+          uv run scripts/render-previews.py --output-dir previews-output "${args[@]}"
+
+      - name: Check every selected model has a preview
+        if: always() && steps.models.outcome == 'success'
+        env:
+          SELECTED: ${{ steps.models.outputs.selected }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for model in $SELECTED; do
+            for file in "previews-output/$model.tif" "previews-output/$model.json"; do
+              [ -s "$file" ] || missing+=("$file")
+            done
+          done
+          {
+            echo "## Embedding previews ($REF)"
+            echo
+            echo "| Model | GeoTIFF | Size |"
+            echo "| --- | --- | --- |"
+            for model in $SELECTED; do
+              tif="previews-output/$model.tif"
+              if [ -s "$tif" ]; then
+                echo "| $model | ok | $(du -h "$tif" | cut -f1) |"
+              else
+                echo "| $model | missing | — |"
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ ${#missing[@]} -gt 0 ]; then
+            printf 'missing preview: %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
+
+      - name: Upload previews
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: embedding-previews
+          path: |
+            previews-output/*.tif
+            previews-output/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Commit previews to the embedding-previews branch
+        id: commit
+        if: always() && inputs.publish && hashFiles('previews-output/*.json') != ''
+        run: |
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          worktree="$RUNNER_TEMP/embedding-previews"
+          if git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+            git worktree add --detach "$worktree" "origin/$BRANCH"
+          else
+            # First run: start an orphan branch that only holds previews.
+            git worktree add --detach "$worktree" HEAD
+            git -C "$worktree" switch --orphan "$BRANCH"
+            printf '%s\n' \
+              "# Embedding previews" \
+              "" \
+              "Written by \`.github/workflows/previews.yml\`: the first three embedding" \
+              "dimensions of every model as \`previews/<model>.tif\`, with its metadata" \
+              "in \`previews/<model>.json\`. Shown on the home page of the documentation" \
+              "site by \`scripts/prepare-docs.mjs\`." \
+              > "$worktree/README.md"
+          fi
+          mkdir -p "$worktree/previews"
+          models=()
+          for meta in previews-output/*.json; do
+            model="$(basename "$meta" .json)"
+            [ -s "previews-output/$model.tif" ] || continue
+            cp "$meta" "previews-output/$model.tif" "$worktree/previews/"
+            models+=("$model")
+          done
+          git -C "$worktree" add README.md previews
+          if git -C "$worktree" diff --cached --quiet; then
+            echo "no changes"
+            exit 0
+          fi
+          git -C "$worktree" commit -m "Update embedding previews ${models[*]} ($REF)"
+          for attempt in 1 2 3; do
+            if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
+              exit 0
+            fi
+            git -C "$worktree" fetch origin "$BRANCH"
+            git -C "$worktree" rebase FETCH_HEAD
+          done
+          echo "could not push to $BRANCH" >&2
+          exit 1
+
+      # The home page offers every model of the ref and the baseline, so the
+      # branch must hold a preview for each, including those this run did not
+      # render.
+      - name: Check the branch has a preview for every model
+        if: always() && steps.commit.outcome == 'success'
+        env:
+          ALL: ${{ steps.models.outputs.all }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+          files="$(git ls-tree -r --name-only "origin/$BRANCH" -- previews)"
+          missing=()
+          for model in $ALL; do
+            for file in "previews/$model.tif" "previews/$model.json"; do
+              grep -qxF "$file" <<< "$files" || missing+=("$file")
+            done
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            printf 'missing on %s: %s\n' "$BRANCH" "${missing[@]}" >&2
+            exit 1
+          fi
+          echo "$BRANCH holds a preview for every model: $ALL"
+
+      - name: Rebuild the documentation site
+        if: always() && steps.commit.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run publish-staging.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "${{ github.event.repository.default_branch }}"
