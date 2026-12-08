@@ -4,8 +4,7 @@
 
 Every model's embedding goes through the same linear probe, trained on few
 labels and evaluated over spatial blocks; a Sentinel-2 baseline built from raw
-reflectances shows what the raw data achieve. The results of all models are on
-the [Benchmarks](/benchmarks/) page.
+reflectances shows what the raw data achieve.
 
 ## Task
 
@@ -15,6 +14,12 @@ the [Benchmarks](/benchmarks/) page.
 {% endfor %}
 
 <BenchmarkMap data="{{ map.data }}" />
+
+## Results
+
+{{ run }}
+
+{{ results }}
 
 ## Methods
 

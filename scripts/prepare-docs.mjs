@@ -1756,13 +1756,22 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
   const methodsTemplate = benchmarkTemplate(root, "methods.md.j2");
   const methods = (values) =>
     renderTemplate(readFileSync(methodsTemplate, "utf8"), { benchmark: values }, methodsTemplate);
+  const resultsTemplate = benchmarkTemplate(root, "results.md.j2");
+  const results = (values) =>
+    renderTemplate(readFileSync(resultsTemplate, "utf8"), { benchmark: values }, resultsTemplate);
   if (!model) {
-    const values = benchmarkValues(bench, version, modelPage, () => true);
+    // Its result table links each model to the model's page on the benchmark,
+    // as the overview does.
+    const link = (source) =>
+      has(`benchmarks/${id}/${source}/index.md`) ? `/benchmarks/${id}/${source}/` : modelPage(source);
+    const values = benchmarkValues(bench, version, link, () => true);
     return renderTemplate(
       text,
       {
         benchmark: values,
         map: benchmarkMap(bench),
+        run: benchmarkRun(root, values),
+        results: results(values),
         methods: methods(values),
         models: entries.map((entry) => ({
           name: entry.name,
@@ -1781,7 +1790,6 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
     modelPage,
     (result) => result.id === model || result.kind === "baseline",
   );
-  const resultsTemplate = benchmarkTemplate(root, "results.md.j2");
   return renderTemplate(
     text,
     {
@@ -1793,11 +1801,7 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
         usage: entry.usage,
       },
       run: benchmarkRun(root, values),
-      results: renderTemplate(
-        readFileSync(resultsTemplate, "utf8"),
-        { benchmark: values },
-        resultsTemplate,
-      ),
+      results: results(values),
       methods: methods(values),
     },
     from,
