@@ -28,7 +28,7 @@
         <span class="visually-hidden">Y axis</span>
         <select v-model="yKey">
           <option v-for="metric in METRICS" :key="metric.key" :value="metric.key">
-            {{ metric.label }}{{ metric.better === "lower" ? " ↓" : " ↑" }}
+            {{ metric.label }}
           </option>
         </select>
       </label>
@@ -130,7 +130,7 @@
         <span class="visually-hidden">X axis</span>
         <select v-model="xKey">
           <option v-for="metric in METRICS" :key="metric.key" :value="metric.key">
-            {{ metric.label }}{{ metric.better === "lower" ? " ↓" : " ↑" }}
+            {{ metric.label }}
           </option>
         </select>
       </label>
@@ -150,7 +150,6 @@
     </div>
 
     <figcaption>
-      Arrows in the menus mark the better direction (↑ higher, ↓ lower).
       Whiskers span ± one standard deviation over the label draws.
       <template v-if="missing > 0">
         {{ missing }} point{{ missing === 1 ? "" : "s" }} without both values
@@ -181,15 +180,15 @@ const props = defineProps({
 });
 
 const METRICS = [
-  { key: "roc_auc", label: "ROC AUC", kind: "score", better: "higher" },
-  { key: "accuracy", label: "Accuracy", kind: "score", better: "higher" },
-  { key: "balanced_accuracy", label: "Balanced accuracy", kind: "score", better: "higher" },
-  { key: "sensitivity", label: "Sensitivity", kind: "score", better: "higher" },
-  { key: "specificity", label: "Specificity", kind: "score", better: "higher" },
-  { key: "credits", label: "openEO credits", kind: "usage", better: "lower", digits: 1 },
-  { key: "cpu", label: "CPU (CPU-h)", kind: "usage", better: "lower", digits: 2 },
-  { key: "memory", label: "Memory (GB-h)", kind: "usage", better: "lower", digits: 2 },
-  { key: "processing_time", label: "Processing time (min)", kind: "usage", better: "lower", digits: 1 },
+  { key: "roc_auc", label: "ROC AUC", kind: "score" },
+  { key: "accuracy", label: "Accuracy", kind: "score" },
+  { key: "balanced_accuracy", label: "Balanced accuracy", kind: "score" },
+  { key: "sensitivity", label: "Sensitivity", kind: "score" },
+  { key: "specificity", label: "Specificity", kind: "score" },
+  { key: "credits", label: "openEO credits", kind: "usage", digits: 1 },
+  { key: "cpu", label: "CPU (CPU-h)", kind: "usage", digits: 2 },
+  { key: "memory", label: "Memory (GB-h)", kind: "usage", digits: 2 },
+  { key: "processing_time", label: "Processing time (min)", kind: "usage", digits: 1 },
 ];
 
 // The reference categorical palette, in its fixed slot order; the dark steps
