@@ -1223,12 +1223,6 @@ function formatUsage(value, unit) {
   return `${value} ${cell(unit)}`.trim();
 }
 
-function formatDuration(seconds) {
-  if (!isNumber(seconds)) return "—";
-  const total = Math.round(seconds);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")} min`;
-}
-
 function formatCredits(value) {
   return isNumber(value) ? value.toFixed(1) : "—";
 }
@@ -1537,7 +1531,6 @@ function benchmarkTemplateValues(
       credits: formatCredits(result.credits),
       cpu: formatUsage(result.cpu, result.cpu_unit),
       memory: formatUsage(result.memory, result.memory_unit),
-      processing_time: formatDuration(result.processing_time),
     })),
   };
   return values;
@@ -1743,7 +1736,6 @@ function benchmarkOverviewData(root, version, has, up = "../") {
           credits: job.credits,
           cpu: usageHours(job.cpu, job.cpu_unit, "cpu"),
           memory: usageHours(job.memory, job.memory_unit, "memory"),
-          processing_time: isNumber(job.processing_time) ? job.processing_time / 60 : null,
         };
         if (!series.has(result.id)) {
           series.set(result.id, {

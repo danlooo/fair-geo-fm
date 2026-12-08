@@ -196,7 +196,6 @@ const METRICS = [
   { key: "credits", label: "openEO credits", kind: "usage", digits: 1 },
   { key: "cpu", label: "CPU (CPU-h)", kind: "usage", digits: 2 },
   { key: "memory", label: "Memory (GB-h)", kind: "usage", digits: 2 },
-  { key: "processing_time", label: "Processing time (min)", kind: "usage", digits: 1 },
 ];
 
 // The reference categorical palette, in its fixed slot order; the dark steps

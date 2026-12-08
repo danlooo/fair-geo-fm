@@ -21,10 +21,10 @@
 
 <SortableTable sorted="openEO credits" direction="ascending">
 
-| Source | openEO credits | CPU | Memory | Processing time |
-| --- | --: | --: | --: | --: |
+| Source | openEO credits | CPU | Memory |
+| --- | --: | --: | --: |
 {% for row in benchmark.latest.usage %}
-| {{ row.name }} | {{ row.credits }} | {{ row.cpu }} | {{ row.memory }} | {{ row.processing_time }} |
+| {{ row.name }} | {{ row.credits }} | {{ row.cpu }} | {{ row.memory }} |
 {% endfor %}
 
 </SortableTable>
