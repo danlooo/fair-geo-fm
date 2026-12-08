@@ -8,11 +8,14 @@
     {# 768 float32 output bands make one 192x192 block about 113 MB. The CDSE
        NetCDF writer materializes a whole partition while serializing the
        result, so the six-tile example extent needs more than the default 3g
-       JVM heap on both the executors and the driver. #}
+       JVM heap on both the executors and the driver. A downstream UDF that
+       reads the whole area in one window gets 768 MiB per 512x512 tile on top
+       of the ONNX session kept in the reused Python worker; 8g of Python
+       memory ran out in the benchmark classifier. #}
     "driver-memory": "6g",
     "executor-memory": "6g",
     "executor-memoryOverhead": "3g",
-    "python-memory": "8g",
+    "python-memory": "12g",
     "soft-errors": 0.1,
     "udf-dependency-archives": [
       "{{ runtime_url }}",
