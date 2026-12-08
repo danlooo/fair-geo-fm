@@ -324,6 +324,13 @@ function renderModelsIndex(text, source, version) {
 // templates are build inputs, not public assets.
 function siteAssets(root) {
   const assets = new Map();
+  // Each benchmark's committed labels, next to its page for the map
+  // (BenchmarkMap.vue).
+  for (const bench of benchmarkConfigsIn(root)) {
+    if (!bench.id || !bench.labels) continue;
+    const labels = join(root, "benchmarks", bench.id, bench.labels);
+    if (existsSync(labels)) assets.set(join("benchmarks", bench.id, "labels.geojson"), labels);
+  }
   const models = join(root, "models");
   if (!existsSync(models)) return assets;
   for (const entry of readdirSync(models, { withFileTypes: true })) {
@@ -1498,7 +1505,11 @@ function benchmarkModelEntries(root, version, bench) {
       temporal_extent: bench.temporal_extent,
       projection: bench.projection,
     };
-    entries = benchmarkModelIds(root).map((model) => {
+    // Models the benchmark skips (skip_models) have no page there.
+    const skipped = bench.skip_models ?? {};
+    entries = benchmarkModelIds(root)
+      .filter((model) => !skipped[model])
+      .map((model) => {
       const config = modelConfig(join(root, "models", model));
       const required = (config.parameters ?? [])
         .filter((parameter) => parameter?.required)
@@ -1678,6 +1689,27 @@ function benchmarkRun(root, values) {
 // Render one page under benchmarks/: the overview (benchmarks/index.md, one
 // section per benchmark), a benchmark (benchmarks/<id>/index.md) or one model
 // on a benchmark (benchmarks/<id>/<model>/index.md).
+// The benchmark page's map (BenchmarkMap.vue): the labels file published next
+// to the page (siteAssets), the label field and each task's classes, from the
+// benchmark's config.json of the rendered ref.
+function benchmarkMap(bench) {
+  const data = {
+    labels: "labels.geojson",
+    field: bench.label_field,
+    samples: bench.samples ?? "samples",
+    extent: bench.spatial_extent ?? null,
+    tasks: (bench.tasks ?? []).map((task) => ({
+      id: task.id,
+      name: task.name,
+      positive_class: task.positive_class,
+      negative_class: task.negative_class,
+      positive_values: task.positive_values ?? [],
+      negative_values: task.negative_values ?? [],
+    })),
+  };
+  return { data: escapeHtml(JSON.stringify(data)) };
+}
+
 function renderBenchmarkPage(text, from, to, root, version, pages) {
   const [, id, model] = to.replace(/\/?index\.md$/, "").split("/");
   const has = (page) => pages.has(page);
@@ -1728,6 +1760,7 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
       text,
       {
         benchmark: values,
+        map: benchmarkMap(bench),
         methods: methods(values),
         models: entries.map((entry) => ({
           name: entry.name,

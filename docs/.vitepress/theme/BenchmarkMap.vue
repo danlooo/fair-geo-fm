@@ -1,0 +1,384 @@
+<template>
+  <figure class="benchmark-map">
+    <div class="benchmark-map-legend">
+      <label v-if="tasks.length > 1" class="benchmark-map-task">
+        <span>Task</span>
+        <select v-model="taskIndex">
+          <option v-for="(task, index) in tasks" :key="task.id ?? index" :value="index">
+            {{ task.name }}
+          </option>
+        </select>
+      </label>
+      <ul class="benchmark-map-classes">
+        <li v-for="entry in legend" :key="entry.key">
+          <span class="benchmark-map-swatch" :class="`benchmark-map-swatch-${entry.key}`" aria-hidden="true" />
+          {{ entry.label }}
+          <span class="benchmark-map-count">{{ entry.count }}</span>
+        </li>
+      </ul>
+    </div>
+    <div ref="container" class="benchmark-map-canvas" role="img" :aria-label="ariaLabel" />
+    <figcaption>
+      <a :href="labelsHref">Download labels.geojson</a>
+    </figcaption>
+  </figure>
+</template>
+
+<script setup>
+// Map of a benchmark's labeled samples (benchmarks/<id>/labels.geojson,
+// published next to the page), colored by the class each sample has in the
+// selected task: positive, negative, or not part of the task. Samples are drawn
+// as outlines without fill, so the imagery underneath stays visible. Leaflet needs a
+// browser, so it is loaded on mount; the server-rendered page shows the legend
+// and an empty frame.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useData } from "vitepress";
+import "leaflet/dist/leaflet.css";
+
+const props = defineProps({
+  data: { type: String, required: true },
+});
+
+const { isDark } = useData();
+
+const config = computed(() => {
+  try {
+    return JSON.parse(props.data);
+  } catch {
+    return { tasks: [] };
+  }
+});
+const tasks = computed(() => config.value.tasks ?? []);
+const taskIndex = ref(0);
+const task = computed(() => tasks.value[taskIndex.value] ?? null);
+const container = ref(null);
+const features = ref([]);
+const labelsHref = ref(config.value.labels ?? "labels.geojson");
+let map = null;
+let locator = null;
+let layer = null;
+let L = null;
+
+function classOf(feature) {
+  const current = task.value;
+  if (!current) return "other";
+  const value = feature.properties?.[config.value.field];
+  if (current.positive_values.includes(value)) return "positive";
+  // Without negative values, every sample that is not positive is negative.
+  if (current.negative_values.length === 0 || current.negative_values.includes(value)) {
+    return "negative";
+  }
+  return "other";
+}
+
+const counts = computed(() => {
+  const result = { positive: 0, negative: 0, other: 0 };
+  for (const feature of features.value) result[classOf(feature)] += 1;
+  return result;
+});
+
+const legend = computed(() => {
+  const current = task.value;
+  if (!current) return [];
+  const entries = [
+    { key: "positive", label: current.positive_class, count: counts.value.positive },
+    { key: "negative", label: current.negative_class, count: counts.value.negative },
+  ];
+  if (counts.value.other > 0) {
+    entries.push({ key: "other", label: "not in this task", count: counts.value.other });
+  }
+  return entries;
+});
+
+const ariaLabel = computed(() => {
+  const current = task.value;
+  if (!current) return "Map of the labeled samples";
+  return (
+    `Map of the ${features.value.length} labeled ${config.value.samples ?? "samples"}: ` +
+    `${counts.value.positive} ${current.positive_class}, ` +
+    `${counts.value.negative} ${current.negative_class}`
+  );
+});
+
+// Leaflet styles take colors, not CSS variables: read them off the figure so
+// the light and dark values both come from the stylesheet below.
+function colors() {
+  const style = getComputedStyle(container.value);
+  const read = (name) => style.getPropertyValue(name).trim();
+  return {
+    positive: read("--bm-positive"),
+    negative: read("--bm-negative"),
+    other: read("--bm-other"),
+  };
+}
+
+// An invisible fill (not fill: false) keeps the interior hoverable.
+function styleFor(feature) {
+  const kind = classOf(feature);
+  return {
+    color: colors()[kind],
+    weight: 2,
+    opacity: kind === "other" ? 0.6 : 1,
+    fill: true,
+    fillOpacity: 0,
+  };
+}
+
+function tooltipFor(feature) {
+  const value = feature.properties?.[config.value.field];
+  const current = task.value;
+  const kind = classOf(feature);
+  const name =
+    kind === "positive"
+      ? current.positive_class
+      : kind === "negative"
+        ? current.negative_class
+        : "not in this task";
+  const id = feature.properties?.parcel_id ?? "";
+  const escape = (text) =>
+    String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return `<strong>${escape(name)}</strong><br>${escape(config.value.field)}: ${escape(value)}<br>${escape(id)}`;
+}
+
+function restyle() {
+  if (!layer) return;
+  layer.eachLayer((item) => {
+    item.setStyle(styleFor(item.feature));
+    item.setTooltipContent(tooltipFor(item.feature));
+  });
+}
+
+// Resolve the labels next to the page rather than against the document base:
+// the site is served under a base path and several version folders.
+function pageRelative(src) {
+  const page = new URL(window.location.href);
+  if (!page.pathname.endsWith("/")) {
+    page.pathname = page.pathname.replace(/[^/]*$/, "");
+  }
+  return new URL(src, page).href;
+}
+
+onMounted(async () => {
+  labelsHref.value = pageRelative(config.value.labels ?? "labels.geojson");
+  L = (await import("leaflet")).default;
+  map = L.map(container.value, { preferCanvas: true, scrollWheelZoom: false });
+  const imagery = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    {
+      maxZoom: 19,
+      attribution:
+        "Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+    },
+  );
+  const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  });
+  imagery.addTo(map);
+  L.control.layers({ Imagery: imagery, OpenStreetMap: streets }, null, { position: "topright" }).addTo(map);
+
+  const extent = config.value.extent;
+  if (extent) {
+    map.fitBounds([
+      [extent.south, extent.west],
+      [extent.north, extent.east],
+    ]);
+  }
+
+  try {
+    const response = await fetch(labelsHref.value);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const geojson = await response.json();
+    features.value = geojson.features ?? [];
+    layer = L.geoJSON(geojson, {
+      style: styleFor,
+      onEachFeature: (feature, item) => item.bindTooltip(tooltipFor(feature), { sticky: true }),
+    }).addTo(map);
+    if (!extent) map.fitBounds(layer.getBounds());
+  } catch (error) {
+    console.warn(`BenchmarkMap: could not load ${labelsHref.value}: ${error.message}`);
+  }
+  addLocator(extent ? L.latLngBounds([extent.south, extent.west], [extent.north, extent.east]) : layer?.getBounds());
+});
+
+// Inset world map in the bottom-left corner with a dot where the benchmark
+// area is. It shares the bottom-right corner with the attribution, which the
+// stylesheet stretches to the full width: Leaflet stacks a later control above
+// the earlier ones of its corner, so the inset always sits on top of the
+// attribution, however many lines that wraps to.
+function addLocator(bounds) {
+  if (!bounds?.isValid()) return;
+  const Locator = L.Control.extend({
+    onAdd() {
+      const div = L.DomUtil.create("div", "benchmark-map-locator");
+      div.title = "Location of the benchmark area";
+      L.DomEvent.disableClickPropagation(div);
+      return div;
+    },
+  });
+  const control = new Locator({ position: "bottomright" }).addTo(map);
+  const div = control.getContainer();
+  locator = L.map(div, {
+    attributionControl: false,
+    zoomControl: false,
+    dragging: false,
+    scrollWheelZoom: false,
+    doubleClickZoom: false,
+    boxZoom: false,
+    keyboard: false,
+    touchZoom: false,
+    zoomSnap: 0,
+  });
+  // The whole world is narrower than one 256 px tile: let Leaflet scale the
+  // zoom-0 tile down rather than hide the layer below zoom 0.
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    minZoom: -2,
+    minNativeZoom: 0,
+    maxZoom: 0,
+  }).addTo(locator);
+  locator.setView([20, 0], Math.log2(div.clientWidth / 256));
+  L.circleMarker(bounds.getCenter(), {
+    radius: 4,
+    color: "#ffffff",
+    weight: 2,
+    fillColor: "#d6336c",
+    fillOpacity: 1,
+    interactive: false,
+  }).addTo(locator);
+  map.attributionControl.addAttribution(
+    'Locator &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  );
+}
+
+watch([taskIndex, isDark], restyle, { flush: "post" });
+
+onBeforeUnmount(() => {
+  locator?.remove();
+  locator = null;
+  map?.remove();
+  map = null;
+});
+</script>
+
+<style scoped>
+.benchmark-map {
+  --bm-positive: #257de0;
+  --bm-negative: #f47230;
+  --bm-other: #8a8a8a;
+  margin: 16px 0;
+}
+
+.dark .benchmark-map {
+  --bm-positive: #338ced;
+  --bm-negative: #e76624;
+  --bm-other: #9c9c9c;
+}
+
+.benchmark-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.benchmark-map-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--vp-c-text-2);
+}
+
+.benchmark-map-task select {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 4px;
+  padding: 2px 6px;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+}
+
+.benchmark-map-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.benchmark-map-classes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--vp-c-text-1);
+}
+
+/* Outlined like the samples on the map. */
+.benchmark-map-swatch {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid;
+  border-radius: 3px;
+}
+
+.benchmark-map-swatch-positive {
+  border-color: var(--bm-positive);
+}
+
+.benchmark-map-swatch-negative {
+  border-color: var(--bm-negative);
+}
+
+.benchmark-map-swatch-other {
+  border-color: var(--bm-other);
+  opacity: 0.6;
+}
+
+.benchmark-map-count {
+  color: var(--vp-c-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmark-map-canvas {
+  height: 480px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  overflow: hidden;
+  /* Leaflet's panes use z-indexes up to 1000; keep them below the navbar. */
+  isolation: isolate;
+  z-index: 0;
+}
+
+/* Leaflet's controls are created inside the map, outside this component's
+   scope. The bottom-right corner spans the map's width: the attribution fills
+   it as a ribbon, and the locator floats to its left end above it. */
+.benchmark-map-canvas :deep(.leaflet-bottom.leaflet-right) {
+  left: 0;
+}
+
+.benchmark-map-canvas :deep(.leaflet-control-attribution) {
+  box-sizing: border-box;
+  width: 100%;
+  text-align: center;
+}
+
+.benchmark-map-canvas :deep(.leaflet-right .benchmark-map-locator) {
+  float: left;
+  margin: 0 0 10px 10px;
+  width: 160px;
+  height: 100px;
+  border: 2px solid #ffffff;
+  border-radius: 4px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+  background: #aad3df;
+}
+
+.benchmark-map figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+</style>

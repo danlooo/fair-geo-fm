@@ -2,14 +2,19 @@
 
 {{ benchmark.description }}
 
-{% for task in benchmark.tasks %}
-- **{{ task.name }}:** {{ task.description }}
-{% endfor %}
-
 Every model's embedding goes through the same linear probe, trained on few
 labels and evaluated over spatial blocks; a Sentinel-2 baseline built from raw
 reflectances shows what the raw data achieve. The results of all models are on
 the [Benchmarks](/benchmarks/) page.
+
+## Task
+
+{% for task in benchmark.tasks %}
+**{{ task.name }}:** {{ task.description }}
+
+{% endfor %}
+
+<BenchmarkMap data="{{ map.data }}" />
 
 ## Methods
 
