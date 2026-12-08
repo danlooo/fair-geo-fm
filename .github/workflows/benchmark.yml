@@ -9,9 +9,11 @@ name: benchmark
 # See scripts/benchmark.py.
 #
 # Every benchmark (a directory of benchmarks/ with a config.json) is its own
-# job, at most three at a time; each is sized for about 20 minutes and well
-# under a hundred CDSE credits: one small area, one batch job per model, all
-# jobs in parallel. A final job publishes the results of every benchmark that
+# job, one at a time; each is sized for about 30 minutes and well under a
+# hundred CDSE credits: one small area, one batch job per model, all jobs in
+# parallel. Benchmarks run one after the other because they share one CDSE
+# account: three at once (about twenty batch jobs) slowed every job about
+# threefold and pushed the slowest past the 90-minute job timeout. A final job publishes the results of every benchmark that
 # finished. The run fails when any benchmark fails: benchmark.py exits non-zero
 # when any source (model or baseline) fails, which fails that benchmark's job,
 # and the publish job fails after publishing the rest.
@@ -78,37 +80,40 @@ permissions:
   actions: write
 
 jobs:
-  list:
-    name: list benchmarks
+  discover:
+    name: discover benchmarks
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      ids: ${{ steps.list.outputs.ids }}
+      ids: ${{ steps.benchmarks.outputs.ids }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
 
-      - name: List the benchmarks
-        id: list
+      - name: Find benchmark directories
+        id: benchmarks
         run: |
+          set -euo pipefail
           ids="$(python3 -c 'import glob, json, os; print(json.dumps(sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob("benchmarks/*/config.json"))))')"
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
           echo "benchmarks: $ids"
 
   benchmark:
     name: benchmark ${{ matrix.id }}
-    needs: list
+    needs: discover
     runs-on: ubuntu-latest
-    # CDSE queues jobs when busy, and three benchmarks submit about twenty
-    # jobs at once: wait up to 90 minutes per job.
+    # CDSE queues jobs when busy: wait up to 90 minutes per job.
     timeout-minutes: 120
     strategy:
       # A failed benchmark does not stop the others.
       fail-fast: false
-      # At most three benchmarks share the CDSE account at a time.
-      max-parallel: 3
+      # One benchmark at a time: its seven batch jobs already run in
+      # parallel on the shared CDSE account, and more at once slowed every
+      # job past the timeout.
+      max-parallel: 1
       matrix:
-        id: ${{ fromJSON(needs.list.outputs.ids) }}
+        id: ${{ fromJSON(needs.discover.outputs.ids) }}
     # Never run the same benchmark twice at once.
     concurrency:
       group: benchmark-${{ matrix.id }}

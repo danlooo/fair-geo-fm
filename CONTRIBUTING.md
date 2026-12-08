@@ -628,7 +628,7 @@ results and shrink `spatial_extent` if a run costs more.
 - Run it locally with the credentials of the test workflow, one benchmark at
   a time: `uv run scripts/benchmark.py --benchmark <id> --output-dir
   benchmark-output/<id>` (the workflow runs every benchmark the same way,
-  as one job per benchmark, at most three at a time, then publishes all
+  as one job per benchmark, one at a time, then publishes all
   results in one commit). `--model`
   restricts the models, and `--reuse` re-scores the downloaded results without
   using credits. The UDF can also be called locally on an `xarray` cube with
