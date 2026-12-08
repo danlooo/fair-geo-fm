@@ -1,0 +1,61 @@
+{
+  "name": "Winter vs summer crops in Alsace",
+  "description": "Classify the parcels of the French crop register (RPG) 2024 as winter crops or summer crops in a 4 x 4 km area of the Alsace plain southwest of Strasbourg, within Sentinel-2 tile 32ULU of the PASTIS dataset, one of the GEO-Bench-2 datasets. PASTIS labels 2019, so the parcels are taken from the register of 2024 instead, the year of the embeddings. Winter crops are sown in autumn and harvested in early summer, summer crops sown in spring and harvested in autumn, so the two differ in their seasonal cycle.",
+  "spatial_extent": {
+    "west": 7.612,
+    "south": 48.4266,
+    "east": 7.6692,
+    "north": 48.4604
+  },
+  "temporal_extent": [
+    "2024-01-01",
+    "2025-01-01"
+  ],
+  "projection": 32632,
+  "labels": "labels.geojson",
+  "label_field": "code_cultu",
+  "samples": "agricultural parcels",
+  "label_source": {
+    "type": "rpg",
+    "title": "Registre Parcellaire Graphique (RPG) 2024",
+    "publisher": "IGN and ASP",
+    "license": "Etalab Open Licence 2.0",
+    "url": "https://geoservices.ign.fr/rpg",
+    "wfs": "https://data.geopf.fr/wfs/ows",
+    "layer": "RPG.2024:parcelles_graphiques"
+  },
+  "tasks": [
+    {
+      "id": "winter",
+      "name": "Winter vs. summer crops",
+      "description": "Separate parcels of winter crops (wheat, durum wheat, barley, rye, triticale, oats, spelt, rapeseed) from parcels of summer crops (maize for grain or silage, soybean, sunflower, sorghum, millet).",
+      "positive_class": "winter crop",
+      "negative_class": "summer crop",
+      "positive_values": [
+        "BTH",
+        "BDH",
+        "ORH",
+        "SGH",
+        "TTH",
+        "AVH",
+        "EPE",
+        "CZH"
+      ],
+      "negative_values": [
+        "MIS",
+        "MIE",
+        "SOJ",
+        "TRN",
+        "SRS",
+        "MLT"
+      ]
+    }
+  ],
+  "interior_buffer_m": 10,
+  "min_area_ha": 0.25,
+  "block_size_m": 1000,
+  "folds": 5,
+  "train_fraction": 0.2,
+  "label_draws": 20,
+  "seed": 0
+}
