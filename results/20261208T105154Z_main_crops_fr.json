@@ -1,0 +1,320 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261208T105154Z_main_crops_fr",
+    "date": "2026-12-08T10:51:54Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "f1001b986979c148d2c8dece5b5e836da97c92f4",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/48031752126",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "crops_fr",
+    "name": "Winter vs summer crops in Alsace",
+    "description": "Classify the parcels of the French crop register (RPG) 2024 as winter crops or summer crops in a 4 x 4 km area of the Alsace plain southwest of Strasbourg, within Sentinel-2 tile 32ULU of the PASTIS dataset, one of the GEO-Bench-2 datasets. PASTIS labels 2019, so the parcels are taken from the register of 2024 instead, the year of the embeddings. Winter crops are sown in autumn and harvested in early summer, summer crops sown in spring and harvested in autumn, so the two differ in their seasonal cycle. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+    "spatial_extent": {
+      "west": 7.612,
+      "south": 48.4266,
+      "east": 7.6692,
+      "north": 48.4604
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "type": "rpg",
+      "title": "Registre Parcellaire Graphique (RPG) 2024",
+      "publisher": "IGN and ASP",
+      "license": "Etalab Open Licence 2.0",
+      "url": "https://geoservices.ign.fr/rpg",
+      "wfs": "https://data.geopf.fr/wfs/ows",
+      "layer": "RPG.2024:parcelles_graphiques"
+    },
+    "skip_models": {},
+    "samples": "agricultural parcels",
+    "interior_buffer_m": 10,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: classifier UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 111.0,
+  "duration_seconds": 2061,
+  "tasks": [
+    {
+      "id": "winter",
+      "name": "Winter vs. summer crops",
+      "description": "Separate parcels of winter crops (wheat, durum wheat, barley, rye, triticale, oats, spelt, rapeseed) from parcels of summer crops (maize for grain or silage, soybean, sunflower, sorghum, millet).",
+      "positive_class": "winter crop",
+      "negative_class": "summer crop",
+      "parcels": 475,
+      "positives": 149,
+      "negatives": 326,
+      "blocks": 24,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "accuracy": 0.9997,
+            "sensitivity": 1.0,
+            "specificity": 0.9995,
+            "balanced_accuracy": 0.9998,
+            "roc_auc": 1.0
+          },
+          "sd": {
+            "accuracy": 0.0008,
+            "sensitivity": 0.0,
+            "specificity": 0.0011,
+            "balanced_accuracy": 0.0005,
+            "roc_auc": 0.0
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9985,
+            "sensitivity": 0.999,
+            "specificity": 0.9983,
+            "balanced_accuracy": 0.9987,
+            "roc_auc": 1.0
+          },
+          "sd": {
+            "accuracy": 0.0012,
+            "sensitivity": 0.0024,
+            "specificity": 0.0015,
+            "balanced_accuracy": 0.0013,
+            "roc_auc": 0.0
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.6208,
+            "sensitivity": 0.3943,
+            "specificity": 0.7244,
+            "balanced_accuracy": 0.5593,
+            "roc_auc": 0.5646
+          },
+          "sd": {
+            "accuracy": 0.0313,
+            "sensitivity": 0.078,
+            "specificity": 0.0679,
+            "balanced_accuracy": 0.0244,
+            "roc_auc": 0.0332
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.7594,
+            "sensitivity": 0.6903,
+            "specificity": 0.791,
+            "balanced_accuracy": 0.7406,
+            "roc_auc": 0.7858
+          },
+          "sd": {
+            "accuracy": 0.0227,
+            "sensitivity": 0.0427,
+            "specificity": 0.0358,
+            "balanced_accuracy": 0.0216,
+            "roc_auc": 0.0281
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9982,
+            "sensitivity": 0.9943,
+            "specificity": 1.0,
+            "balanced_accuracy": 0.9971,
+            "roc_auc": 1.0
+          },
+          "sd": {
+            "accuracy": 0.0008,
+            "sensitivity": 0.0024,
+            "specificity": 0.0,
+            "balanced_accuracy": 0.0012,
+            "roc_auc": 0.0
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "failed",
+          "error": "RuntimeError: job j-261208101801489ba1e2809dee7e7ed4 finished with status 'error'"
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Sentinel-2 L2A quarterly medians",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "accuracy": 0.9972,
+            "sensitivity": 1.0,
+            "specificity": 0.9959,
+            "balanced_accuracy": 0.9979,
+            "roc_auc": 0.9999
+          },
+          "sd": {
+            "accuracy": 0.0015,
+            "sensitivity": 0.0,
+            "specificity": 0.0022,
+            "balanced_accuracy": 0.0011,
+            "roc_auc": 0.0002
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612081017384ce796ba7bb65affc176",
+      "credits": 5.0,
+      "cpu": 1800.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 5529600.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 115.0,
+      "job_time": 120.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-261208101742479389492df471aabf08",
+      "credits": 4.0,
+      "cpu": 162.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 2304000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 169.0,
+      "job_time": 173.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612081017504b16b5986cacf443e4e8",
+      "credits": 32.0,
+      "cpu": 3546.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 94556160.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1596.0,
+      "job_time": 1599.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612081017524c58bc1467da065ce881",
+      "credits": 40.0,
+      "cpu": 5283.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 118886400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1035.0,
+      "job_time": 1043.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120810175749febe7feb8e35d4d44b",
+      "credits": 5.0,
+      "cpu": 345.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 5376000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1219.0,
+      "job_time": 1222.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "failed",
+      "error": "RuntimeError: job j-261208101801489ba1e2809dee7e7ed4 finished with status 'error'",
+      "cdse_job_id": "j-261208101801489ba1e2809dee7e7ed4",
+      "credits": 20.0,
+      "cpu": 2568.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 53514240.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1929.0,
+      "job_time": 1933.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Sentinel-2 L2A quarterly medians",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120810180749d889199cc6c4d0df5f",
+      "credits": 5.0,
+      "cpu": 639.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 6393600.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 2004.0,
+      "job_time": 2008.0
+    }
+  ]
+}
