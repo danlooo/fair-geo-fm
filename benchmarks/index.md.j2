@@ -28,7 +28,11 @@ No benchmark results to compare yet.
 {% for benchmark in benchmarks %}
 ## {{ benchmark.name }}
 
-{{ benchmark.description }} See the [methods]({{ benchmark.page }}).
+{{ benchmark.description }}
+
+<div class="page-toolbar">
+  <VPButton tag="a" theme="alt" text="Show benchmark" href="{{ benchmark.page_button }}" />
+</div>
 
 {{ benchmark.results }}
 

@@ -1584,6 +1584,9 @@ function benchmarkValues(bench, version, sourceLink, include) {
     name: prose(bench.name ?? bench.id),
     description: prose(bench.description),
     page: `/benchmarks/${bench.id}/`,
+    // The page for a VPButton, which adds the site base but, unlike a
+    // Markdown link, not the version prefix.
+    page_button: `/${version}/benchmarks/${bench.id}/`,
     tasks: (bench.tasks ?? []).map((task) => ({
       name: prose(task.name),
       description: prose(task.description),
