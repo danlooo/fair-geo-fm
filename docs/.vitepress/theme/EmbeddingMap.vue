@@ -1,10 +1,19 @@
 <template>
   <figure class="embedding-map">
-    <div ref="container" class="embedding-map-canvas" role="img" :aria-label="ariaLabel" />
-    <select v-if="models.length > 1" v-model="modelId" class="embedding-map-select" aria-label="Model">
-      <option v-for="model in models" :key="model.id" :value="model.id">{{ model.name }}</option>
-    </select>
-    <span v-if="status" class="embedding-map-status">{{ status }}</span>
+    <div class="embedding-map-frame">
+      <div ref="container" class="embedding-map-canvas" role="img" :aria-label="ariaLabel" />
+      <select v-if="models.length > 1" v-model="modelId" class="embedding-map-select" aria-label="Model">
+        <option v-for="model in models" :key="model.id" :value="model.id">{{ model.name }}</option>
+      </select>
+      <span v-if="status" class="embedding-map-status">{{ status }}</span>
+    </div>
+    <figcaption v-if="model?.kind === 'baseline'">
+      Sentinel-2 true color (red, green, blue) for comparison.
+    </figcaption>
+    <figcaption v-else>
+      Only the first 3 embedding dimensions are shown as red, green and blue, for illustration.
+      Most of the information is not shown.
+    </figcaption>
   </figure>
 </template>
 
@@ -232,15 +241,25 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .embedding-map {
+  margin: 0;
+}
+
+.embedding-map-frame {
   position: relative;
   height: 32rem;
-  margin: 0;
+}
+
+/* Like the benchmark chart's whisker note. */
+.embedding-map figcaption {
+  padding: 8px 24px 12px;
+  color: var(--vp-c-text-2);
+  font-size: 13px;
 }
 
 .embedding-map-canvas {
   position: absolute;
   inset: 0;
-  border-radius: 11px;
+  border-radius: 11px 11px 0 0;
   overflow: hidden;
   background: var(--vp-c-bg-soft);
   /* Leaflet's panes use z-indexes up to 1000; keep them below the navbar. */
@@ -289,7 +308,7 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 639px) {
-  .embedding-map {
+  .embedding-map-frame {
     height: 20rem;
   }
 }
