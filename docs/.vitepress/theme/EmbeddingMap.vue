@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
 
 .embedding-map-frame {
   position: relative;
-  height: 32rem;
+  height: 38.4rem;
 }
 
 /* Like the benchmark chart's whisker note. */
@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 639px) {
   .embedding-map-frame {
-    height: 20rem;
+    height: 24rem;
   }
 }
 </style>
