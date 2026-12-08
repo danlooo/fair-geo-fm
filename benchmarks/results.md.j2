@@ -1,5 +1,7 @@
 {% if not benchmark.has_runs %}
+::: warning
 {{ benchmark.empty_message }}
+:::
 {% endif %}
 {% if benchmark.has_runs %}
 **Performance**

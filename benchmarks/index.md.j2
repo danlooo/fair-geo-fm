@@ -22,7 +22,9 @@ embedding goes through the same simple model?
 <BenchmarkScatter data="{{ overview.data }}" x="credits" y="roc_auc" />
 {% endif %}
 {% if not overview.has_points %}
+::: warning
 No benchmark results to compare yet.
+:::
 {% endif %}
 
 {% for benchmark in benchmarks %}

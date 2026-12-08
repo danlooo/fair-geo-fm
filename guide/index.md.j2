@@ -231,7 +231,9 @@ the menus at the axes.
 <BenchmarkScatter data="{{ overview.data }}" x="credits" y="roc_auc" />
 {% endif %}
 {% if not overview.has_points %}
+::: warning
 No benchmark results to compare yet.
+:::
 {% endif %}
 
 ## What are geospatial foundation models?
