@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Materialize the VitePress source tree for @viteplus/versions.
 //
-// The canonical pages stay where they belong in the repository (index.md,
+// The canonical pages stay where they belong in the repository (index.md.j2,
 // guide/, models/model.md.j2, benchmarks/index.md.j2, CONTRIBUTING.md). The
 // Benchmarks page is filled from the `benchmark-results` branch (see
 // loadBenchmarkRuns). The versioning plugin
@@ -1593,10 +1593,11 @@ function usageHours(value, unit, perHour) {
 // of each benchmark's selected run, with its performance metrics, their
 // standard deviations, and the source's job usage. `models` fixes the color
 // order by model id, so a model keeps its color whichever models have results.
-// Links are relative to a page one level below the version root
-// (benchmarks/index.md, guide/index.md), so they keep the version prefix
-// without the versioning plugin's Markdown rewriting.
-function benchmarkOverviewData(root, version, has) {
+// Links are relative to the page, so they keep the version prefix without the
+// versioning plugin's Markdown rewriting: `up` leads from the page to the
+// version root ("../" from benchmarks/index.md or guide/index.md, "./" from
+// the home page).
+function benchmarkOverviewData(root, version, has, up = "../") {
   const series = new Map();
   const groups = [];
   const points = [];
@@ -1632,7 +1633,7 @@ function benchmarkOverviewData(root, version, has) {
             baseline: result.kind === "baseline",
             link:
               result.kind === "model" && has(`models/${result.id}/index.md`)
-                ? `../models/${result.id}/`
+                ? `${up}models/${result.id}/`
                 : null,
           });
         }
@@ -1646,7 +1647,7 @@ function benchmarkOverviewData(root, version, has) {
             Object.entries(result.sd ?? {}).filter(([, value]) => isNumber(value)),
           ),
           link: has(`benchmarks/${bench.id}/${result.id}/index.md`)
-            ? `../benchmarks/${bench.id}/${result.id}/`
+            ? `${up}benchmarks/${bench.id}/${result.id}/`
             : null,
         });
       }
@@ -1673,8 +1674,8 @@ function benchmarkOverviewData(root, version, has) {
 // Values for a template that shows the overview chart: whether there is
 // anything to plot, and the data for the chart's one attribute. Vue decodes
 // the entities, so the JSON reaches the component unchanged.
-function benchmarkOverview(root, version, has) {
-  const data = benchmarkOverviewData(root, version, has);
+function benchmarkOverview(root, version, has, up = "../") {
+  const data = benchmarkOverviewData(root, version, has, up);
   return { has_points: data.has_points, data: escapeHtml(JSON.stringify(data)) };
 }
 
@@ -1895,7 +1896,10 @@ function sitePages(root, version) {
     if (existsSync(file)) pages.set(to, file);
   };
 
+  // The home page is a template (for the overview chart) from the ref that
+  // shows the chart there on, plain Markdown before.
   add("index.md", "index.md");
+  add("index.md.j2", "index.md");
   // Guide pages are Markdown, or templates (.md.j2) for the overview chart.
   for (const file of filesBelow(join(root, "guide"))) {
     if (file.endsWith(".md")) add(join("guide", file), join("guide", file));
@@ -1949,11 +1953,12 @@ function writeTree(root, pages, destination, version) {
       if (from.endsWith(".md.j2")) {
         if (to === "models/index.md") {
           text = renderModelsIndex(text, from, version);
-        } else if (to.startsWith("guide/")) {
+        } else if (to === "index.md" || to.startsWith("guide/")) {
           const has = (page) => pages.has(page);
+          const up = to === "index.md" ? "./" : "../";
           text = renderTemplate(
             text,
-            { overview: benchmarkOverview(root, version, has) },
+            { overview: benchmarkOverview(root, version, has, up) },
             from,
           );
         } else if (to.startsWith("benchmarks/")) {

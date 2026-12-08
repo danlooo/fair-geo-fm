@@ -108,6 +108,16 @@
   line-height: 24px;
 }
 
+.benchmark-card>div {
+  flex: 1;
+  min-width: 0;
+}
+
+.feature-card h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
 .feature-card p {
   margin: 8px 0 0;
   color: var(--vp-c-text-2);
@@ -358,6 +368,7 @@
   flex: none;
   vertical-align: middle;
 }
+
 /* SortableTable.vue: column headers become buttons with a sort indicator;
    aria-sort on the header carries the state. */
 .vp-doc .sortable-table .sortable-table-button {

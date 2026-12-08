@@ -1,5 +1,6 @@
 <template>
   <figure ref="root" class="benchmark-scatter">
+    <div class="benchmark-scatter-body">
     <div class="benchmark-scatter-legend">
       <span id="benchmark-scatter-models" class="benchmark-scatter-legend-title">Models</span>
       <ul class="benchmark-scatter-models" aria-labelledby="benchmark-scatter-models">
@@ -34,8 +35,8 @@
 
       <svg
         :width="width"
-        :height="HEIGHT"
-        :viewBox="`0 0 ${width} ${HEIGHT}`"
+        :height="height"
+        :viewBox="`0 0 ${width} ${height}`"
         role="img"
         :aria-label="`${yMetric.label} against ${xMetric.label} for every source and benchmark`"
         @mouseleave="active = null"
@@ -55,7 +56,7 @@
             :x1="xScale(tick)"
             :x2="xScale(tick)"
             :y1="PAD.top"
-            :y2="HEIGHT - PAD.bottom"
+            :y2="height - PAD.bottom"
           />
         </g>
         <g class="benchmark-scatter-ticks">
@@ -73,7 +74,7 @@
             v-for="tick in xTicks"
             :key="`tx${tick}`"
             :x="xScale(tick)"
-            :y="HEIGHT - PAD.bottom + 18"
+            :y="height - PAD.bottom + 18"
             text-anchor="middle"
           >
             {{ formatTick(tick, xDomain) }}
@@ -83,8 +84,8 @@
           class="benchmark-scatter-baseline"
           :x1="PAD.left"
           :x2="width - PAD.right"
-          :y1="HEIGHT - PAD.bottom"
-          :y2="HEIGHT - PAD.bottom"
+          :y1="height - PAD.bottom"
+          :y2="height - PAD.bottom"
         />
 
         <g
@@ -146,6 +147,7 @@
         <span>{{ yMetric.label }}: {{ formatValue(yMetric, active.point, yKey) }}</span>
       </div>
     </div>
+    </div>
 
     <figcaption>
       Arrows in the menus mark the better direction (↑ higher, ↓ lower).
@@ -194,7 +196,8 @@ const METRICS = [
 // live in the CSS below. Past eight models the hues repeat, which the legend,
 // tooltip and table disambiguate.
 const SLOTS = 8;
-const HEIGHT = 400;
+// Largest side of the square plot area, in px.
+const MAX_SIDE = 480;
 const PAD = { top: 12, right: 16, bottom: 36, left: 52 };
 
 const data = computed(() => {
@@ -218,14 +221,27 @@ const yMetric = computed(() => METRICS.find((metric) => metric.key === yKey.valu
 
 const active = ref(null);
 
-// The plot follows the width of the page column; text keeps its size.
+// The plot area is square: as wide as the page column allows, up to MAX_SIDE,
+// next to the legend (LEGEND px wide, GAP px apart, as in the CSS) unless that
+// leaves the plot less than MIN_BESIDE px, when the legend wraps below the
+// plot. Text keeps its size.
+const LEGEND = 220;
+const GAP = 24;
+const MIN_BESIDE = 280;
 const root = ref(null);
-const width = ref(688);
+const available = ref(688);
+const side = computed(() => {
+  const full = Math.max(320, available.value) - PAD.left - PAD.right;
+  const beside = full - GAP - LEGEND;
+  return Math.min(MAX_SIDE, beside >= MIN_BESIDE ? beside : full);
+});
+const width = computed(() => side.value + PAD.left + PAD.right);
+const height = computed(() => side.value + PAD.top + PAD.bottom);
 let observer = null;
 onMounted(() => {
   const measure = () => {
-    const available = root.value?.clientWidth;
-    if (available) width.value = Math.max(320, Math.round(available));
+    const columnWidth = root.value?.clientWidth;
+    if (columnWidth) available.value = Math.round(columnWidth);
   };
   measure();
   observer = new ResizeObserver(measure);
@@ -301,7 +317,7 @@ function xScale(value) {
 }
 function yScale(value) {
   const [low, high] = yDomain.value;
-  return HEIGHT - PAD.bottom - ((value - low) / (high - low)) * (HEIGHT - PAD.top - PAD.bottom);
+  return height.value - PAD.bottom - ((value - low) / (high - low)) * side.value;
 }
 
 function formatTick(value, [, , step]) {
@@ -434,32 +450,43 @@ html.dark .benchmark-scatter {
   --bs-baseline: #9c9c9c;
 }
 
+/* Plot, then the legend to its right; the legend wraps below the plot when the
+   column is too narrow for both (see LEGEND and GAP in the script). */
+.benchmark-scatter-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 24px;
+}
+
 .benchmark-scatter-legend {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  gap: 6px 16px;
-  margin-bottom: 12px;
-  font-size: inherit;
+  order: 2;
+  flex: 1 1 220px;
+  min-width: 220px;
+  font-size: 14px;
 }
 
 .benchmark-scatter-legend-title {
+  display: block;
+  margin-bottom: 4px;
   color: var(--vp-c-text-2);
   font-weight: 600;
 }
 
 .benchmark-scatter-legend ul {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 12px;
   padding: 0;
   list-style: none;
 }
 
+/* A name that wraps keeps its key on the first line. */
 .benchmark-scatter-legend li {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
+  line-height: 20px;
   gap: 6px;
   margin: 0;
 }
@@ -467,6 +494,7 @@ html.dark .benchmark-scatter {
 .benchmark-scatter-key {
   width: 16px;
   height: 16px;
+  margin-top: 2px;
   flex: none;
 }
 
@@ -474,8 +502,10 @@ html.dark .benchmark-scatter {
   fill: var(--vp-c-text-2);
 }
 
+/* As wide as the plot, so the x-axis menu centers under it. */
 .benchmark-scatter-plot {
   position: relative;
+  width: fit-content;
 }
 
 .benchmark-scatter-plot svg {
