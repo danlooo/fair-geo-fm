@@ -97,8 +97,8 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     --output-dir benchmark-output/grasslands_nl
 
 # Rebuild a benchmark's labels after changing benchmarks/<id>/config.json
-# (label_source.type picks the builder: brp crop parcels, 3dbag grid cells or
-# treesatai forest patches)
+# (label_source.type picks the builder: brp or rpg crop parcels, 3dbag grid
+# cells, treesatai forest patches, dynamic_earthnet or burn_scars grid cells)
 uv run scripts/build-benchmark-labels.py grasslands_nl
 
 # Render or validate the benchmark's classifier process (with the labels and

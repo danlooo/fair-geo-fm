@@ -611,6 +611,13 @@ def main() -> None:
 
     bench, parcels = load_benchmark(args.benchmark)
     sources = discover_sources(args.models, baseline=not args.no_baseline)
+    # Models that cannot run on this benchmark, with the reason (e.g. no
+    # precomputed embeddings for its area and year).
+    skipped = bench.get("skip_models", {})
+    for source in sources:
+        if source.id in skipped:
+            print(f"[{source.id}] skipped on {bench['id']}: {skipped[source.id]}")
+    sources = [source for source in sources if source.id not in skipped]
     print(
         f"benchmark {bench['id']}: {len(parcels)} parcels, tasks: "
         f"{', '.join(task['id'] for task in bench['tasks'])}, "
@@ -759,6 +766,7 @@ def main() -> None:
             "spatial_extent": bench["spatial_extent"],
             "temporal_extent": bench["temporal_extent"],
             "label_source": bench["label_source"],
+            "skip_models": bench.get("skip_models", {}),
             "samples": bench["samples"],
             "interior_buffer_m": bench["interior_buffer_m"],
             "block_size_m": bench["block_size_m"],

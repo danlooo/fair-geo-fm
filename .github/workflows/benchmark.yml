@@ -45,6 +45,11 @@ on:
         required: false
         type: string
         default: ""
+      benchmarks:
+        description: "Comma-separated benchmark ids, directories of benchmarks/ (empty = all)"
+        required: false
+        type: string
+        default: ""
       publish:
         description: "Commit the results and rebuild the Benchmarks page"
         required: false
@@ -64,6 +69,11 @@ on:
         default: ""
       models:
         description: "Comma-separated model directories (empty = all)"
+        required: false
+        type: string
+        default: ""
+      benchmarks:
+        description: "Comma-separated benchmark ids, directories of benchmarks/ (empty = all)"
         required: false
         type: string
         default: ""
@@ -93,9 +103,22 @@ jobs:
 
       - name: Find benchmark directories
         id: benchmarks
+        env:
+          SELECTED: ${{ inputs.benchmarks }}
         run: |
           set -euo pipefail
-          ids="$(python3 -c 'import glob, json, os; print(json.dumps(sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob("benchmarks/*/config.json"))))')"
+          # Every benchmark, or those named in the `benchmarks` input (an
+          # unknown id fails here rather than silently running nothing).
+          ids="$(python3 - <<'PY'
+          import glob, json, os, sys
+          known = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob("benchmarks/*/config.json"))
+          selected = [s.strip() for s in os.environ["SELECTED"].split(",") if s.strip()]
+          unknown = sorted(set(selected) - set(known))
+          if unknown:
+              sys.exit(f"unknown benchmarks {unknown}; known: {known}")
+          print(json.dumps(selected or known))
+          PY
+          )"
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
           echo "benchmarks: $ids"
 

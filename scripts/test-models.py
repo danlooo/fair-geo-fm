@@ -1001,6 +1001,11 @@ def main() -> None:
     for process_dir in models:
         if args.clients:
             for client, benchmark in itertools.product(args.clients, benchmarks):
+                if benchmark and process_dir.name in benchmark_classifier.load_config(
+                    benchmark
+                ).get("skip_models", {}):
+                    print(f"{process_dir.name}: skipped on benchmark {benchmark}")
+                    continue
                 label = f"{process_dir.name}/{client}"
                 if benchmark:
                     label = f"{process_dir.name}/benchmark/{benchmark}/{client}"

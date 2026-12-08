@@ -5,6 +5,7 @@
 #     "geopandas",
 #     "pyarrow",
 #     "pyogrio",
+#     "rasterio",
 #     "shapely",
 # ]
 # ///
@@ -46,6 +47,35 @@ Reads ``benchmarks/<id>/config.json`` and writes ``benchmarks/<id>/labels.geojso
     kept. The patch footprints (``label_source.patches``) and genus shares
     (``label_source.species``) are two small zip files of the Zenodo record.
 
+``dynamic_earthnet``
+    A grid of ``grid_size_m`` cells over one area (``label_source.area_id``)
+    of the GEO-Bench-2 version of DynamicEarthNet, labeled by the land-cover
+    class (``label_source.classes``) that covers most of the cell over the
+    monthly 3 m label masks of ``label_years``. ``purity`` is that class's
+    share; cells below ``min_purity`` are dropped. The grid is aligned to the
+    label pixels, so ``grid_size_m`` must be a multiple of 3 m.
+
+``burn_scars``
+    A grid of ``grid_size_m`` cells over one sample (``label_source.sample``)
+    of the GEO-Bench-2 version of the NASA/IBM HLS Burn Scars dataset, inside
+    the benchmark area, labeled ``burned`` or ``unburned`` from the 30 m burn
+    scar mask; cells with a burned share strictly between ``max_unburned``
+    and ``min_burned`` are dropped. ``grid_size_m`` must be a multiple of 30 m.
+
+``rpg``
+    The agricultural parcels of the French crop register (Registre
+    Parcellaire Graphique, RPG) that lie completely inside the benchmark area,
+    with their crop code (``code_cultu``) and crop group, read from the IGN
+    WFS layer ``label_source.layer``. As for ``brp``, every parcel is shrunk
+    by ``interior_buffer_m`` and parcels smaller than ``min_area_ha`` are
+    dropped.
+
+The two GEO-Bench-2 sources are ``.tortilla`` files on Hugging Face (pinned
+to a commit in ``label_source.parts``). A tortilla starts with ``#y``, the
+offset and length of its footer, a Parquet table with one row per sample;
+every sample is itself a tortilla whose footer lists its files. Only these
+footers and the label GeoTIFFs are read, with HTTP range requests.
+
 Each task's positive and negative class is a set of values of
 ``label_field`` in the config, so adding a task needs no new labels file. The
 labels file is committed: the benchmark then runs without this download and on
@@ -56,6 +86,9 @@ Usage:
     uv run scripts/build-benchmark-labels.py grasslands_nl
     uv run scripts/build-benchmark-labels.py rotterdam_buildings
     uv run scripts/build-benchmark-labels.py treesatai_de
+    uv run scripts/build-benchmark-labels.py dynamic_earthnet_rw
+    uv run scripts/build-benchmark-labels.py burn_scars_us
+    uv run scripts/build-benchmark-labels.py crops_fr
 
     # From a local copy of the source instead of the remote file
     uv run scripts/build-benchmark-labels.py grasslands_nl \\
@@ -74,10 +107,14 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import struct
+import urllib.parse
+
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pyogrio
+import rasterio
 from shapely.geometry import box
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -114,7 +151,14 @@ def main() -> None:
         crs=4326,
     )
 
-    builders = {"brp": build_brp, "3dbag": build_3dbag, "treesatai": build_treesatai}
+    builders = {
+        "brp": build_brp,
+        "3dbag": build_3dbag,
+        "treesatai": build_treesatai,
+        "dynamic_earthnet": build_dynamic_earthnet,
+        "burn_scars": build_burn_scars,
+        "rpg": build_rpg,
+    }
     source_type = bench["label_source"].get("type")
     if source_type not in builders:
         parser.error(f"label_source.type must be one of {sorted(builders)}, not {source_type!r}")
@@ -325,6 +369,178 @@ def build_treesatai(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd
     return patches[
         ["parcel_id", "leaf_type", "genus", "species", "purity", "year", "IMG_ID", "geometry"]
     ]
+
+
+# --- GEO-Bench-2 tortilla files --------------------------------------------
+
+
+def read_range(url: str, start: int, length: int) -> bytes:
+    request = urllib.request.Request(url, headers={"Range": f"bytes={start}-{start + length - 1}"})
+    with urllib.request.urlopen(request, timeout=300) as response:
+        return response.read()
+
+
+def tortilla_footer(url: str, start: int = 0) -> pd.DataFrame:
+    """The footer table of the tortilla that begins at byte ``start``.
+
+    The ``tortilla:offset`` of every row is made absolute (from the start of
+    the file), so a row can be read, or opened as a nested tortilla, directly.
+    """
+    header = read_range(url, start, 50)
+    if header[:2] != b"#y":
+        raise ValueError(f"{url} at {start} is not a tortilla")
+    offset, length = struct.unpack("<QQ", header[2:18])
+    footer = pd.read_parquet(io.BytesIO(read_range(url, start + offset, length)))
+    footer["tortilla:offset"] = footer["tortilla:offset"] + start
+    return footer
+
+
+def tortilla_samples(parts: list[str]) -> pd.DataFrame:
+    """The sample tables of every part of a (possibly split) tortilla."""
+    return pd.concat(
+        [tortilla_footer(url).assign(url=url) for url in parts], ignore_index=True
+    )
+
+
+def tortilla_file(sample: pd.Series, name: str) -> tuple[np.ndarray, rasterio.Affine, str]:
+    """Band 1, transform and CRS of the GeoTIFF ``name`` inside one sample."""
+    files = tortilla_footer(sample["url"], int(sample["tortilla:offset"]))
+    entry = files[files["tortilla:id"] == name].iloc[0]
+    data = read_range(sample["url"], int(entry["tortilla:offset"]), int(entry["tortilla:length"]))
+    with rasterio.MemoryFile(data) as memory, memory.open() as raster:
+        # Some GeoTIFFs carry a datum-less WKT; the footer's EPSG code is exact.
+        crs = entry.get("stac:crs") or raster.crs.to_string()
+        return raster.read(1), raster.transform, crs
+
+
+def block_grid(
+    transform: rasterio.Affine, shape: tuple, block: int, crs: str
+) -> gpd.GeoDataFrame:
+    """Square cells of ``block`` x ``block`` pixels of a raster grid."""
+    rows, columns = shape[0] // block, shape[1] // block
+    size = transform.a * block
+    cells = [
+        box(
+            transform.c + column * size,
+            transform.f - (row + 1) * size,
+            transform.c + (column + 1) * size,
+            transform.f - row * size,
+        )
+        for row in range(rows)
+        for column in range(columns)
+    ]
+    return gpd.GeoDataFrame(geometry=cells, crs=crs)
+
+
+def block_shares(labels: np.ndarray, block: int, values: int) -> np.ndarray:
+    """Pixel counts of every value 0 .. values-1 per block, shape (values, rows, columns)."""
+    rows, columns = labels.shape[0] // block, labels.shape[1] // block
+    labels = labels[: rows * block, : columns * block]
+    blocks = labels.reshape(rows, block, columns, block)
+    return np.stack([(blocks == value).sum(axis=(1, 3)) for value in range(values)])
+
+
+def build_dynamic_earthnet(
+    bench: dict, area: gpd.GeoSeries, source: str | None
+) -> gpd.GeoDataFrame:
+    """Grid cells of one DynamicEarthNet area labeled by majority land cover."""
+    label_source = bench["label_source"]
+    classes = label_source["classes"]
+    samples = tortilla_samples(label_source["parts"])
+    samples = samples[samples["area_id"] == label_source["area_id"]]
+    months = samples["original_id"].str[-7:]
+    samples = samples[months.str[:4].isin(bench["label_years"])]
+    print(f"reading {len(samples)} monthly label masks of area {label_source['area_id']}")
+
+    size = float(bench["grid_size_m"])
+    counts, grids = {}, {}
+    for _, sample in samples.iterrows():
+        labels, transform, crs = tortilla_file(sample, "label")
+        block = round(size / transform.a)
+        if not math.isclose(block * transform.a, size):
+            raise ValueError(f"grid_size_m {size} is not a multiple of the {transform.a} m pixels")
+        key = (transform.c, transform.f)
+        shares = block_shares(labels, block, len(classes))
+        counts[key] = counts.get(key, 0) + shares
+        grids[key] = block_grid(transform, labels.shape, block, crs)
+
+    cells = []
+    for key, grid in grids.items():
+        total = counts[key].sum(axis=0)
+        main = counts[key].argmax(axis=0)
+        purity = counts[key].max(axis=0) / np.maximum(total, 1)
+        grid["land_cover"] = [classes[index] for index in main.ravel()]
+        grid["purity"] = purity.ravel().round(3)
+        grid["labeled"] = total.ravel() > 0
+        cells.append(grid)
+    cells = gpd.GeoDataFrame(pd.concat(cells, ignore_index=True), crs=cells[0].crs)
+    cells = cells[cells["labeled"] & (cells["purity"] >= float(bench["min_purity"]))]
+    cells = cells.to_crs(bench["projection"])
+    cells = cells[cells.within(area.to_crs(bench["projection"]).iloc[0])]
+    cells = stable_ids(cells, "c")
+    return cells[["parcel_id", "land_cover", "purity", "geometry"]]
+
+
+def build_burn_scars(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
+    """Grid cells of one HLS Burn Scars sample labeled burned or unburned."""
+    label_source = bench["label_source"]
+    samples = tortilla_samples(label_source["parts"])
+    sample = samples[samples["tortilla:id"] == label_source["sample"]].iloc[0]
+    labels, transform, crs = tortilla_file(sample, "label")
+    size = float(bench["grid_size_m"])
+    block = round(size / transform.a)
+    if not math.isclose(block * transform.a, size):
+        raise ValueError(f"grid_size_m {size} is not a multiple of the {transform.a} m pixels")
+    print(f"read the burn scar mask of {label_source['sample']} ({crs})")
+
+    shares = block_shares(labels, block, 2)
+    cells = block_grid(transform, labels.shape, block, crs)
+    total = shares.sum(axis=0).ravel()
+    cells["burned_fraction"] = (shares[1].ravel() / np.maximum(total, 1)).round(3)
+    cells = cells[total == block * block]
+    cells["burn"] = None
+    cells.loc[cells["burned_fraction"] >= float(bench["min_burned"]), "burn"] = "burned"
+    cells.loc[cells["burned_fraction"] <= float(bench["max_unburned"]), "burn"] = "unburned"
+    cells = cells[cells["burn"].notna()]
+    cells = cells.to_crs(bench["projection"])
+    cells = cells[cells.within(area.to_crs(bench["projection"]).iloc[0])]
+    cells = stable_ids(cells, "c")
+    return cells[["parcel_id", "burn", "burned_fraction", "geometry"]]
+
+
+def build_rpg(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
+    """Agricultural parcels of the French crop register inside the area."""
+    label_source = bench["label_source"]
+    if source:
+        parcels = gpd.read_file(source)
+    else:
+        west, south, east, north = area.total_bounds
+        query = urllib.parse.urlencode(
+            {
+                "SERVICE": "WFS",
+                "VERSION": "2.0.0",
+                "REQUEST": "GetFeature",
+                "TYPENAMES": label_source["layer"],
+                "OUTPUTFORMAT": "application/json",
+                "SRSNAME": "EPSG:4326",
+                # WFS 2.0 with an EPSG URN takes latitude first.
+                "BBOX": f"{south},{west},{north},{east},urn:ogc:def:crs:EPSG::4326",
+                "COUNT": 50000,
+            }
+        )
+        with urllib.request.urlopen(f"{label_source['wfs']}?{query}", timeout=300) as response:
+            parcels = gpd.read_file(io.BytesIO(response.read()))
+    print(f"read {len(parcels)} parcels intersecting the area")
+
+    projection = bench["projection"]
+    parcels = parcels.set_crs(4326, allow_override=True).to_crs(projection)
+    parcels = parcels[parcels.within(area.to_crs(projection).iloc[0])].copy()
+    parcels["geometry"] = parcels.buffer(-float(bench["interior_buffer_m"])).simplify(1.0)
+    parcels = parcels[~parcels.is_empty]
+    parcels["area_ha"] = (parcels.area / 1e4).round(2)
+    parcels = parcels[parcels["area_ha"] >= float(bench["min_area_ha"])]
+    parcels = stable_ids(parcels, "p")
+    return parcels[["parcel_id", "code_cultu", "code_group", "area_ha", "geometry"]]
 
 
 if __name__ == "__main__":

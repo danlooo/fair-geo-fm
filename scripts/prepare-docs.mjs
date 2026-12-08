@@ -1895,7 +1895,9 @@ function sitePages(root, version) {
     const modelIds = hasBenchmarkClassifier(root) ? benchmarkModelIds(root) : [];
     for (const bench of benchmarkConfigs(root)) {
       pages.set(`benchmarks/${bench.id}/index.md`, benchmarkPage);
-      for (const model of modelIds) {
+      // A model the benchmark skips (skip_models in its config.json) gets
+      // no page: it has no results there.
+      for (const model of modelIds.filter((id) => !(bench.skip_models ?? {})[id])) {
         pages.set(`benchmarks/${bench.id}/${model}/index.md`, modelPage);
       }
     }

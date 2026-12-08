@@ -588,6 +588,11 @@ The run is sized for about 20 minutes and well under a hundred credits, so a
 weekly run fits a 10,000-credit monthly quota. Check `total_credits` in the
 results and shrink `spatial_extent` if a run costs more.
 
+- A model that cannot run on a benchmark, e.g. because its precomputed
+  embeddings do not cover the area or year, is listed in the benchmark's
+  `skip_models` (model id to reason). `benchmark.py`, `test-models.py
+  --benchmark` and the site then leave that model out of that benchmark
+  instead of failing.
 - `benchmarks/<id>/labels.geojson` is committed. It is built once by
   `uv run scripts/build-benchmark-labels.py <id>`, which reads only the task
   area from the remote source over HTTP range requests. `label_source.type`
@@ -597,7 +602,12 @@ results and shrink `spatial_extent` if a run costs more.
   `ground_field`, `min_built_fraction`, `high_rise_min_m`, `low_rise_max_m`);
   `treesatai` takes the 60 m forest patches of the TreeSatAI archive (a
   GEO-Bench-2 dataset) by leaf type of their main genus (`label_years`,
-  `min_purity`), keeping the purest of overlapping patches.
+  `min_purity`), keeping the purest of overlapping patches;
+  `dynamic_earthnet` labels a grid of one DynamicEarthNet area by its majority
+  land cover over the months of `label_years`, and `burn_scars` a grid of one
+  HLS Burn Scars sample as burned or unburned (both read only the label
+  GeoTIFFs of the GEO-Bench-2 `.tortilla` files, over HTTP range requests);
+  `rpg` reads French crop parcels from the IGN WFS like `brp`.
   Rerun it after changing the area, filters or thresholds in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch and dispatches `publish-staging`.
