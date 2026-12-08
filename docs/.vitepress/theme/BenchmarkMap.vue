@@ -18,9 +18,16 @@
       </ul>
     </div>
     <div ref="container" class="benchmark-map-canvas" role="img" :aria-label="ariaLabel" />
-    <figcaption>
-      <a :href="labelsHref">Download labels.geojson</a>
-    </figcaption>
+    <div class="benchmark-map-toolbar">
+      <VPButton
+        class="benchmark-map-download"
+        tag="a"
+        theme="alt"
+        text="labels.geojson"
+        :href="labelsHref"
+        download="labels.geojson"
+      />
+    </div>
   </figure>
 </template>
 
@@ -33,6 +40,7 @@
 // and an empty frame.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useData } from "vitepress";
+import { VPButton } from "vitepress/theme";
 import "leaflet/dist/leaflet.css";
 
 const props = defineProps({
@@ -376,9 +384,15 @@ onBeforeUnmount(() => {
   background: #aad3df;
 }
 
-.benchmark-map figcaption {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--vp-c-text-2);
+/* A download button like ProcessGraph's, right-aligned under the map. */
+.benchmark-map-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+/* A link inside the page content, which VitePress would underline. */
+.benchmark-map-download {
+  text-decoration: none;
 }
 </style>
