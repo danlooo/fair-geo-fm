@@ -178,7 +178,9 @@ function pageRelative(src) {
 onMounted(async () => {
   labelsHref.value = pageRelative(config.value.labels ?? "labels.geojson");
   L = (await import("leaflet")).default;
-  map = L.map(container.value, { preferCanvas: true, scrollWheelZoom: false });
+  // Fractional zoom so fitBounds fills the canvas instead of rounding down to
+  // the next whole zoom level, which can leave up to half the height unused.
+  map = L.map(container.value, { preferCanvas: true, scrollWheelZoom: false, zoomSnap: 0.1 });
   const year = sentinel2Year(config.value.year);
   const imagery = L.tileLayer(
     `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${year}_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg`,
