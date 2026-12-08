@@ -186,9 +186,10 @@ onMounted(async () => {
       maxZoom: 19,
       maxNativeZoom: 17,
       attribution:
-        `<a href="https://s2maps.eu">Sentinel-2 cloudless ${year}</a> by ` +
-        `<a href="https://eox.at">EOX IT Services GmbH</a> ` +
-        `(contains modified Copernicus Sentinel data ${year})`,
+        `&copy; ` +
+        `<a href="https://eox.at">EOX IT Services GmbH</a> for ` +
+        `<a href="https://s2maps.eu">Sentinel-2 cloudless ${year}</a>`
+
     },
   );
   const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -267,7 +268,7 @@ function addLocator(bounds) {
     interactive: false,
   }).addTo(locator);
   map.attributionControl.addAttribution(
-    'Locator &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   );
 }
 
