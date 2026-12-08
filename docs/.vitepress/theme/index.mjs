@@ -1,5 +1,5 @@
 import { h } from "vue";
-import DefaultTheme from "vitepress/theme";
+import DefaultTheme, { VPButton } from "vitepress/theme";
 import VersionSwitcher from "@viteplus/versions/components/version-switcher.component.vue";
 import { installVersionFallback } from "@viteplus/versions/fallback";
 import { enhanceAppWithTabs } from "vitepress-plugin-tabs/client";
@@ -43,6 +43,8 @@ export default {
     app.component("SortableTable", SortableTable);
     app.component("BenchmarkScatter", BenchmarkScatter);
     app.component("BenchmarkMap", BenchmarkMap);
+    // Toolbar buttons in page templates (e.g. models/index.md.j2).
+    app.component("VPButton", VPButton);
     installVersionFallback(router, siteData);
   },
 };

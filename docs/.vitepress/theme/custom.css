@@ -403,3 +403,17 @@
   outline-offset: 2px;
   border-radius: 2px;
 }
+/* A row of buttons under a page title (e.g. models/index.md.j2), like the
+   process graph's toolbar. Its links sit in the page content, which VitePress
+   underlines. */
+.page-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin: 16px 0;
+}
+
+.page-toolbar a.VPButton {
+  text-decoration: none;
+}

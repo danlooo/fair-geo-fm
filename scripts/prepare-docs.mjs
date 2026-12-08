@@ -311,6 +311,9 @@ function renderModelsIndex(text, source, version) {
           "collections/fair-geo-fm-models/collection.json",
         ),
       ),
+      // For a VPButton, which adds the site base but, unlike a Markdown link,
+      // not the version prefix.
+      benchmarks_url: `/${version}/benchmarks/`,
     },
     source,
   );
