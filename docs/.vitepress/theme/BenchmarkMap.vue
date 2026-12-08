@@ -156,6 +156,15 @@ function restyle() {
   });
 }
 
+// The yearly Sentinel-2 cloudless mosaic closest to the benchmark's year: EOX
+// publishes one per year since 2017.
+const SENTINEL2_YEARS = [2017, 2025];
+
+function sentinel2Year(year) {
+  const [first, last] = SENTINEL2_YEARS;
+  return Number.isInteger(year) ? Math.min(Math.max(year, first), last) : last;
+}
+
 // Resolve the labels next to the page rather than against the document base:
 // the site is served under a base path and several version folders.
 function pageRelative(src) {
@@ -170,12 +179,16 @@ onMounted(async () => {
   labelsHref.value = pageRelative(config.value.labels ?? "labels.geojson");
   L = (await import("leaflet")).default;
   map = L.map(container.value, { preferCanvas: true, scrollWheelZoom: false });
+  const year = sentinel2Year(config.value.year);
   const imagery = L.tileLayer(
-    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${year}_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg`,
     {
       maxZoom: 19,
+      maxNativeZoom: 17,
       attribution:
-        "Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+        `<a href="https://s2maps.eu">Sentinel-2 cloudless ${year}</a> by ` +
+        `<a href="https://eox.at">EOX IT Services GmbH</a> ` +
+        `(contains modified Copernicus Sentinel data ${year})`,
     },
   );
   const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -183,7 +196,7 @@ onMounted(async () => {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   });
   imagery.addTo(map);
-  L.control.layers({ Imagery: imagery, OpenStreetMap: streets }, null, { position: "topright" }).addTo(map);
+  L.control.layers({ "Sentinel-2": imagery, OpenStreetMap: streets }, null, { position: "topright" }).addTo(map);
 
   const extent = config.value.extent;
   if (extent) {

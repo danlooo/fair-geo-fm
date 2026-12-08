@@ -1713,6 +1713,7 @@ function benchmarkMap(bench) {
     field: bench.label_field,
     samples: bench.samples ?? "samples",
     extent: bench.spatial_extent ?? null,
+    year: Number.parseInt(bench.temporal_extent?.[0], 10) || null,
     tasks: (bench.tasks ?? []).map((task) => ({
       id: task.id,
       name: task.name,
