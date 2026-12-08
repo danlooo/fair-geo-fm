@@ -1,0 +1,22 @@
+{
+  "model": "tessera_v2",
+  "name": "TESSERA v2",
+  "kind": "model",
+  "file": "tessera_v2.tif",
+  "bands": 3,
+  "spatial_extent": {
+    "west": 11.55,
+    "south": 50.88,
+    "east": 11.65,
+    "north": 50.96
+  },
+  "temporal_extent": [
+    "2024-01-01",
+    "2025-01-01"
+  ],
+  "date": "2026-12-08T14:07:30Z",
+  "version": "main",
+  "commit": "ee73dcc03ea08618762ecaf7a7c194dd6ced1f3c",
+  "cdse_job_id": "j-2612081342244f28beec5d7f6f0063d1",
+  "credits": 31
+}

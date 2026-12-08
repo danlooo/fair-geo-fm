@@ -1,0 +1,22 @@
+{
+  "model": "prithvi_eo_v2",
+  "name": "Prithvi-EO-2.0",
+  "kind": "model",
+  "file": "prithvi_eo_v2.tif",
+  "bands": 3,
+  "spatial_extent": {
+    "west": 11.55,
+    "south": 50.88,
+    "east": 11.65,
+    "north": 50.96
+  },
+  "temporal_extent": [
+    "2024-01-01",
+    "2025-01-01"
+  ],
+  "date": "2026-12-08T14:01:53Z",
+  "version": "main",
+  "commit": "ee73dcc03ea08618762ecaf7a7c194dd6ced1f3c",
+  "cdse_job_id": "j-26120813422441a08feb96add0a9fc2f",
+  "credits": 7
+}
