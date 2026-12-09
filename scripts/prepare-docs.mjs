@@ -1869,6 +1869,9 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
 
   const bench = benchmarkConfigs(root).find((entry) => entry.id === id);
   const entries = benchmarkModelEntries(root, version, bench);
+  const methodsTemplate = benchmarkTemplate(root, "methods.md.j2");
+  const methods = (values) =>
+    renderTemplate(readFileSync(methodsTemplate, "utf8"), { benchmark: values }, methodsTemplate);
   const resultsTemplate = benchmarkTemplate(root, "results.md.j2");
   const results = (values) =>
     renderTemplate(readFileSync(resultsTemplate, "utf8"), { benchmark: values }, resultsTemplate);
@@ -1878,13 +1881,6 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
     const link = (source) =>
       has(`benchmarks/${id}/${source}/index.md`) ? `/benchmarks/${id}/${source}/` : modelPage(source);
     const values = benchmarkValues(bench, version, link, () => true);
-    // Only the benchmark's page describes the methods.
-    const methodsTemplate = benchmarkTemplate(root, "methods.md.j2");
-    const methods = renderTemplate(
-      readFileSync(methodsTemplate, "utf8"),
-      { benchmark: values },
-      methodsTemplate,
-    );
     return renderTemplate(
       text,
       {
@@ -1892,7 +1888,7 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
         map: benchmarkMap(bench),
         run: benchmarkRun(root, values),
         results: results(values),
-        methods,
+        methods: methods(values),
         models: entries.map((entry) => ({
           name: entry.name,
           page: `/benchmarks/${id}/${entry.model}/`,
@@ -1924,6 +1920,9 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
       },
       run: benchmarkRun(root, values),
       results: results(values),
+      // No longer on the model's page, but older versions' templates
+      // (archived refs, rendered by this script) still include it.
+      methods: methods(values),
     },
     from,
   );
