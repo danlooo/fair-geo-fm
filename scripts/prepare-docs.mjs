@@ -1869,10 +1869,6 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
 
   const bench = benchmarkConfigs(root).find((entry) => entry.id === id);
   const entries = benchmarkModelEntries(root, version, bench);
-  // The benchmark's page and each model's page both describe the methods.
-  const methodsTemplate = benchmarkTemplate(root, "methods.md.j2");
-  const methods = (values) =>
-    renderTemplate(readFileSync(methodsTemplate, "utf8"), { benchmark: values }, methodsTemplate);
   const resultsTemplate = benchmarkTemplate(root, "results.md.j2");
   const results = (values) =>
     renderTemplate(readFileSync(resultsTemplate, "utf8"), { benchmark: values }, resultsTemplate);
@@ -1882,6 +1878,13 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
     const link = (source) =>
       has(`benchmarks/${id}/${source}/index.md`) ? `/benchmarks/${id}/${source}/` : modelPage(source);
     const values = benchmarkValues(bench, version, link, () => true);
+    // Only the benchmark's page describes the methods.
+    const methodsTemplate = benchmarkTemplate(root, "methods.md.j2");
+    const methods = renderTemplate(
+      readFileSync(methodsTemplate, "utf8"),
+      { benchmark: values },
+      methodsTemplate,
+    );
     return renderTemplate(
       text,
       {
@@ -1889,7 +1892,7 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
         map: benchmarkMap(bench),
         run: benchmarkRun(root, values),
         results: results(values),
-        methods: methods(values),
+        methods,
         models: entries.map((entry) => ({
           name: entry.name,
           page: `/benchmarks/${id}/${entry.model}/`,
@@ -1915,11 +1918,12 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
         id: model,
         name: entry.name,
         page: modelPage(model) ?? "",
+        // As benchmark.page_button: a VPButton gets no version prefix.
+        page_button: modelPage(model) ? `/${version}${modelPage(model)}` : "",
         usage: entry.usage,
       },
       run: benchmarkRun(root, values),
       results: results(values),
-      methods: methods(values),
     },
     from,
   );

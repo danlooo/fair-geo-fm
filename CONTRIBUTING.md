@@ -633,9 +633,8 @@ results and shrink `spatial_extent` if a run costs more.
   - `/benchmarks/<benchmark id>/` (`benchmarks/benchmark.md.j2`): the
     benchmark's tasks, methods (`benchmarks/methods.md.j2`) and a list of its
     model pages.
-  - `/benchmarks/<benchmark id>/<model>/` (`benchmarks/model.md.j2`): the
-    model's results next to the baseline (again from `results.md.j2`), the
-    methods (repeated from the benchmark's page) and how
+  - `/benchmarks/<benchmark id>/<model>/` (`benchmarks/model.md.j2`): buttons
+    to the model's and the benchmark's pages, the model's results next to the baseline (again from `results.md.j2`) and how
     to run the classifier with it. Model pages under `/models/` are not
     changed by the benchmarks.
 

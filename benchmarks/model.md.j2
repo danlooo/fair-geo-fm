@@ -4,17 +4,16 @@ How the embeddings of {% if model.page %}[{{ model.name }}]({{ model.page }}){% 
 [{{ benchmark.name }}]({{ benchmark.page }}) benchmark, and how to run the
 benchmark's classifier with them yourself.
 
+<div class="page-toolbar">
+{% if model.page_button %}  <VPButton tag="a" theme="alt" text="Model" href="{{ model.page_button }}" />
+{% endif %}  <VPButton tag="a" theme="alt" text="Benchmark" href="{{ benchmark.page_button }}" />
+</div>
+
 ## Results
 
 {{ run }}
 
 {{ results }}
-
-The [Benchmarks](/benchmarks/) page compares all models.
-
-## Methods
-
-{{ methods }}
 
 ## Run the classifier
 
