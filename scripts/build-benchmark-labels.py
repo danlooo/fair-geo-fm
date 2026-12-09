@@ -86,7 +86,7 @@ Usage:
     uv run scripts/build-benchmark-labels.py grasslands_nl
     uv run scripts/build-benchmark-labels.py rotterdam_buildings
     uv run scripts/build-benchmark-labels.py treesatai_de
-    uv run scripts/build-benchmark-labels.py dynamic_earthnet_rw
+    uv run scripts/build-benchmark-labels.py dynamic_earthnet_ug
     uv run scripts/build-benchmark-labels.py burn_scars_us
     uv run scripts/build-benchmark-labels.py crops_fr
 

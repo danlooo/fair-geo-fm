@@ -668,6 +668,25 @@ def main() -> None:
             print(f"[{outcome.source.id}] FAILED to sample: {outcome.error}", file=sys.stderr)
             traceback.print_exc()
 
+    # A source without any out-of-fold probability at a labeled parcel (e.g.
+    # no embeddings for the area and year) fails on its own; otherwise the
+    # common parcel set below would be empty for every source.
+    for outcome in outcomes:
+        table = tables.get(outcome.source.id)
+        if table is None:
+            continue
+        predicted = any(
+            np.isfinite(
+                oof_columns(table, task["id"])
+                .loc[parcels["parcel_id"]][task_labels(task, parcels, bench).notna().to_numpy()]
+                .to_numpy()
+            ).any()
+            for task in bench["tasks"]
+        )
+        if not predicted:
+            outcome.error = "no out-of-fold probability at any labeled parcel (no data in the area?)"
+            print(f"[{outcome.source.id}] FAILED: {outcome.error}", file=sys.stderr)
+            del tables[outcome.source.id]
 
     source_entries = []
     for outcome in outcomes:
