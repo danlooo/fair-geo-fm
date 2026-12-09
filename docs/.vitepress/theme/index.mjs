@@ -17,6 +17,7 @@ import ModelFilter from "./ModelFilter.vue";
 import SortableTable from "./SortableTable.vue";
 import BenchmarkScatter from "./BenchmarkScatter.vue";
 import BenchmarkMap from "./BenchmarkMap.vue";
+import BenchmarkSites from "./BenchmarkSites.vue";
 import EmbeddingMap from "./EmbeddingMap.vue";
 
 // Also installs the components for the `::: tabs` blocks enabled in config.mjs,
@@ -44,6 +45,7 @@ export default {
     app.component("SortableTable", SortableTable);
     app.component("BenchmarkScatter", BenchmarkScatter);
     app.component("BenchmarkMap", BenchmarkMap);
+    app.component("BenchmarkSites", BenchmarkSites);
     app.component("EmbeddingMap", EmbeddingMap);
     // Toolbar buttons in page templates (e.g. models/index.md.j2).
     app.component("VPButton", VPButton);

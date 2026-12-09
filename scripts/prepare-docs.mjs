@@ -1854,6 +1854,24 @@ function benchmarkMap(bench) {
   return { data: escapeHtml(JSON.stringify(data)) };
 }
 
+// The overview's map of the benchmark areas (BenchmarkSites.vue): the center
+// of each benchmark's spatial extent, linking to its page.
+function benchmarkSites(root) {
+  const sites = benchmarkConfigs(root)
+    .filter((bench) => bench.spatial_extent)
+    .map((bench) => {
+      const { west, south, east, north } = bench.spatial_extent;
+      return {
+        id: bench.id,
+        name: bench.name ?? bench.id,
+        link: `./${bench.id}/`,
+        lat: (south + north) / 2,
+        lon: (west + east) / 2,
+      };
+    });
+  return { has_sites: sites.length > 0, data: escapeHtml(JSON.stringify(sites)) };
+}
+
 function renderBenchmarkPage(text, from, to, root, version, pages) {
   const [, id, model] = to.replace(/\/?index\.md$/, "").split("/");
   const has = (page) => pages.has(page);
@@ -1886,6 +1904,7 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
       {
         benchmarks,
         overview: benchmarkOverview(root, version, has),
+        sites: benchmarkSites(root),
         run: benchmarkRun(root, latest),
       },
       from,

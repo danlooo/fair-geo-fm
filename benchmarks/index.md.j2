@@ -18,6 +18,9 @@ embedding goes through the same simple model?
 
 ## Overview
 
+{% if sites.has_sites %}
+<BenchmarkSites data="{{ sites.data }}" />
+{% endif %}
 {% if overview.has_points %}
 <BenchmarkScatter data="{{ overview.data }}" x="credits" y="roc_auc" />
 {% endif %}
