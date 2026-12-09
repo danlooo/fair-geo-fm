@@ -1,0 +1,349 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261209T095425Z_main_dynamic_earthnet_ug",
+    "date": "2026-12-09T09:54:25Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "b9a9860962a41d8d49d868f63f7acc9945ad29d5",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/48270542411",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "dynamic_earthnet_ug",
+    "name": "Agriculture vs forest in eastern Uganda",
+    "description": "Classify 48 m grid cells of one area of DynamicEarthNet, one of the GEO-Bench-2 datasets, by their land cover, agriculture against forest and other vegetation, in a 3 x 1.5 km area of eastern Uganda east of Jinja. The labels are land-cover maps drawn on 3 m Planet images of November and December 2018; each cell takes the class that covers most of it. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+    "spatial_extent": {
+      "west": 33.4066,
+      "south": 0.3735,
+      "east": 33.4343,
+      "north": 0.3875
+    },
+    "temporal_extent": [
+      "2018-01-01",
+      "2019-01-01"
+    ],
+    "label_source": {
+      "type": "dynamic_earthnet",
+      "title": "DynamicEarthNet (GEO-Bench-2 version)",
+      "publisher": "Toker et al., TUM and Planet; GEO-Bench-2",
+      "license": "CC BY-SA 4.0",
+      "url": "https://huggingface.co/datasets/aialliance/dynamic_earthnet",
+      "parts": [
+        "https://huggingface.co/datasets/aialliance/dynamic_earthnet/resolve/b5374f7ad00aeedf8436029aab09d23362e319cd/geobench_dynamic_earthnet.0000.part.tortilla",
+        "https://huggingface.co/datasets/aialliance/dynamic_earthnet/resolve/b5374f7ad00aeedf8436029aab09d23362e319cd/geobench_dynamic_earthnet.0001.part.tortilla",
+        "https://huggingface.co/datasets/aialliance/dynamic_earthnet/resolve/b5374f7ad00aeedf8436029aab09d23362e319cd/geobench_dynamic_earthnet.0002.part.tortilla"
+      ],
+      "area_id": "4856_4087_13",
+      "classes": [
+        "impervious",
+        "agriculture",
+        "forest",
+        "wetlands",
+        "soil",
+        "water",
+        "snow"
+      ]
+    },
+    "skip_models": {},
+    "samples": "48 m grid cells",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: classifier UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 76.0,
+  "duration_seconds": 1721,
+  "tasks": [
+    {
+      "id": "agriculture",
+      "name": "Agriculture vs. forest",
+      "description": "Separate cells that are mostly agriculture from cells that are mostly forest and other vegetation. A cell takes the class that covers at least 70% of its labeled pixels; other cells are left out.",
+      "positive_class": "agriculture",
+      "negative_class": "forest and other vegetation",
+      "parcels": 1640,
+      "positives": 597,
+      "negatives": 1043,
+      "blocks": 8,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "accuracy": 0.9271,
+            "sensitivity": 0.9257,
+            "specificity": 0.9279,
+            "balanced_accuracy": 0.9268,
+            "roc_auc": 0.9679
+          },
+          "sd": {
+            "accuracy": 0.0074,
+            "sensitivity": 0.012,
+            "specificity": 0.0116,
+            "balanced_accuracy": 0.0071,
+            "roc_auc": 0.0074
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9336,
+            "sensitivity": 0.9305,
+            "specificity": 0.9354,
+            "balanced_accuracy": 0.9329,
+            "roc_auc": 0.9746
+          },
+          "sd": {
+            "accuracy": 0.0069,
+            "sensitivity": 0.0105,
+            "specificity": 0.0095,
+            "balanced_accuracy": 0.0068,
+            "roc_auc": 0.0073
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.7244,
+            "sensitivity": 0.6287,
+            "specificity": 0.7791,
+            "balanced_accuracy": 0.7039,
+            "roc_auc": 0.7527
+          },
+          "sd": {
+            "accuracy": 0.0385,
+            "sensitivity": 0.0672,
+            "specificity": 0.0738,
+            "balanced_accuracy": 0.0326,
+            "roc_auc": 0.0513
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.8646,
+            "sensitivity": 0.8548,
+            "specificity": 0.8703,
+            "balanced_accuracy": 0.8625,
+            "roc_auc": 0.9302
+          },
+          "sd": {
+            "accuracy": 0.0162,
+            "sensitivity": 0.037,
+            "specificity": 0.0206,
+            "balanced_accuracy": 0.0187,
+            "roc_auc": 0.0196
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9308,
+            "sensitivity": 0.9294,
+            "specificity": 0.9315,
+            "balanced_accuracy": 0.9305,
+            "roc_auc": 0.9719
+          },
+          "sd": {
+            "accuracy": 0.0056,
+            "sensitivity": 0.0109,
+            "specificity": 0.0104,
+            "balanced_accuracy": 0.0052,
+            "roc_auc": 0.0085
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9396,
+            "sensitivity": 0.9411,
+            "specificity": 0.9387,
+            "balanced_accuracy": 0.9399,
+            "roc_auc": 0.9787
+          },
+          "sd": {
+            "accuracy": 0.0084,
+            "sensitivity": 0.0099,
+            "specificity": 0.0131,
+            "balanced_accuracy": 0.0073,
+            "roc_auc": 0.0052
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Baseline Sentinel 2",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "accuracy": 0.9275,
+            "sensitivity": 0.9173,
+            "specificity": 0.9333,
+            "balanced_accuracy": 0.9253,
+            "roc_auc": 0.9654
+          },
+          "sd": {
+            "accuracy": 0.011,
+            "sensitivity": 0.0123,
+            "specificity": 0.0166,
+            "balanced_accuracy": 0.0098,
+            "roc_auc": 0.008
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120909255240abb004078e381b06c8",
+      "credits": 4.0,
+      "cpu": 162.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 1589760.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 134.0,
+      "job_time": 138.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612090925564f0286ddacf19ad83fc4",
+      "credits": 5.0,
+      "cpu": 345.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 5376000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 181.0,
+      "job_time": 186.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612090926064b7384d92a51aa2f44b1",
+      "credits": 14.0,
+      "cpu": 1440.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 34406400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1240.0,
+      "job_time": 1244.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120909260640ebb40c84029f5d2e27",
+      "credits": 26.0,
+      "cpu": 3354.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 73912320.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1080.0,
+      "job_time": 1094.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612090926104ff5b054d56be54cf15c",
+      "credits": 5.0,
+      "cpu": 318.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 4147200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 405.0,
+      "job_time": 426.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120909261644e59f52167b4bd4cee8",
+      "credits": 14.0,
+      "cpu": 1470.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 36802560.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1434.0,
+      "job_time": 1438.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Baseline Sentinel 2",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26120909262245d9b6aacc73a1aca468",
+      "credits": 8.0,
+      "cpu": 1278.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 14999040.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1654.0,
+      "job_time": 1659.0
+    }
+  ]
+}
