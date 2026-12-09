@@ -4,7 +4,14 @@
     <div class="benchmark-scatter-legend">
       <span id="benchmark-scatter-models" class="benchmark-scatter-legend-title">Models</span>
       <ul class="benchmark-scatter-models" aria-labelledby="benchmark-scatter-models">
-        <li v-for="entry in data.series" :key="entry.id">
+        <li
+          v-for="entry in data.series"
+          :key="entry.id"
+          @mouseenter="highlight = { series: entry.id }"
+          @mouseleave="highlight = null"
+          @focusin="highlight = { series: entry.id }"
+          @focusout="highlight = null"
+        >
           <svg class="benchmark-scatter-key" viewBox="-6 -6 12 12" aria-hidden="true">
             <circle r="4.5" :fill="colorOf(entry)" />
           </svg>
@@ -14,7 +21,14 @@
       </ul>
       <span id="benchmark-scatter-groups" class="benchmark-scatter-legend-title">Benchmarks</span>
       <ul class="benchmark-scatter-groups" aria-labelledby="benchmark-scatter-groups">
-        <li v-for="(group, index) in data.groups" :key="group.id">
+        <li
+          v-for="(group, index) in data.groups"
+          :key="group.id"
+          @mouseenter="highlight = { group: group.id }"
+          @mouseleave="highlight = null"
+          @focusin="highlight = { group: group.id }"
+          @focusout="highlight = null"
+        >
           <svg class="benchmark-scatter-key" viewBox="-7 -7 14 14" aria-hidden="true">
             <path :d="shapePath(index, 5)" />
           </svg>
@@ -97,10 +111,14 @@
         />
 
         <g
-          v-for="point in shown"
+          v-for="point in ordered"
           :key="point.key"
           class="benchmark-scatter-point"
-          :class="{ 'is-active': active?.key === point.key, 'is-muted': active && active.key !== point.key }"
+          :class="{
+            'is-active': active?.key === point.key,
+            'is-muted': active && active.key !== point.key,
+            'is-dimmed': point.dimmed,
+          }"
           :transform="`translate(${point.px} ${point.py})`"
           :tabindex="point.link ? 0 : -1"
           :role="point.link ? 'link' : undefined"
@@ -114,7 +132,7 @@
           <line
             v-if="point.ySd"
             class="benchmark-scatter-whisker"
-            :stroke="point.color"
+            :stroke="point.fill"
             x1="0"
             x2="0"
             :y1="point.ySd[0]"
@@ -123,14 +141,14 @@
           <line
             v-if="point.xSd"
             class="benchmark-scatter-whisker"
-            :stroke="point.color"
+            :stroke="point.fill"
             :x1="point.xSd[0]"
             :x2="point.xSd[1]"
             y1="0"
             y2="0"
           />
           <circle class="benchmark-scatter-hit" r="12" />
-          <path class="benchmark-scatter-mark" :d="shapePath(point.shape, 7)" :fill="point.color" />
+          <path class="benchmark-scatter-mark" :d="shapePath(point.shape, 7)" :fill="point.fill" />
         </g>
       </svg>
 
@@ -226,6 +244,9 @@ const xMetric = computed(() => METRICS.find((metric) => metric.key === xKey.valu
 const yMetric = computed(() => METRICS.find((metric) => metric.key === yKey.value));
 
 const active = ref(null);
+// Hovering a legend entry keeps that model's or benchmark's points in color
+// and grays out every other point: { series: id } or { group: id }.
+const highlight = ref(null);
 
 // The plot area is square: as wide as the page column allows, up to MAX_SIDE,
 // next to the legend (LEGEND px wide, GAP px apart, as in the CSS) unless that
@@ -363,9 +384,22 @@ const shown = computed(() =>
       color: colorOf(entry),
       shape: groupIndex.value.get(point.group) ?? 0,
       link: point.link,
+      series: point.series,
+      group: point.group,
     };
   }),
 );
+
+// Highlighted points drawn last, so the grayed-out ones never cover them.
+const ordered = computed(() => {
+  const focus = highlight.value;
+  const points = shown.value.map((point) => {
+    const dimmed =
+      !!focus && (focus.series != null ? point.series !== focus.series : point.group !== focus.group);
+    return { ...point, dimmed, fill: dimmed ? "var(--bs-dimmed)" : point.color };
+  });
+  return focus ? [...points.filter((p) => p.dimmed), ...points.filter((p) => !p.dimmed)] : points;
+});
 
 function describe(point) {
   return (
@@ -440,7 +474,8 @@ function shapePath(index, r) {
   --bs-series-6: #008a17;
   --bs-series-7: #6a4ce2;
   --bs-series-8: #ec4647;
-  --bs-baseline: #8a8a8a;
+  --bs-baseline: #000000;
+  --bs-dimmed: #d4d4d4;
   margin: 16px 0 24px;
 }
 
@@ -453,7 +488,8 @@ html.dark .benchmark-scatter {
   --bs-series-6: #0aac23;
   --bs-series-7: #9887ef;
   --bs-series-8: #eb6263;
-  --bs-baseline: #9c9c9c;
+  --bs-baseline: #ffffff;
+  --bs-dimmed: #4a4a4a;
 }
 
 /* Plot, then the legend to its right; the legend wraps below the plot when the
