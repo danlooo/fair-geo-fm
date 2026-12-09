@@ -11,17 +11,20 @@
 #     "xarray",
 # ]
 # ///
-"""Render the first three embedding dimensions of every model as a GeoTIFF.
+"""Render the first three principal components of every model's embeddings as a GeoTIFF.
 
-The home page shows them as red, green and blue on a map (EmbeddingMap.vue).
-For every model this script submits one CDSE batch job with the openEO Python
-client: the model's published process graph, rendered exactly as
-``test-models.py`` renders it, with the documented example area and year, then
-``apply_dimension`` keeping the first three bands, saved as GeoTIFF. The
-Sentinel-2 baseline (``s2_baseline``, "Baseline Sentinel 2" as on the
-Benchmarks page) is a true-color composite instead: the cloud-masked median of
-B04, B03 and B02 over the same area and year. Each source writes
-``<id>.tif`` and ``<id>.json`` (name, kind, extents, job) to ``--output-dir``.
+The home page shows PC1, PC2 and PC3 as red, green and blue on a map
+(EmbeddingMap.vue). For every model this script submits one CDSE batch job
+with the openEO Python client: the model's published process graph, rendered
+exactly as ``test-models.py`` renders it, with the documented example area and
+year, saved as GeoTIFF with all embedding dimensions. The download is reduced
+locally by a principal component analysis over its valid pixels, and only the
+first three components are kept, with the fraction of the variance each
+explains. The Sentinel-2 baseline (``s2_baseline``, "Baseline Sentinel 2" as
+on the Benchmarks page) is a true-color composite instead: the cloud-masked
+median of B04, B03 and B02 over the same area and year. Each source writes
+``<id>.tif`` and ``<id>.json`` (name, kind, extents, explained variance, job)
+to ``--output-dir``.
 
 ``.github/workflows/previews.yml`` commits these files to the orphan
 ``embedding-previews`` branch, like the benchmark results, and
@@ -53,13 +56,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
-import openeo
-import openeo.processes
 import rasterio
 from process_graphs import DEFAULT_BASE_URL, SHARED_EXAMPLES, render
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BANDS = 3
+# Valid pixels the principal component analysis is fitted on, drawn with a
+# fixed seed so that every model on the same grid uses the same pixels.
+PCA_SAMPLES = 200_000
+PCA_SEED = 1337
 BASELINE_ID = "s2_baseline"
 BASELINE_NAME = "Baseline Sentinel 2"
 BASELINE_BANDS = ["B04", "B03", "B02"]
@@ -124,15 +129,11 @@ def discover_sources(selected: list[str] | None) -> list[Source]:
 
 
 def model_cube(connection, source: Source, args):
-    """The model's example embeddings, reduced to the first three bands, and
-    the job options the model's graph declares."""
+    """The model's example embeddings, all dimensions, and the job options the
+    model's graph declares."""
     _text, graph, _url, _archive = render(source.process_dir, args.base_url, version=args.version)
     flat = test_models.substitute_parameters(graph["process_graph"], source.extents())
     cube = connection.datacube_from_flat_graph(without_save_result(flat))
-    cube = cube.apply_dimension(
-        dimension="bands",
-        process=lambda x: openeo.processes.array_create([x[i] for i in range(BANDS)]),
-    )
     return cube, graph.get("default_job_options")
 
 
@@ -161,6 +162,63 @@ def preview_cube(connection, source: Source, args):
     else:
         cube, options = model_cube(connection, source, args)
     return cube.save_result(format="GTiff"), options
+
+
+def principal_components(source: Path, target: Path) -> dict:
+    """Write the first three principal components of the embeddings in
+    ``source`` to ``target`` and return the PCA summary.
+
+    Pixels with a missing value in any dimension are left out of the fit and
+    are NaN in the output. The fit uses at most ``PCA_SAMPLES`` valid pixels,
+    drawn with ``PCA_SEED``. Each component's sign is chosen so that its
+    largest loading is positive, which keeps colors stable between renders.
+    """
+    with rasterio.open(source) as dataset:
+        data = dataset.read(masked=True).astype("float32")
+        profile = dataset.profile
+    dimensions, height, width = data.shape
+    if dimensions < BANDS:
+        raise RuntimeError(f"{source} has {dimensions} bands, need at least {BANDS}")
+    pixels = data.filled(np.nan).reshape(dimensions, -1).T
+    del data
+    valid = np.isfinite(pixels).all(axis=1)
+    if valid.sum() <= dimensions:
+        raise RuntimeError(f"{source} has only {valid.sum()} valid pixels")
+    samples = pixels[valid]
+    # Shuffle pixel positions, not valid pixels, so models on the same grid
+    # are fitted on the same pixels.
+    order = np.random.default_rng(PCA_SEED).permutation(len(pixels))
+    fit = pixels[order[valid[order]][:PCA_SAMPLES]].astype("float64")
+    mean = fit.mean(axis=0)
+    eigenvalues, eigenvectors = np.linalg.eigh(np.cov(fit - mean, rowvar=False))
+    order = np.argsort(eigenvalues)[::-1]
+    eigenvalues = np.clip(eigenvalues[order], 0, None)
+    loadings = eigenvectors[:, order[:BANDS]]
+    signs = np.sign(loadings[np.abs(loadings).argmax(axis=0), np.arange(BANDS)])
+    loadings *= np.where(signs == 0, 1, signs)
+    explained = (eigenvalues[:BANDS] / eigenvalues.sum()).tolist()
+
+    components = np.full((width * height, BANDS), np.nan, dtype="float32")
+    components[valid] = (samples - mean.astype("float32")) @ loadings.astype("float32")
+    components = components.T.reshape(BANDS, height, width)
+    profile.update(
+        count=BANDS,
+        dtype="float32",
+        nodata=np.nan,
+        compress="deflate",
+        predictor=3,
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+        interleave="pixel",
+    )
+    with rasterio.open(target, "w", **profile) as dataset:
+        dataset.write(components)
+        for band, ratio in enumerate(explained, start=1):
+            dataset.set_band_description(band, f"PC{band}")
+            dataset.update_tags(band, explained_variance=f"{ratio:.6f}")
+        dataset.update_tags(embedding_dimensions=str(dimensions))
+    return {"dimensions": dimensions, "explained_variance": [round(r, 6) for r in explained]}
 
 
 def verify(path: Path) -> None:
@@ -202,7 +260,13 @@ def run_source(source: Source, args) -> bool:
         if len(files) > 1:
             print(f"[{model}] {len(files)} GeoTIFFs (one per date); keeping {files[0].name}")
         target = args.output_dir / f"{model}.tif"
-        files[0].replace(target)
+        pca = {}
+        if source.kind == "baseline":
+            files[0].replace(target)
+        else:
+            pca = principal_components(files[0], target)
+            shares = ", ".join(f"{ratio:.1%}" for ratio in pca["explained_variance"])
+            print(f"[{model}] PC1-3 of {pca['dimensions']} dimensions explain {shares}")
         verify(target)
         statistics = test_models.job_statistics(
             job, "preview", model, wall_time=time.monotonic() - submitted
@@ -214,6 +278,7 @@ def run_source(source: Source, args) -> bool:
             "kind": source.kind,
             "file": target.name,
             "bands": BANDS,
+            **pca,
             "spatial_extent": values.get("spatial_extent"),
             "temporal_extent": values.get("temporal_extent"),
             "date": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

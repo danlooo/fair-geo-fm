@@ -19,7 +19,7 @@
 //   openeo-graph.png, favicon.svg, favicon.ico, apple-touch-icon.png
 //                             site mark, home-page image and icons, copied
 //                             from docs/.vitepress/theme/
-//   docs/public/previews/<model>.tif  first three embedding dimensions of
+//   docs/public/previews/<model>.tif  first three principal components of
 //                             every model for the home page map, from the
 //                             embedding-previews branch
 //   docs/public/vendor/openeo/  openEO ModelBuilder web component, copied from
@@ -1085,8 +1085,8 @@ function loadBenchmarkRuns() {
   return runs;
 }
 
-// The home page map (EmbeddingMap.vue) shows the first three embedding
-// dimensions of each model, rendered by scripts/render-previews.py and written
+// The home page map (EmbeddingMap.vue) shows the first three principal
+// components of each model's embeddings, rendered by scripts/render-previews.py and written
 // by .github/workflows/previews.yml as previews/<model>.{tif,json} on this
 // orphan branch, like the benchmark results. Set DOCS_EMBEDDING_PREVIEWS_DIR
 // to read them from a local directory instead; without the branch, a local
@@ -1176,6 +1176,7 @@ function embeddingPreviews(root) {
       kind: meta.kind ?? "model",
       url: `/previews/${meta.model}.tif`,
       extent: meta.spatial_extent,
+      explained_variance: meta.explained_variance ?? null,
     }));
   return {
     has_models: models.length > 0,

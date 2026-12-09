@@ -418,11 +418,12 @@ hand. Components in `docs/.vitepress/theme/` are registered globally in
   parsed as Markdown. Cells sort by their leading number, `m:ss` durations by
   seconds and other text alphabetically; `—` sorts last, and rows whose first
   cell is bold (a total) stay at the bottom.
-- `EmbeddingMap.vue` is the home page map: the first three embedding
-  dimensions of one model, chosen in a dropdown, as red, green and blue over
-  the documented example area. `scripts/render-previews.py` renders them on
-  CDSE with the openEO Python client (the model's graph, then
-  `apply_dimension` keeping three bands, saved as GeoTIFF), plus the
+- `EmbeddingMap.vue` is the home page map: the first three principal
+  components of one model's embeddings, chosen in a dropdown, as red, green
+  and blue over the documented example area, with the share of the variance
+  they explain. `scripts/render-previews.py` renders the embeddings on CDSE
+  with the openEO Python client (the model's graph, saved as GeoTIFF with all
+  dimensions), then fits the PCA locally and keeps PC1 to PC3, plus the
   Sentinel-2 baseline as a true-color yearly median (`s2_baseline`, stretched
   over all three bands together so the colors stay true); the `previews`
   workflow (run by hand, and by `publish-release` after the benchmark of a

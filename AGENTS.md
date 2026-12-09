@@ -96,7 +96,7 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/benchmark.py --benchmark grasslands_nl \
     --output-dir benchmark-output/grasslands_nl
 
-# Render the home page map's GeoTIFFs (first three embedding dimensions of
+# Render the home page map's GeoTIFFs (first three principal components of
 # every model over the example area; needs credentials), then preview them
 OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/render-previews.py --output-dir previews-output

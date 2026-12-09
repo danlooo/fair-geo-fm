@@ -1,6 +1,6 @@
 name: previews
 
-# Render the first three embedding dimensions of every model over the
+# Render the first three principal components of every model's embeddings over the
 # documented example area on CDSE (scripts/render-previews.py), and a
 # Sentinel-2 true-color baseline (s2_baseline), for the map on the home page. Like the benchmark results, the GeoTIFFs are committed as
 # previews/<model>.{tif,json} to an orphan branch, `embedding-previews`, which
@@ -174,8 +174,8 @@ jobs:
             printf '%s\n' \
               "# Embedding previews" \
               "" \
-              "Written by \`.github/workflows/previews.yml\`: the first three embedding" \
-              "dimensions of every model as \`previews/<model>.tif\`, with its metadata" \
+              "Written by \`.github/workflows/previews.yml\`: the first three principal" \
+              "components of every model's embeddings as \`previews/<model>.tif\`, with its metadata" \
               "in \`previews/<model>.json\`. Shown on the home page of the documentation" \
               "site by \`scripts/prepare-docs.mjs\`." \
               > "$worktree/README.md"

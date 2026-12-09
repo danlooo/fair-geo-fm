@@ -11,16 +11,17 @@
       Sentinel-2 true color (red, green, blue) for comparison.
     </figcaption>
     <figcaption v-else>
-      Only the first 3 embedding dimensions are shown as red, green and blue, for illustration.
-      Most of the information is not shown.
+      Principal components 1, 2 and 3 as red, green and blue<template v-if="explained">,
+        explaining {{ explained.total }} of the variance ({{ explained.parts }})</template>.
     </figcaption>
   </figure>
 </template>
 
 <script setup>
-// The first three embedding dimensions of a model as red, green and blue over
-// the documented example area, without a base map. The GeoTIFFs are rendered by
-// scripts/render-previews.py and served under /previews/ by prepare-docs.mjs.
+// The first three principal components of a model's embeddings as red, green
+// and blue over the documented example area, without a base map. The GeoTIFFs
+// are rendered by scripts/render-previews.py and served under /previews/ by
+// prepare-docs.mjs, with the share of the variance each component explains.
 // Each band is stretched between its 2nd and 98th percentile (the Sentinel-2
 // baseline's true colors share one stretch over all three bands), and the raster is
 // warped from its CRS to Web Mercator, the projection of the map.
@@ -48,8 +49,17 @@ const model = computed(() => models.value.find((entry) => entry.id === modelId.v
 const status = ref("");
 const container = ref(null);
 const ariaLabel = computed(
-  () => `First three ${model.value?.name ?? ""} embedding dimensions as red, green and blue`,
+  () => `First three principal components of ${model.value?.name ?? ""} embeddings as red, green and blue`,
 );
+const percent = (ratio) => `${Math.round(ratio * 100)}%`;
+const explained = computed(() => {
+  const ratios = model.value?.explained_variance;
+  if (!Array.isArray(ratios) || ratios.length !== 3) return null;
+  return {
+    total: percent(ratios.reduce((sum, ratio) => sum + ratio, 0)),
+    parts: ratios.map(percent).join(", "),
+  };
+});
 
 let L = null;
 let map = null;
