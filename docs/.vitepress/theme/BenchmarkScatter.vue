@@ -620,16 +620,6 @@ html.dark .benchmark-scatter {
   fill: transparent;
 }
 
-.benchmark-scatter-mark {
-  stroke: var(--vp-c-bg);
-  stroke-width: 2;
-}
-
-.benchmark-scatter-point.is-active .benchmark-scatter-mark,
-.benchmark-scatter-point:focus-visible .benchmark-scatter-mark {
-  stroke: var(--vp-c-text-1);
-}
-
 .benchmark-scatter-whisker {
   stroke-width: 2;
   stroke-linecap: round;
