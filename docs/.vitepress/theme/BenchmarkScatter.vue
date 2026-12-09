@@ -177,6 +177,7 @@
 
     <figcaption>
       Whiskers span ± one standard deviation over the label draws.
+      Hover on a model or benchmark at the legend to highlight them.
       <template v-if="missing > 0">
         {{ missing }} point{{ missing === 1 ? "" : "s" }} without both values
         {{ missing === 1 ? "is" : "are" }} not shown.
