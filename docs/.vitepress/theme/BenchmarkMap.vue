@@ -225,7 +225,7 @@ onMounted(async () => {
   addLocator(extent ? L.latLngBounds([extent.south, extent.west], [extent.north, extent.east]) : layer?.getBounds());
 });
 
-// Inset world map in the bottom-left corner with a dot where the benchmark
+// Inset map of the surrounding continent in the bottom-left corner with a dot where the benchmark
 // area is. It shares the bottom-right corner with the attribution, which the
 // stylesheet stretches to the full width: Leaflet stacks a later control above
 // the earlier ones of its corner, so the inset always sits on top of the
@@ -252,15 +252,20 @@ function addLocator(bounds) {
     keyboard: false,
     touchZoom: false,
     zoomSnap: 0,
+    // Keeps the view from running past the poles; longitude wraps freely.
+    maxBounds: [[-85, -540], [85, 540]],
+    maxBoundsViscosity: 1,
   });
-  // The whole world is narrower than one 256 px tile: let Leaflet scale the
-  // zoom-0 tile down rather than hide the layer below zoom 0.
+  // About a region of a continent: the world at about 4 times the inset's
+  // width, centered on the benchmark area. Leaflet scales the nearest tiles
+  // rather than hide the layer between whole zoom levels.
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     minZoom: -2,
     minNativeZoom: 0,
-    maxZoom: 0,
+    maxNativeZoom: 2,
+    maxZoom: 2,
   }).addTo(locator);
-  locator.setView([20, 0], Math.log2(div.clientWidth / 256));
+  locator.setView(bounds.getCenter(), Math.log2((div.clientWidth / 256) * 2 * 1.2 * 1.3 * 1.3));
   L.circleMarker(bounds.getCenter(), {
     radius: 4,
     color: "#ffffff",
