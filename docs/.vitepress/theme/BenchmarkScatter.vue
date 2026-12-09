@@ -592,7 +592,7 @@ html.dark .benchmark-scatter {
 
 .benchmark-scatter-baseline {
   stroke: var(--vp-c-text-3);
-  stroke-width: 1;
+  stroke-width: 2;
 }
 
 .benchmark-scatter-ticks text {
