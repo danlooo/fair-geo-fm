@@ -36,3 +36,10 @@ benchmark's classifier process, with the same runtimes as the benchmark:
 - [{{ model.name }}]({{ model.page }})
 {% endfor %}
 {% endif %}
+{% if benchmark.links %}
+## Links
+
+{% for link in benchmark.links %}
+- [{{ link.name }}]({{ link.url }}){% if link.note %} ({{ link.note }}){% endif %}
+{% endfor %}
+{% endif %}

@@ -631,8 +631,9 @@ results and shrink `spatial_extent` if a run costs more.
     benchmarks run together for one ref), and one results section per
     benchmark, each rendered from `benchmarks/results.md.j2`.
   - `/benchmarks/<benchmark id>/` (`benchmarks/benchmark.md.j2`): the
-    benchmark's tasks, methods (`benchmarks/methods.md.j2`) and a list of its
-    model pages.
+    benchmark's tasks, methods (`benchmarks/methods.md.j2`), a list of its
+    model pages and links to GEO-Bench-2 (when its description or
+    `label_source` names it) and to the `label_source` `url`.
   - `/benchmarks/<benchmark id>/<model>/` (`benchmarks/model.md.j2`): buttons
     to the model's and the benchmark's pages, the model's results next to the baseline (again from `results.md.j2`) and how
     to run the classifier with it. Model pages under `/models/` are not

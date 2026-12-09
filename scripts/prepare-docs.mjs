@@ -1680,6 +1680,30 @@ function benchmarkModelEntries(root, version, bench) {
   return entries;
 }
 
+const GEO_BENCH_2_LINKS = [
+  { name: "GEO-Bench-2 paper", url: "https://arxiv.org/abs/2511.15658", note: "" },
+  { name: "GEO-Bench-2 code", url: "https://github.com/The-AI-Alliance/GEO-Bench-2", note: "" },
+];
+
+// The benchmark page's links, from its config.json: GEO-Bench-2 for a
+// benchmark adopted from it (its description or label source names it), then
+// the label source.
+function benchmarkLinks(bench) {
+  const source = bench.label_source ?? {};
+  const mentions = [bench.description, source.title, source.publisher].some((text) =>
+    /GEO-Bench-2/.test(text ?? ""),
+  );
+  const links = mentions ? [...GEO_BENCH_2_LINKS] : [];
+  if (/^https:\/\//.test(source.url ?? "")) {
+    links.push({
+      name: prose(source.title ?? source.url),
+      url: source.url,
+      note: [source.publisher, source.license].filter(Boolean).map(prose).join(", "),
+    });
+  }
+  return links;
+}
+
 // Values every benchmark template gets for one benchmark: its config, its
 // pages and the selected run, restricted to the sources `include` accepts.
 function benchmarkValues(bench, version, sourceLink, include) {
@@ -1695,6 +1719,7 @@ function benchmarkValues(bench, version, sourceLink, include) {
       name: prose(task.name),
       description: prose(task.description),
     })),
+    links: benchmarkLinks(bench),
     ...benchmarkTemplateValues(benchmarkRunsFor(version, bench.id), sourceLink, include),
   };
 }
