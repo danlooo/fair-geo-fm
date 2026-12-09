@@ -20,9 +20,9 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-09T13:34:14Z",
-  "version": "main",
+  "date": "2026-12-09T19:42:41Z",
+  "version": "v0.6",
   "commit": "18b4d6feb36dd55b98e55b038a1eb960d3ae2d63",
-  "cdse_job_id": "j-26120913181541cc81f393863f7e940c",
-  "credits": 32
+  "cdse_job_id": "j-2612091916314d548a562c2f79c06d0d",
+  "credits": 38
 }
