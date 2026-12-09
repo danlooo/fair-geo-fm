@@ -4,6 +4,12 @@
   "kind": "model",
   "file": "prithvi_eo_v2.tif",
   "bands": 3,
+  "dimensions": 768,
+  "explained_variance": [
+    0.250617,
+    0.103968,
+    0.049218
+  ],
   "spatial_extent": {
     "west": 11.55,
     "south": 50.88,
@@ -14,9 +20,9 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-08T15:44:53Z",
+  "date": "2026-12-09T13:55:39Z",
   "version": "main",
-  "commit": "59749d8370f8057623d615bff1c343ce80e2764b",
-  "cdse_job_id": "j-2612081454114e38be61246f83abff8a",
-  "credits": 8
+  "commit": "18b4d6feb36dd55b98e55b038a1eb960d3ae2d63",
+  "cdse_job_id": "j-2612091318154e1a95ea3675be658c1b",
+  "credits": 13
 }

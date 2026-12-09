@@ -4,6 +4,12 @@
   "kind": "model",
   "file": "alphaearth.tif",
   "bands": 3,
+  "dimensions": 64,
+  "explained_variance": [
+    0.267548,
+    0.209526,
+    0.102847
+  ],
   "spatial_extent": {
     "west": 11.55,
     "south": 50.88,
@@ -14,9 +20,9 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-08T15:50:52Z",
+  "date": "2026-12-09T13:35:36Z",
   "version": "main",
-  "commit": "59749d8370f8057623d615bff1c343ce80e2764b",
-  "cdse_job_id": "j-26120814541543f2a4257a811446d77a",
+  "commit": "18b4d6feb36dd55b98e55b038a1eb960d3ae2d63",
+  "cdse_job_id": "j-2612091318194a2db704b3c8fc968f0d",
   "credits": 4
 }

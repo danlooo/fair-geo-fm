@@ -4,6 +4,12 @@
   "kind": "model",
   "file": "terramind_v1_tiny.tif",
   "bands": 3,
+  "dimensions": 192,
+  "explained_variance": [
+    0.206497,
+    0.107704,
+    0.072301
+  ],
   "spatial_extent": {
     "west": 11.55,
     "south": 50.88,
@@ -14,9 +20,9 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-08T15:38:10Z",
+  "date": "2026-12-09T13:37:01Z",
   "version": "main",
-  "commit": "59749d8370f8057623d615bff1c343ce80e2764b",
-  "cdse_job_id": "j-2612081454114b3ca50a6e2be559a5af",
-  "credits": 42
+  "commit": "18b4d6feb36dd55b98e55b038a1eb960d3ae2d63",
+  "cdse_job_id": "j-261209131815484f9d89017b9cef4a0b",
+  "credits": 25
 }

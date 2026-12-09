@@ -4,6 +4,12 @@
   "kind": "model",
   "file": "tessera_v2.tif",
   "bands": 3,
+  "dimensions": 128,
+  "explained_variance": [
+    0.246808,
+    0.216002,
+    0.070826
+  ],
   "spatial_extent": {
     "west": 11.55,
     "south": 50.88,
@@ -14,9 +20,9 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-08T15:49:17Z",
+  "date": "2026-12-09T13:34:14Z",
   "version": "main",
-  "commit": "59749d8370f8057623d615bff1c343ce80e2764b",
-  "cdse_job_id": "j-26120814541142abb4e9ad35d9921c14",
-  "credits": 31
+  "commit": "18b4d6feb36dd55b98e55b038a1eb960d3ae2d63",
+  "cdse_job_id": "j-26120913181541cc81f393863f7e940c",
+  "credits": 32
 }

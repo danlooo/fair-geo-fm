@@ -4,6 +4,12 @@
   "kind": "model",
   "file": "olmoearth_v1_3.tif",
   "bands": 3,
+  "dimensions": 128,
+  "explained_variance": [
+    0.277311,
+    0.17326,
+    0.088101
+  ],
   "spatial_extent": {
     "west": 11.55,
     "south": 50.88,
@@ -14,9 +20,9 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-08T15:28:09Z",
+  "date": "2026-12-09T13:37:41Z",
   "version": "main",
-  "commit": "59749d8370f8057623d615bff1c343ce80e2764b",
-  "cdse_job_id": "j-261208145411484abc0457dae887d845",
-  "credits": 5
+  "commit": "18b4d6feb36dd55b98e55b038a1eb960d3ae2d63",
+  "cdse_job_id": "j-26120913182040f1a146bb9dc7d91016",
+  "credits": 4
 }
