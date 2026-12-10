@@ -9,6 +9,7 @@ name: publish-release
 #   https://zenodo.org/records/<record-id>/files/models/<model>/process_graph.json
 #   https://zenodo.org/records/<record-id>/files/models/<model>/udf.py
 #   https://zenodo.org/records/<record-id>/files/models/<model>/README.md
+#   https://zenodo.org/records/<record-id>/files/models/<model>/CITATION.cff
 #   https://zenodo.org/records/<record-id>/files/runtimes/<runtime>.zip
 #   https://zenodo.org/records/<record-id>/files/weights/terramind_v1_tiny.zip
 #   https://zenodo.org/records/<record-id>/files/stac/catalog.json
@@ -134,6 +135,10 @@ jobs:
     # Protect the record space with required reviewers, like the old publish
     # environment: releases are never automatic.
     environment: release
+    permissions:
+      # Attach the per-model CITATION files to the GitHub release.
+      contents: write
+      actions: write
     env:
       VERSION: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -199,6 +204,7 @@ jobs:
               weights/tessera_v2.json
 
       - name: Upload to Zenodo
+        id: zenodo
         env:
           ZENODO_ACCESS_TOKEN: ${{ secrets.ZENODO_ACCESS_TOKEN }}
           ZENODO_API_URL: ${{ vars.ZENODO_API_URL || 'https://zenodo.org/api' }}
@@ -220,6 +226,30 @@ jobs:
             args+=(--dry-run)
           fi
           uv run scripts/publish-release.py "${args[@]}"
+
+      - name: Attach CITATION files to the GitHub release
+        # One <model>.cff per model, the same content as the record's
+        # models/<model>/CITATION.cff. The NFDI4Earth Knowledge Hub harvests
+        # https://github.com/<repo>/releases/latest/download/<model>.cff, which
+        # GitHub resolves to the latest release (scripts/citation.py).
+        if: >-
+          github.event_name == 'release' ||
+          (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOI: ${{ steps.zenodo.outputs.doi }}
+          FILES_URL: ${{ steps.zenodo.outputs.files_url }}
+          CREATORS: '${{ github.event_name == ''workflow_dispatch'' && inputs.creators || ''[{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'' }}'
+        run: |
+          set -euo pipefail
+          uv run scripts/build-citation.py \
+            --version "$VERSION" \
+            --doi "$DOI" \
+            --base-url "$FILES_URL" \
+            --creators-json "$CREATORS" \
+            --assets-dir "$RUNNER_TEMP/citation"
+          gh release upload "$VERSION" "$RUNNER_TEMP"/citation/*.cff \
+            --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Rebuild the documentation site
         # The docs build resolves a released tag to its Zenodo version record,

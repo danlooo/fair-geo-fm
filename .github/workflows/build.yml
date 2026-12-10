@@ -78,6 +78,11 @@ jobs:
         # than in the release workflow.
         run: uv run scripts/build-stac.py --check
 
+      - name: Render and validate the CITATION files
+        # One CITATION.cff per model, checked against the CFF 1.2.0 schema and
+        # the fields the NFDI4Earth Knowledge Hub harvester reads.
+        run: uv run scripts/build-citation.py --check
+
   model-weights:
     runs-on: ubuntu-latest
     timeout-minutes: 90

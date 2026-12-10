@@ -275,6 +275,45 @@ Items describe models, not embedding products: a frozen-embedding Collection
 belongs in a separate embedding catalog and links back to the model Item with
 `emb:encoder_model`.
 
+## Citation metadata
+
+Every model directory with a `process_graph.json.j2` also gets a
+`CITATION.cff` ([Citation File Format](https://citation-file-format.github.io/)
+1.2.0), rendered by `scripts/build-citation.py` from `config.json` and
+`stac.json`, like the STAC Item. It is generated, never committed:
+
+    uv run scripts/build-citation.py --check     # validate only (CI)
+    uv run scripts/build-citation.py             # write models/*/CITATION.cff (staging)
+
+`publish-staging.yml` renders the staging files and `prepare-docs.mjs` serves
+them at `https://danlooo.github.io/fair-geo-fm/main/models/<model>/CITATION.cff`
+(no release version or version DOI, overwritten on every deployment), which is
+enough to test a Knowledge Hub harvest before a release.
+
+The file describes this repository's openEO process for the model: the title
+is the display name with ` (fair-geo-fm)`, the abstract is the `description`
+followed by the model properties, the license and keywords come from
+`stac.json` (a non-SPDX `license` such as `other` becomes `license-url`, taken
+from the `links` entry whose title names the license), and the model's paper
+is a `references` entry built from `publication` and the DOI in `stac.json`
+`publications`. `repository-artifact` is the model's published
+`process_graph.json`, rendered with the same base URL as the graph itself: the
+staging Pages URL, or the release's Zenodo record files URL. A release adds
+`version`, `date-released` and the version DOI; every render cites the concept DOI.
+
+The files exist for the [NFDI4Earth Knowledge Hub](https://knowledgehub.nfdi4earth.de/):
+the project's pilot repository lists each model in its `nfdi4earth-meta.yaml`
+as a `SoftwareSourceCode` outcome whose `citationFile` is
+`https://github.com/danlooo/fair-geo-fm/releases/latest/download/<model>.cff`,
+and the Knowledge Hub harvester turns it into one software record per model.
+That record's identifier is derived from `repository-code`
+(`https://github.com/danlooo/fair-geo-fm/tree/main/models/<model>`), so this
+URL is deliberately not pinned to a tag: it must stay the same across releases,
+or each release would create a new record. A new major model version is a new
+directory and therefore a new record. Validation checks the CFF schema and what
+the harvester needs on top of it (`repository-code`, and `type`, `title` and
+`authors` on every reference).
+
 ## Runtimes
 
 - Shared dependency archives live in `runtimes/`, never inside a process
@@ -442,8 +481,8 @@ Two publication targets share one layout, selected by a base URL:
 
 | Target | Base URL | Contents |
 | --- | --- | --- |
-| Staging (`publish-staging`) | `https://danlooo.github.io/fair-geo-fm/main` | docs site, process graphs, runtime archives, STAC catalog |
-| Release (`publish-release`) | `https://zenodo.org/records/<record-id>/files` | process graphs, UDFs, model READMEs, runtime archives, STAC catalog, full source archive |
+| Staging (`publish-staging`) | `https://danlooo.github.io/fair-geo-fm/main` | docs site, process graphs, runtime archives, STAC catalog, `CITATION.cff` files |
+| Release (`publish-release`) | `https://zenodo.org/records/<record-id>/files` | process graphs, UDFs, model READMEs and `CITATION.cff` files, runtime archives, STAC catalog, full source archive |
 
 The staging target is rebuilt automatically after every successful push build.
 Nothing is published unless the `build` workflow succeeded for the commit, so a
@@ -462,8 +501,8 @@ benchmarks the models.
   that does not match `runtimes/`; it renders each model page from the shared
   `models/model.md.j2` as well, so a broken template fails before the docs or
   release pipeline sees it. It also builds the STAC catalog into a temporary
-  directory, so an invalid `stac.json` or missing weights URL fails the build.
-  It also
+  directory, so an invalid `stac.json` or missing weights URL fails the build,
+  and validates every model's `CITATION.cff`. It also
   builds each `runtimes/*/requirements.txt` into a deterministic
   `dependencies.zip`, smoke-tests the imports on the pinned Python version,
   writes `checksums.sha256`, and uploads all of it as the `dependency-archives`
@@ -524,7 +563,10 @@ deleted (HTTP 410), the script starts a new root record and reports its concept
 DOI; update `CONCEPT_DOI` in `scripts/process_graphs.py`, `DOCS_ZENODO_CONCEPT_ID`
 in `scripts/prepare-docs.mjs`, the **`ZENODO_CONCEPT_DOI`** repository variable
 and the DOI badge in `README.md` to it. Each
-model contributes its rendered `process_graph.json`, `udf.py` and `README.md`;
+model contributes its rendered `process_graph.json`, `udf.py`, `README.md` and
+`CITATION.cff`; after publishing, the workflow also attaches the same
+`CITATION.cff` files to the GitHub release as `<model>.cff` (see
+[Citation metadata](#citation-metadata));
 the UDF is also embedded in the graph, and `config.json` / `stac.json` stay in
 the source archive. The README's code samples link to the
 record's own graph while its documentation link points at the versioned Pages

@@ -678,6 +678,30 @@ function writeThemeAssets() {
 // git-ignored build output), so ref worktrees never contain one. Like the
 // process graphs, the staging catalog is served at the fixed /main/ path and
 // replaced on every deployment; released catalogs live in the Zenodo record.
+// Rendered CITATION.cff files (scripts/build-citation.py) are git-ignored like
+// the process graphs, so serve the checkout's copies at the fixed /main/ path:
+// /main/models/<model>/CITATION.cff. Releases publish theirs on Zenodo and as
+// GitHub release assets instead.
+function writeStagingCitations() {
+  const models = join(repoRoot, "models");
+  if (!existsSync(models)) return;
+  let count = 0;
+  for (const entry of readdirSync(models, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const source = join(models, entry.name, "CITATION.cff");
+    if (!existsSync(source)) continue;
+    const target = join(publicDir, "main", "models", entry.name, "CITATION.cff");
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(source, target);
+    count += 1;
+  }
+  if (count > 0) {
+    console.log(
+      `prepare-docs: wrote ${count} staging CITATION.cff file(s) under docs/public/main`,
+    );
+  }
+}
+
 function writeStagingStac() {
   const source = join(repoRoot, "stac");
   if (!existsSync(source)) return;
@@ -2296,6 +2320,7 @@ if (!withArchives) {
   writeRuntimeAssets();
   writeWeightAssets();
   writeStagingStac();
+  writeStagingCitations();
   writeVueComponents();
   writeFontAwesome();
   writeThemeAssets();
@@ -2347,6 +2372,7 @@ writeBenchmarkGraphs();
 writeRuntimeAssets();
 writeWeightAssets();
 writeStagingStac();
+writeStagingCitations();
 writeVueComponents();
 writeFontAwesome();
 writeThemeAssets();

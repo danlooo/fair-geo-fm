@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["geopandas", "jinja2", "pyogrio", "requests", "shapely"]
+# dependencies = [
+#     "cffconvert==2.0.0", "geopandas", "jinja2", "pyogrio", "pyyaml",
+#     "requests", "shapely",
+# ]
 # ///
 """Upload a model release (process graphs and runtimes) to Zenodo.
 
@@ -10,6 +13,7 @@ Zenodo records can hold many files, which is what the published layout needs:
     https://zenodo.org/records/<record-id>/files/models/tessera_v2/process_graph.json
     https://zenodo.org/records/<record-id>/files/models/tessera_v2/udf.py
     https://zenodo.org/records/<record-id>/files/models/tessera_v2/README.md
+    https://zenodo.org/records/<record-id>/files/models/tessera_v2/CITATION.cff
     https://zenodo.org/records/<record-id>/files/benchmarks/<id>/process_graph.json
     https://zenodo.org/records/<record-id>/files/runtimes/py311-onnx.zip
     https://zenodo.org/records/<record-id>/files/weights/terramind_v1_tiny.zip
@@ -69,6 +73,7 @@ from typing import Callable
 import requests
 
 import benchmark_classifier
+import citation
 from process_graphs import (
     CONCEPT_DOI,
     SITE_BASE_URL,
@@ -85,7 +90,7 @@ from process_graphs import (
 from stac_catalog import build_catalog, write_catalog
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_CREATORS = [{"name": "Loos, Daniel", "orcid": "0000-0002-4024-4443"}]
+DEFAULT_CREATORS = citation.DEFAULT_CREATORS
 # Concept (root) DOI of the fair-geo-fm record. Every release is published as a
 # new version of this record, so this DOI always resolves to the latest version.
 # Defined in scripts/process_graphs.py, which also renders the model READMEs.
@@ -336,6 +341,7 @@ def stage_files(
     version: str,
     doi: str,
     *,
+    creators: list[dict] | None = None,
     stac_link_href: Callable[[str], str] | None = None,
 ) -> list[tuple[str, Path]]:
     """Render graphs and collect code/runtime/source/STAC files as (key, path).
@@ -408,6 +414,25 @@ def stage_files(
         readme_target.write_text(readme_text, encoding="utf-8")
         print(f"rendered {readme_target_url} -> {readme_target.relative_to(staging)}")
         staged.append((readme_target.relative_to(staging).as_posix(), readme_target))
+
+        # The model's citation metadata, harvested by the NFDI4Earth Knowledge
+        # Hub from the GitHub release asset of the same content (see
+        # scripts/citation.py and publish-release.yml).
+        cff_text = citation.render(
+            process_dir,
+            base_url=base_url,
+            version=version,
+            doi=doi,
+            creators=creators,
+            date_released=date.today().isoformat(),
+        )
+        problems = citation.validate(cff_text, f"{process_dir.name}/{citation.CITATION_FILE}")
+        if problems:
+            raise SystemExit("\n".join(problems))
+        cff_target = target.parent / citation.CITATION_FILE
+        cff_target.write_text(cff_text, encoding="utf-8")
+        print(f"rendered {cff_target.relative_to(staging)}")
+        staged.append((cff_target.relative_to(staging).as_posix(), cff_target))
 
     # Every benchmark's classifier process, which the benchmark pages of this
     # version run after any model's embeddings (scripts/benchmark_classifier.py).
@@ -816,6 +841,7 @@ def main() -> None:
                 staging,
                 args.version,
                 doi,
+                creators=creators,
                 stac_link_href=lambda path: api_file_content_url(
                     api, record_id, f"stac/{path}"
                 ),
@@ -880,6 +906,9 @@ def main() -> None:
                 "concept_doi": concept_doi,
                 "deposition_id": record_id,
                 "record_url": record_url,
+                # Base URL the record's files (and process graphs) live under;
+                # build-citation.py --base-url renders the release assets with it.
+                "files_url": base_url,
             }
         )
     except ApiError as error:

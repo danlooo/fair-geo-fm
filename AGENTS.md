@@ -43,6 +43,9 @@ A model directory with a `process_graph.json.j2` contains:
   `weights/`) and optionally `weights_archive_path` (extraction alias).
 - `stac.json` — the MLM/processing/scientific fields that cannot be derived.
 - `process_graph.json` — **generated**, git-ignored. Never edit by hand.
+- `CITATION.cff` — **generated** from `config.json` and `stac.json` by
+  `scripts/build-citation.py`, git-ignored. Harvested by the NFDI4Earth
+  Knowledge Hub from the GitHub release asset `<model>.cff`.
 
 ## Commands
 
@@ -58,6 +61,11 @@ uv run scripts/build-process-graph.py models/<model> --check
 # Generate or validate the STAC catalog (writes to stac/, git-ignored)
 uv run scripts/build-stac.py
 uv run scripts/build-stac.py --check
+
+# Render or validate every model's CITATION.cff (CFF 1.2.0 schema plus the
+# fields the NFDI4Earth Knowledge Hub harvester needs)
+uv run scripts/build-citation.py
+uv run scripts/build-citation.py --check
 
 # Build a UDF dependency archive (git-ignored output)
 uv run scripts/create-python-dependency-archive.py \
@@ -132,7 +140,7 @@ without them, validate with the `--check` commands above.
 
 | Edit this | Never edit this |
 | --- | --- |
-| `models/*/process_graph.json.j2` | `models/*/process_graph.json` |
+| `models/*/process_graph.json.j2` | `models/*/process_graph.json`, `models/*/CITATION.cff` |
 | `models/*/config.json` | anything under `stac/` |
 | `models/*/stac.json` | `runtimes/*/dependencies.zip` |
 | `models/model.md.j2`, `models/index.md.j2` | `models/*/index.md` (rendered) |
@@ -178,8 +186,11 @@ The build rejects most of these, so a violation fails CI rather than shipping:
 
 - `uv run …` uses each script's inline dependencies; there is no repository
   `pyproject.toml`.
-- Validate before committing: the two `--check` commands above cover graphs and
-  STAC without network access or credentials.
+- Validate before committing: the `--check` commands above cover graphs, STAC
+  and CITATION files without network access or credentials.
+- The `repository-code` URL in `CITATION.cff` is the model's stable Knowledge
+  Hub identifier and intentionally points at `main`, an exception to pinning
+  external URLs; do not change it per release.
 - Published URLs are immutable once released; staging URLs are overwritten on
   every deployment and are for pre-release checks only.
 - Details on naming, `config.json` fields, STAC mapping, templates, versioning
