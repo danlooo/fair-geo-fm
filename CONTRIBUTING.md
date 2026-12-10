@@ -676,7 +676,10 @@ results and shrink `spatial_extent` if a run costs more.
   land cover over the months of `label_years`, and `burn_scars` a grid of one
   HLS Burn Scars sample as burned or unburned (both read only the label
   GeoTIFFs of the GEO-Bench-2 `.tortilla` files, over HTTP range requests);
-  `rpg` reads French crop parcels from the IGN WFS like `brp`.
+  `rpg` reads French crop parcels from the IGN WFS like `brp`;
+  `metsakeskus` averages the 16 m forest resource grid of the Finnish Forest
+  Centre (WFS `label_source.wfs`) over `grid_size_m` blocks (`value_field`,
+  stem volume by default), keeping only blocks whose cells all have a value.
   Rerun it after changing the area, filters or thresholds in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch and dispatches `publish-staging`.

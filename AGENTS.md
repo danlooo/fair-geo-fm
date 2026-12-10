@@ -112,7 +112,8 @@ npm run dev    # previews-output/ is used while there is no embedding-previews b
 
 # Rebuild a benchmark's labels after changing benchmarks/<id>/config.json
 # (label_source.type picks the builder: brp or rpg crop parcels, 3dbag grid
-# cells, treesatai forest patches, dynamic_earthnet or burn_scars grid cells;
+# cells, treesatai forest patches, dynamic_earthnet or burn_scars grid cells,
+# metsakeskus forest grid blocks;
 # rotterdam_buildings_regression and _binary_classification share the cells)
 uv run scripts/build-benchmark-labels.py grasslands_nl
 

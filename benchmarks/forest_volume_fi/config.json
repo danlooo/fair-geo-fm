@@ -1,0 +1,44 @@
+{
+  "name": "Forest growing stock in central Finland",
+  "description": "Estimate the stem volume of boreal forest in 80 m blocks in a 4 x 4 km area of central Finland. Like BioMassters, whose biomass reference comes from the same airborne laser scanning inventory of the Finnish Forest Centre but has no coordinates, the labels come from that inventory: its open 16 m grid, inventoried in 2024, averaged over the blocks.",
+  "type": "regression",
+  "spatial_extent": {
+    "west": 24.461,
+    "south": 62.482,
+    "east": 24.539,
+    "north": 62.518
+  },
+  "temporal_extent": [
+    "2024-01-01",
+    "2025-01-01"
+  ],
+  "projection": 32635,
+  "labels": "labels.geojson",
+  "label_field": "volume_m3_ha",
+  "samples": "80 m forest blocks",
+  "label_source": {
+    "type": "metsakeskus",
+    "title": "Forest resource grid data (hila), Finnish Forest Centre",
+    "publisher": "Finnish Forest Centre (Suomen metsäkeskus)",
+    "license": "CC BY 4.0",
+    "url": "https://www.metsakeskus.fi/sites/default/files/document/tietotuotekuvaus-hila-aineisto.pdf",
+    "wfs": "https://avoin.metsakeskus.fi/rajapinnat/v2/gridcell/ows",
+    "layer": "v2:gridcell"
+  },
+  "value_field": "VOLUME",
+  "grid_size_m": 80,
+  "tasks": [
+    {
+      "id": "volume",
+      "name": "Stem volume",
+      "description": "Estimate the stem volume of all trees per hectare of each block, the mean over its 25 grid cells. Blocks with any cell outside the forest inventory (fields, water, built-up land) are left out.",
+      "unit": "m³/ha"
+    }
+  ],
+  "interior_buffer_m": 0,
+  "block_size_m": 1000,
+  "folds": 5,
+  "train_fraction": 0.2,
+  "label_draws": 20,
+  "seed": 0
+}

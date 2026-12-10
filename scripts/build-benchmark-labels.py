@@ -38,6 +38,18 @@ Reads ``benchmarks/<id>/config.json`` and writes ``benchmarks/<id>/labels.geojso
     The 3D BAG tiles covering the area are found in the release's tile index
     (``label_source.tile_index``) and downloaded from ``label_source.tile_url``.
 
+``metsakeskus``
+    Square blocks of ``grid_size_m`` (a multiple of the 16 m grid) from the
+    open forest resource grid of the Finnish Forest Centre (Suomen
+    metsäkeskus), read from its WFS (``label_source.wfs``, layer
+    ``label_source.layer``) in 1 km tiles. The grid's tree data come from
+    airborne laser scanning calibrated with field plots, the inventory
+    BioMassters took its biomass reference from. A cell's value is its
+    ``value_field`` (stem volume in m³/ha by default), 0 for a cell of forest
+    land in open regeneration (development class ``A0``) without one; a block
+    is kept only when every one of its cells has a value, and takes their
+    mean.
+
 ``treesatai``
     The 60 m patches of the TreeSatAI Benchmark Archive (also one of the
     GEO-Bench-2 datasets) that lie completely inside the benchmark area and
@@ -94,6 +106,7 @@ Usage:
     uv run scripts/build-benchmark-labels.py dynamic_earthnet_ug
     uv run scripts/build-benchmark-labels.py burn_scars_us
     uv run scripts/build-benchmark-labels.py crops_fr
+    uv run scripts/build-benchmark-labels.py forest_volume_fi
 
     # From a local copy of the source instead of the remote file
     uv run scripts/build-benchmark-labels.py grasslands_nl \\
@@ -140,7 +153,8 @@ def main() -> None:
         help=(
             "local copy of the label source to read instead of the remote one: "
             "the BRP GeoPackage (or GeoParquet), a 3D BAG GeoPackage covering the area, "
-            "or a directory with the extracted TreeSatAI geojson.zip and labels.zip"
+            "a directory with the extracted TreeSatAI geojson.zip and labels.zip, "
+            "or a GeoJSON/GeoPackage of Finnish Forest Centre grid cells"
         ),
     )
     args = parser.parse_args()
@@ -163,6 +177,7 @@ def main() -> None:
         "dynamic_earthnet": build_dynamic_earthnet,
         "burn_scars": build_burn_scars,
         "rpg": build_rpg,
+        "metsakeskus": build_metsakeskus,
     }
     source_type = bench["label_source"].get("type")
     if source_type not in builders:
@@ -553,6 +568,91 @@ def build_rpg(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDa
     parcels = parcels[parcels["area_ha"] >= float(bench["min_area_ha"])]
     parcels = stable_ids(parcels, "p")
     return parcels[["parcel_id", "code_cultu", "code_group", "area_ha", "geometry"]]
+
+
+# The Finnish Forest Centre grid: 16 m cells in ETRS-TM35FIN, aligned to
+# multiples of 16 m.
+TM35FIN = 3067
+FOREST_CELL_M = 16
+
+
+def read_metsakeskus(bench: dict, bounds: tuple, source: str | None) -> gpd.GeoDataFrame:
+    """Grid cells intersecting ``bounds`` (TM35FIN), from the WFS in 1 km
+    tiles and pages, or from a local copy."""
+    if source:
+        return gpd.read_file(source).to_crs(TM35FIN)
+    label_source = bench["label_source"]
+    west, south, east, north = bounds
+    frames = []
+    page = 2000
+    for x in np.arange(math.floor(west / 1000) * 1000, east, 1000):
+        for y in np.arange(math.floor(south / 1000) * 1000, north, 1000):
+            start = 0
+            while True:
+                query = urllib.parse.urlencode(
+                    {
+                        "SERVICE": "WFS",
+                        "VERSION": "2.0.0",
+                        "REQUEST": "GetFeature",
+                        "TYPENAMES": label_source["layer"],
+                        "OUTPUTFORMAT": "application/json",
+                        "SRSNAME": f"EPSG:{TM35FIN}",
+                        "BBOX": f"{x},{y},{x + 1000},{y + 1000},EPSG:{TM35FIN}",
+                        "SORTBY": "GRIDCELLID",
+                        "COUNT": page,
+                        "STARTINDEX": start,
+                    }
+                )
+                with urllib.request.urlopen(f"{label_source['wfs']}?{query}", timeout=300) as response:
+                    chunk = gpd.read_file(io.BytesIO(response.read()))
+                frames.append(chunk)
+                if len(chunk) < page:
+                    break
+                start += page
+    cells = pd.concat(frames, ignore_index=True).drop_duplicates("GRIDCELLID")
+    return gpd.GeoDataFrame(cells, geometry="geometry").set_crs(TM35FIN, allow_override=True)
+
+
+def build_metsakeskus(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
+    """Blocks of the Finnish Forest Centre grid labeled with their mean
+    stem volume."""
+    size = float(bench["grid_size_m"])
+    if size % FOREST_CELL_M:
+        raise SystemExit(f"grid_size_m must be a multiple of {FOREST_CELL_M} m")
+    bounds = area.to_crs(TM35FIN).total_bounds
+    cells = read_metsakeskus(bench, bounds, source)
+    print(f"read {len(cells)} grid cells around the area")
+
+    field = bench.get("value_field", "VOLUME")
+    value = pd.to_numeric(cells[field], errors="coerce")
+    clear_cut = (cells["DEVELOPMENTCLASS"] == "A0") & (cells["MAINGROUP"] == 1)
+    cells["value"] = value.where(value.notna() | ~clear_cut, 0.0)
+    corner = cells.geometry.bounds
+    cells["column"] = np.floor((corner["minx"] + FOREST_CELL_M / 2) / size).astype(int)
+    cells["row"] = np.floor((corner["miny"] + FOREST_CELL_M / 2) / size).astype(int)
+
+    per_block = int(size // FOREST_CELL_M) ** 2
+    blocks = cells.groupby(["column", "row"]).agg(
+        cells=("value", "size"),
+        valued=("value", "count"),
+        value=("value", "mean"),
+        tree_data_date=("TREEDATADATE", "max"),
+    )
+    blocks = blocks[(blocks["cells"] == per_block) & (blocks["valued"] == per_block)].reset_index()
+    blocks = gpd.GeoDataFrame(
+        blocks,
+        geometry=[
+            box(c * size, r * size, (c + 1) * size, (r + 1) * size)
+            for c, r in zip(blocks["column"], blocks["row"])
+        ],
+        crs=TM35FIN,
+    )
+    inside = area.to_crs(TM35FIN).iloc[0]
+    blocks = blocks[blocks.within(inside)].copy()
+    blocks[bench["label_field"]] = blocks["value"].round(1)
+    blocks["tree_data_date"] = blocks["tree_data_date"].astype(str).str[:10]
+    blocks = stable_ids(blocks, "b")
+    return blocks[["parcel_id", bench["label_field"], "tree_data_date", "geometry"]]
 
 
 if __name__ == "__main__":
