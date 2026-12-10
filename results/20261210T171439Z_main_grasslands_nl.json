@@ -1,0 +1,335 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261210T171439Z_main_grasslands_nl",
+    "date": "2026-12-10T17:14:39Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "d156b0d9c93f6fa5efe3b572af649a1d17336ffd",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/48566048886",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "grasslands_nl",
+    "name": "Permanent vs temporary grassland in the Netherlands",
+    "description": "Classify permanent against temporary grassland on the parcels of the Dutch crop register (BRP) 2024 in a 4 x 4 km area of De Peel, Noord-Brabant.",
+    "type": "binary_classification",
+    "spatial_extent": {
+      "west": 5.812,
+      "south": 51.442,
+      "east": 5.87,
+      "north": 51.478
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "type": "brp",
+      "title": "Basisregistratie Gewaspercelen (BRP) 2024, definitief",
+      "publisher": "RVO via PDOK",
+      "license": "Public Domain Mark 1.0",
+      "url": "https://service.pdok.nl/rvo/gewaspercelen/atom/downloads/brpgewaspercelen_definitief_2024.gpkg"
+    },
+    "skip_models": {},
+    "samples": "agricultural parcels",
+    "interior_buffer_m": 10,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels, drawn per class; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 98.0,
+  "duration_seconds": 1833,
+  "tasks": [
+    {
+      "id": "grassland",
+      "name": "Permanent vs. temporary grassland",
+      "description": "Separate permanent grassland from temporary grassland, which is ploughed and resown as part of a crop rotation. Both are grass, so they differ mainly in management and history rather than in what grows.",
+      "positive_class": "permanent grassland",
+      "negative_class": "temporary grassland",
+      "parcels": 130,
+      "positives": 62,
+      "negatives": 68,
+      "blocks": 19,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "accuracy": 0.6373,
+            "sensitivity": 0.6315,
+            "specificity": 0.6426,
+            "balanced_accuracy": 0.637,
+            "roc_auc": 0.6683
+          },
+          "sd": {
+            "accuracy": 0.0413,
+            "sensitivity": 0.0619,
+            "specificity": 0.0929,
+            "balanced_accuracy": 0.0398,
+            "roc_auc": 0.0547
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.7619,
+            "sensitivity": 0.7524,
+            "specificity": 0.7706,
+            "balanced_accuracy": 0.7615,
+            "roc_auc": 0.8046
+          },
+          "sd": {
+            "accuracy": 0.034,
+            "sensitivity": 0.0343,
+            "specificity": 0.0612,
+            "balanced_accuracy": 0.0331,
+            "roc_auc": 0.0456
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.5262,
+            "sensitivity": 0.4629,
+            "specificity": 0.5838,
+            "balanced_accuracy": 0.5234,
+            "roc_auc": 0.5396
+          },
+          "sd": {
+            "accuracy": 0.0399,
+            "sensitivity": 0.1321,
+            "specificity": 0.0989,
+            "balanced_accuracy": 0.0418,
+            "roc_auc": 0.0657
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.5285,
+            "sensitivity": 0.4774,
+            "specificity": 0.575,
+            "balanced_accuracy": 0.5262,
+            "roc_auc": 0.5247
+          },
+          "sd": {
+            "accuracy": 0.0545,
+            "sensitivity": 0.0757,
+            "specificity": 0.0996,
+            "balanced_accuracy": 0.0535,
+            "roc_auc": 0.0567
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.6869,
+            "sensitivity": 0.7016,
+            "specificity": 0.6735,
+            "balanced_accuracy": 0.6876,
+            "roc_auc": 0.7214
+          },
+          "sd": {
+            "accuracy": 0.0593,
+            "sensitivity": 0.0754,
+            "specificity": 0.1013,
+            "balanced_accuracy": 0.0583,
+            "roc_auc": 0.0621
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.7104,
+            "sensitivity": 0.7274,
+            "specificity": 0.6949,
+            "balanced_accuracy": 0.7111,
+            "roc_auc": 0.7375
+          },
+          "sd": {
+            "accuracy": 0.0325,
+            "sensitivity": 0.0647,
+            "specificity": 0.0824,
+            "balanced_accuracy": 0.0314,
+            "roc_auc": 0.0397
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Baseline Sentinel 2",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "accuracy": 0.5838,
+            "sensitivity": 0.6089,
+            "specificity": 0.561,
+            "balanced_accuracy": 0.585,
+            "roc_auc": 0.603
+          },
+          "sd": {
+            "accuracy": 0.0475,
+            "sensitivity": 0.0629,
+            "specificity": 0.0877,
+            "balanced_accuracy": 0.0465,
+            "roc_auc": 0.0511
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121016441140a2a7a0d7f6eb1f4aae",
+      "credits": 5.0,
+      "cpu": 354.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 3555840.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 213.0,
+      "job_time": 218.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612101644154909867c4599e51c8258",
+      "credits": 7.0,
+      "cpu": 654.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 11366400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 213.0,
+      "job_time": 219.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121016442440f0b5bf378abb999651",
+      "credits": 20.0,
+      "cpu": 1974.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 56586240.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1329.0,
+      "job_time": 1334.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121016442546d1ac2d3833e27ed594",
+      "credits": 38.0,
+      "cpu": 5061.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 112619520.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1111.0,
+      "job_time": 1117.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612101644304562a2d8c4be4a245516",
+      "credits": 5.0,
+      "cpu": 366.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 6144000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1287.0,
+      "job_time": 1291.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612101644354b839754629448d57b9b",
+      "credits": 16.0,
+      "cpu": 1749.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 44267520.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1653.0,
+      "job_time": 1658.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Baseline Sentinel 2",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612101644414404ba2d30cd248722f0",
+      "credits": 7.0,
+      "cpu": 1098.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 12003840.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1760.0,
+      "job_time": 1765.0
+    }
+  ]
+}
