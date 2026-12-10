@@ -149,16 +149,46 @@
 }
 
 /**
- * Model pages embed the interactive process graph. A slightly wider content
- * column gives it more room than the 688 px default while still leaving space
- * for the outline aside (content + 32 px gap + 224 px aside < 1104 px).
- * The doubled class raises specificity above the scoped default rule.
+ * Doc pages are wider than the VitePress defaults by the width of the
+ * "On this page" aside (224 px + 32 px gap), so the content column grows
+ * instead of sharing the page with it. The .Layout prefix and doubled classes
+ * raise specificity above the scoped default rules.
  */
+:root {
+  --doc-aside-width: 256px;
+}
+
+.Layout .VPDoc.has-aside .content-container.content-container {
+  max-width: calc(688px + var(--doc-aside-width));
+}
+
+@media (min-width: 960px) {
+  .Layout .VPDoc:not(.has-sidebar) .container.container {
+    max-width: calc(992px + var(--doc-aside-width));
+  }
+
+  .Layout .VPDoc:not(.has-sidebar) .content.content {
+    max-width: calc(752px + var(--doc-aside-width));
+  }
+}
+
+@media (min-width: 1440px) {
+  .Layout .VPDoc:not(.has-sidebar) .container.container {
+    max-width: calc(1104px + var(--doc-aside-width));
+  }
+
+  .Layout .VPDoc:not(.has-sidebar) .content.content {
+    max-width: calc(784px + var(--doc-aside-width));
+  }
+}
+
+/* Model and benchmark pages (process graph, wide tables) get a further
+   144 px on top. */
 .model-page .VPDoc:not(.has-sidebar) .content.content,
 .model-page .VPDoc.has-aside .content-container.content-container,
 .benchmark-page .VPDoc:not(.has-sidebar) .content.content,
 .benchmark-page .VPDoc.has-aside .content-container.content-container {
-  max-width: 832px;
+  max-width: calc(832px + var(--doc-aside-width));
 }
 
 /* Benchmark tables: compact, so seven numeric columns fit next to the aside;
