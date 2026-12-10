@@ -1,8 +1,12 @@
 # {{ model.name }} on {{ benchmark.name }}
 
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem;">
+  <Badge text="{{ benchmark.type_name }}" type="info" style="font-size: inherit; line-height: inherit;" />
+</div>
+
 How the embeddings of {% if model.page %}[{{ model.name }}]({{ model.page }}){% endif %}{% if not model.page %}{{ model.name }}{% endif %} perform on the
 [{{ benchmark.name }}]({{ benchmark.page }}) benchmark, and how to run the
-benchmark's classifier with them yourself.
+benchmark's {{ benchmark.probe }} with them yourself.
 
 <div class="page-toolbar">
 {% if model.page_button %}  <VPButton tag="a" theme="alt" text="Model" href="{{ model.page_button }}" />
@@ -15,15 +19,16 @@ benchmark's classifier with them yourself.
 
 {{ results }}
 
-## Run the classifier
+## Run the {{ benchmark.probe }}
 
-Classify the benchmark area yourself. The examples run the model's published
-embedding process and the benchmark's classifier process, both of this
-version, with the same runtimes as the benchmark. The classifier trains on
-every labeled polygon and returns the probability of each task's positive class
-per pixel; it does not compute the performance metrics. Customize the
-embedding process, or pass your own cube as the classifier's `data`, to try
-other inputs on the same labels.
+Map the benchmark area yourself. The examples run the model's published
+embedding process and the benchmark's {{ benchmark.probe }} process, both of
+this version, with the same runtimes as the benchmark. The
+{{ benchmark.probe }} trains on every labeled polygon and returns per pixel
+{% if benchmark.is_classification %}the probability of each task's positive class{% endif %}{% if benchmark.is_regression %}the predicted target of each task{% endif %};
+it does not compute the performance metrics. Customize the embedding process,
+or pass your own cube as the {{ benchmark.probe }}'s `data`, to try other
+inputs on the same labels.
 
 {{ model.usage }}
 

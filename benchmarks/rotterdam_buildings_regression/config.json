@@ -1,0 +1,48 @@
+{
+  "name": "Building height in Rotterdam",
+  "description": "Estimate the mean height of the buildings in 50 m grid cells from the 3D BAG in a 4 x 4 km area of central Rotterdam (Centrum, Kop van Zuid, Kralingen and Feijenoord). The cells are those of the high-rise vs low-rise benchmark, including the mid-rise cells it leaves out. Building height is a 3D property that a 10 m image shows only indirectly, through shadows, facades and radar double bounce.",
+  "type": "regression",
+  "spatial_extent": {
+    "west": 4.45,
+    "south": 51.89,
+    "east": 4.51,
+    "north": 51.926
+  },
+  "temporal_extent": [
+    "2024-01-01",
+    "2025-01-01"
+  ],
+  "projection": 32631,
+  "labels": "labels.geojson",
+  "label_field": "height_m",
+  "samples": "50 m grid cells",
+  "label_source": {
+    "type": "3dbag",
+    "title": "3DBAG v2025.09.03",
+    "publisher": "3D geoinformation group, TU Delft, and 3DGI",
+    "license": "CC BY 4.0",
+    "url": "https://data.3dbag.nl/v20250903/metadata.json",
+    "tile_index": "https://data.3dbag.nl/v20250903/tile_index.fgb",
+    "tile_url": "https://data.3dbag.nl/v20250903/tiles/{tile_id}/{tile_name}.gpkg.gz"
+  },
+  "height_layer": "lod12_2d",
+  "height_field": "b3_h_70p",
+  "ground_layer": "pand",
+  "ground_field": "b3_h_maaiveld",
+  "grid_size_m": 50,
+  "min_built_fraction": 0.15,
+  "tasks": [
+    {
+      "id": "height",
+      "name": "Mean building height",
+      "description": "Estimate the mean height of the buildings in each cell, weighted by footprint area, in meters. Cells with less than 15% of their area built are left out.",
+      "unit": "m"
+    }
+  ],
+  "interior_buffer_m": 0,
+  "block_size_m": 1000,
+  "folds": 5,
+  "train_fraction": 0.2,
+  "label_draws": 20,
+  "seed": 0
+}

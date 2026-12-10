@@ -619,23 +619,34 @@ batch job, all in parallel, over the area in `benchmarks/<id>/config.json`:
    job's `udf-dependency-archives` as `#sklearn_deps`), averages the embedding
    over each parcel of `benchmarks/<id>/labels.geojson`, and runs the same linear
    probe for every source: median imputation, standardization and a
-   class-balanced L2 logistic regression. It cross-validates the probe over
+   class-balanced L2 logistic regression (binary classification) or an L2
+   (ridge) linear regression (regression). It cross-validates the probe over
    spatial blocks, training on only `train_fraction` of each fold's training
-   parcels, and repeats that `label_draws` times with different draws (the
-   same for every source) because one draw of so few labels is noisy;
-4. `save_result` of, per task, a probability map from a model fitted on all
-   parcels and one band per draw with each parcel's out-of-fold probability.
+   parcels, drawn per class or per quantile bin of the target, and repeats
+   that `label_draws` times with different draws (the same for every source)
+   because one draw of so few labels is noisy;
+4. `save_result` of, per task, a probability (or prediction) map from a model
+   fitted on all parcels and one band per draw with each parcel's out-of-fold
+   prediction.
 
-The script reads the out-of-fold bands at the parcels and reports accuracy,
-sensitivity, specificity, balanced accuracy and ROC AUC as the mean and
-standard deviation over the draws, plus each job's CDSE usage. "Parcels" in
-the code are any labeled polygons: crop parcels in `grasslands_nl`, grid
-cells in `rotterdam_buildings`. The config names the column of
-`labels.geojson` that holds the class (`label_field`, e.g. `gewascode` or
-`height_class`) and how the methods describe the polygons (`samples`, e.g.
-`"agricultural parcels"`). Its `tasks` are binary splits of the polygons by
-that column: `positive_values` and optionally `negative_values` (without
-them, every other polygon is negative). Adding a task only needs values;
+The script reads the out-of-fold bands at the parcels and reports, as the
+mean and standard deviation over the draws, accuracy, sensitivity,
+specificity, balanced accuracy and ROC AUC for a binary classification, or
+RMSE, R², Spearman's ρ and Pearson's r for a regression, plus each job's CDSE
+usage. "Parcels" in the code are any labeled polygons: crop parcels in
+`grasslands_nl`, grid cells in `rotterdam_buildings_binary_classification`.
+The config's `type` is `binary_classification` or `regression`; the site
+shows it as a badge on the benchmark's pages and filters the overview chart
+by it. The config names the column of `labels.geojson` that holds the class
+or target (`label_field`, e.g. `gewascode`, `height_class` or `height_m`) and
+how the methods describe the polygons (`samples`, e.g. `"agricultural
+parcels"`). A binary classification's `tasks` are binary splits of the
+polygons by that column: `positive_values` and optionally `negative_values`
+(without them, every other polygon is negative), with `positive_class` and
+`negative_class` naming them. A regression's tasks take the column's numeric
+value as their target, with an optional `unit` (e.g. `"m"`) for the RMSE and
+the map. A renamed benchmark lists its earlier ids in `former_ids`, so the
+site keeps showing its earlier runs. Adding a task only needs values;
 changing the area needs new labels and must keep it inside one
 `apply_neighborhood` window (the UDF fails if it sees only part of the
 polygons). Every labeled polygon is inlined into the published classifier
@@ -656,7 +667,8 @@ results and shrink `spatial_extent` if a run costs more.
   selects the builder: `brp` extracts crop parcels from the Dutch crop
   register (`categories`, `interior_buffer_m`, `min_area_ha`); `3dbag` labels
   a `grid_size_m` grid from 3D BAG building heights (`height_field`,
-  `ground_field`, `min_built_fraction`, `high_rise_min_m`, `low_rise_max_m`);
+  `ground_field`, `min_built_fraction`, and for a classification
+  `high_rise_min_m` and `low_rise_max_m`);
   `treesatai` takes the 60 m forest patches of the TreeSatAI archive (a
   GEO-Bench-2 dataset) by leaf type of their main genus (`label_years`,
   `min_purity`), keeping the purest of overlapping patches;
@@ -704,7 +716,8 @@ results and shrink `spatial_extent` if a run costs more.
 #### The classifier process
 
 Steps 2 and 3 are a published openEO process of their own,
-`<benchmark id>_classifier` (e.g. `grasslands_nl_classifier`), rendered by
+`<benchmark id>_classifier` (e.g. `grasslands_nl_classifier`), or
+`<benchmark id>_regressor` for a regression, rendered by
 `uv run scripts/build-benchmark-classifier.py` from
 `benchmarks/process_graph.json.j2` with the UDF and the labeled parcels
 inlined and the `py311-sklearn` runtime in its `default_job_options`. It is
@@ -712,10 +725,11 @@ published at `<base>/benchmarks/<benchmark id>/process_graph.json` next to the
 model graphs (staging and Zenodo), rendered locally to the git-ignored file at
 the same path. The benchmark renders the same template with
 `evaluate` set in the UDF context; the published process leaves it unset, so
-it trains on every labeled parcel and returns only `<task>_probability`, with
-no out-of-fold bands and no metrics.
+it trains on every labeled parcel and returns only `<task>_probability` (or
+`<task>_prediction` for a regression), with no out-of-fold bands and no
+metrics.
 
-The "Run the classifier" section of each model's benchmark page
+The "Run the classifier" ("Run the regressor") section of each model's benchmark page
 (`/benchmarks/<benchmark id>/<model>/`) has Web editor, Python and R tabs
 rendered from `benchmarks/usage.md.j2`: the model's embedding process as one namespaced node,
 the classifier process as another, and `save_result`. The R client cannot use

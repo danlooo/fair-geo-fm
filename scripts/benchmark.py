@@ -20,8 +20,10 @@
 
 The area, year and tasks are described by ``benchmarks/<id>/config.json`` and
 the labeled parcels (with their crop codes) in ``benchmarks/<id>/labels.geojson`` (see
-``scripts/build-benchmark-labels.py``). Every task is a binary split of those
-parcels by crop code.
+``scripts/build-benchmark-labels.py``). A benchmark's ``type`` says what its
+tasks are: in a ``binary_classification`` every task is a binary split of
+those parcels by a label value (e.g. a crop code), in a ``regression`` every
+task estimates a numeric target per parcel (e.g. building height).
 
 For every source this script submits one CDSE batch job that does all of the
 modelling:
@@ -35,21 +37,23 @@ modelling:
    ``apply_neighborhood`` with the classifier UDF ``benchmarks/udf.py`` over
    one window covering the whole area. The UDF runs scikit-learn from the
    ``py311-sklearn`` runtime archive: it averages the embedding per parcel,
-   cross-validates a logistic regression over spatial blocks ``label_draws``
-   times (each time training on ``train_fraction`` of every fold's training
-   parcels) and fits a final model on all parcels;
-3. ``save_result`` of the probability map and of one band per draw with each
-   parcel's out-of-fold probability.
+   cross-validates a logistic (classification) or ridge (regression)
+   regression over spatial blocks ``label_draws`` times (each time training
+   on ``train_fraction`` of every fold's training parcels, drawn per class or
+   per quantile bin of the target) and fits a final model on all parcels;
+3. ``save_result`` of the probability (or prediction) map and of one band per
+   draw with each parcel's out-of-fold prediction.
 
 The job options are the model's, plus the classifier's runtime archive, as
 the published usage examples pass them (see ``scripts/benchmark_classifier.py``).
 
 All jobs run in parallel. This script then reads the out-of-fold bands at the
-parcels and computes, per task (positive class = the task's
+parcels and computes, per task, the mean and standard deviation over the
+draws of: for a classification (positive class = the task's
 ``positive_class``), accuracy, sensitivity (recall of the positive class),
-specificity (recall of the negative class), balanced accuracy and ROC AUC as
-the mean and standard deviation over the draws. All sources are scored on the
-same parcels. ``results.json`` also records the credits, CPU, memory,
+specificity (recall of the negative class), balanced accuracy and ROC AUC;
+for a regression, RMSE, R², Spearman's ρ and Pearson's r. All sources are
+scored on the same parcels. ``results.json`` also records the credits, CPU, memory,
 processing time and wall time each CDSE job used.
 
 Authentication works as in ``test-models.py`` (OIDC client credentials):
@@ -64,7 +68,7 @@ Usage:
         --output-dir benchmark-output/grasslands_nl
 
     # Only some models (the baseline always runs unless --no-baseline)
-    uv run scripts/benchmark.py --benchmark rotterdam_buildings \\
+    uv run scripts/benchmark.py --benchmark rotterdam_buildings_regression \\
         --model alphaearth --model tessera_v1
 
     # Re-evaluate rasters downloaded by an earlier run without using credits
@@ -100,6 +104,7 @@ import xarray as xr
 from affine import Affine
 from benchmark_classifier import (
     attach,
+    is_regression,
     load_benchmark,
     merge_job_options,
     spatial_blocks,
@@ -108,7 +113,8 @@ from benchmark_classifier import (
 from benchmark_classifier import render as render_classifier
 from process_graphs import DEFAULT_BASE_URL, render
 from pyproj import CRS
-from sklearn.metrics import roc_auc_score
+from scipy.stats import pearsonr, spearmanr
+from sklearn.metrics import r2_score, roc_auc_score
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -136,7 +142,8 @@ BASELINE_BANDS = ["B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B11",
 # SCL classes masked before compositing: no data, saturated, cloud shadow,
 # cloud medium/high probability, thin cirrus, snow.
 BASELINE_MASKED_SCL = [0, 1, 3, 8, 9, 10, 11]
-METRICS = ["accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc"]
+CLASSIFICATION_METRICS = ["accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc"]
+REGRESSION_METRICS = ["rmse", "r2", "spearman", "pearson"]
 SPATIAL_DIMENSIONS = {"x", "y", "lon", "lat"}
 
 
@@ -456,22 +463,40 @@ def scores(y: np.ndarray, probability: np.ndarray) -> dict[str, float]:
     }
 
 
-def oof_metrics(oof: pd.DataFrame, y: np.ndarray) -> dict:
+def regression_scores(y: np.ndarray, prediction: np.ndarray) -> dict[str, float]:
+    """RMSE (in the target's unit), R² and the rank and linear correlation of
+    the predictions with the targets."""
+    constant = np.ptp(prediction) == 0 or np.ptp(y) == 0
+    return {
+        "rmse": float(np.sqrt(np.mean((prediction - y) ** 2))),
+        "r2": float(r2_score(y, prediction)),
+        "spearman": np.nan if constant else float(spearmanr(y, prediction).statistic),
+        "pearson": np.nan if constant else float(pearsonr(y, prediction).statistic),
+    }
+
+
+def oof_metrics(oof: pd.DataFrame, y: np.ndarray, regression: bool = False) -> dict:
     """Mean and standard deviation of every metric over the label draws.
 
     ``oof`` holds one column per draw with each parcel's out-of-fold
-    probability, as the classifier UDF wrote it in openEO. Draw ``d`` used the
-    same training parcels for every source, so the sources stay comparable.
+    prediction (the probability of the positive class, or the target), as the
+    UDF wrote it in openEO. Draw ``d`` used the same training parcels for
+    every source, so the sources stay comparable.
     """
-    per_draw = [scores(y, oof[column].to_numpy()) for column in oof.columns]
+    score, names = (
+        (regression_scores, REGRESSION_METRICS)
+        if regression
+        else (scores, CLASSIFICATION_METRICS)
+    )
+    per_draw = [score(y, oof[column].to_numpy()) for column in oof.columns]
     return {
         "metrics": {
             name: round(float(np.nanmean([s[name] for s in per_draw])), 4)
-            for name in METRICS
+            for name in names
         },
         "sd": {
             name: round(float(np.nanstd([s[name] for s in per_draw])), 4)
-            for name in METRICS
+            for name in names
         },
         "draws": len(per_draw),
     }
@@ -610,6 +635,7 @@ def main() -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     bench, parcels = load_benchmark(args.benchmark)
+    regression = is_regression(bench)
     sources = discover_sources(args.models, baseline=not args.no_baseline)
     # Models that cannot run on this benchmark, with the reason (e.g. no
     # precomputed embeddings for its area and year).
@@ -647,8 +673,9 @@ def main() -> None:
         outcomes = [future.result() for future in futures]
     print(f"all jobs done after {time.monotonic() - started:.0f}s")
 
-    # Each result holds, per task, the probability map and one band per label
-    # draw with every parcel's out-of-fold probability, all computed in openEO.
+    # Each result holds, per task, the probability (or prediction) map and one
+    # band per label draw with every parcel's out-of-fold prediction, all
+    # computed in openEO.
     # Read those bands at the parcels (constant over a parcel's pixels).
     predictions_dir = args.output_dir / "predictions"
     predictions_dir.mkdir(exist_ok=True)
@@ -659,7 +686,11 @@ def main() -> None:
         try:
             table = parcel_features(outcome.raster, parcels)
             # Band names of cubes with a time step carry a "_<step>" suffix.
-            table = table.drop(columns=[c for c in table.columns if "_probability" in c])
+            table = table.drop(
+                columns=[
+                    c for c in table.columns if "_probability" in c or "_prediction" in c
+                ]
+            )
             table.to_csv(predictions_dir / f"{outcome.source.id}.csv.gz")
             tables[outcome.source.id] = table
             print(f"[{outcome.source.id}] {table.shape[1]} out-of-fold bands")
@@ -668,7 +699,7 @@ def main() -> None:
             print(f"[{outcome.source.id}] FAILED to sample: {outcome.error}", file=sys.stderr)
             traceback.print_exc()
 
-    # A source without any out-of-fold probability at a labeled parcel (e.g.
+    # A source without any out-of-fold prediction at a labeled parcel (e.g.
     # no embeddings for the area and year) fails on its own; otherwise the
     # common parcel set below would be empty for every source.
     for outcome in outcomes:
@@ -684,7 +715,7 @@ def main() -> None:
             for task in bench["tasks"]
         )
         if not predicted:
-            outcome.error = "no out-of-fold probability at any labeled parcel (no data in the area?)"
+            outcome.error = "no out-of-fold prediction at any labeled parcel (no data in the area?)"
             print(f"[{outcome.source.id}] FAILED: {outcome.error}", file=sys.stderr)
             del tables[outcome.source.id]
 
@@ -722,17 +753,22 @@ def main() -> None:
     for task in bench["tasks"]:
         labels = task_labels(task, parcels, bench)
         # Score every source on the same parcels: those with an out-of-fold
-        # probability in every draw of every source.
+        # prediction in every draw of every source.
         selected = labels.notna().to_numpy().copy()
         for table in tables.values():
             oof = oof_columns(table, task["id"]).loc[parcels["parcel_id"]].to_numpy()
             selected &= np.isfinite(oof).all(axis=1)
         evaluated = parcels[selected].reset_index(drop=True)
-        y = labels[selected].to_numpy(dtype=int)
+        y = labels[selected].to_numpy(dtype=float if regression else int)
         groups = spatial_blocks(evaluated, bench)
+        summary = (
+            f"mean {y.mean():.2f} ± {y.std():.2f} {task.get('unit', '')}".rstrip()
+            if regression
+            else f"{int(y.sum())} {task['positive_class']}"
+        )
         print(
-            f"[{task['id']}] {len(evaluated)} parcels ({int(y.sum())} "
-            f"{task['positive_class']}) in {len(set(groups))} spatial blocks"
+            f"[{task['id']}] {len(evaluated)} parcels ({summary}) "
+            f"in {len(set(groups))} spatial blocks"
         )
         results = []
         for entry in source_entries:
@@ -747,7 +783,7 @@ def main() -> None:
                 try:
                     oof = oof_columns(tables[entry["id"]], task["id"]).loc[evaluated["parcel_id"]]
                     result["features"] = entry["dimensions"]
-                    result.update(oof_metrics(oof, y))
+                    result.update(oof_metrics(oof, y, regression))
                     result["status"] = "ok"
                     print(f"[{task['id']}/{entry['id']}] {result['metrics']}")
                 except Exception as error:  # noqa: BLE001
@@ -759,20 +795,32 @@ def main() -> None:
                     )
                     traceback.print_exc()
             results.append(result)
-        task_entries.append(
-            {
-                "id": task["id"],
-                "name": task["name"],
-                "description": task["description"],
-                "positive_class": task["positive_class"],
-                "negative_class": task["negative_class"],
-                "parcels": len(evaluated),
-                "positives": int(y.sum()),
-                "negatives": int(len(y) - y.sum()),
-                "blocks": len(set(groups)),
-                "results": results,
-            }
-        )
+        entry = {
+            "id": task["id"],
+            "name": task["name"],
+            "description": task["description"],
+        }
+        if regression:
+            entry.update(
+                {
+                    "unit": task.get("unit", ""),
+                    "parcels": len(evaluated),
+                    "target_mean": round(float(y.mean()), 4),
+                    "target_sd": round(float(y.std()), 4),
+                }
+            )
+        else:
+            entry.update(
+                {
+                    "positive_class": task["positive_class"],
+                    "negative_class": task["negative_class"],
+                    "parcels": len(evaluated),
+                    "positives": int(y.sum()),
+                    "negatives": int(len(y) - y.sum()),
+                }
+            )
+        entry.update({"blocks": len(set(groups)), "results": results})
+        task_entries.append(entry)
 
     credits = [entry["credits"] for entry in source_entries if entry["credits"] is not None]
     document = {
@@ -782,6 +830,7 @@ def main() -> None:
             "id": bench["id"],
             "name": bench["name"],
             "description": bench["description"],
+            "type": bench["type"],
             "spatial_extent": bench["spatial_extent"],
             "temporal_extent": bench["temporal_extent"],
             "label_source": bench["label_source"],
@@ -794,10 +843,17 @@ def main() -> None:
             "label_draws": bench.get("label_draws", 1),
         },
         "classifier": (
-            "in openEO: classifier UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression "
-            "(class-balanced, C from an inner cross-validation), trained on "
-            f"{bench.get('train_fraction', 1.0):.0%} of each fold's training parcels; "
-            f"outer cross-validation over {bench['folds']} folds of "
+            "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and "
+            + (
+                "L2 (ridge) linear regression (alpha from an inner cross-validation), trained on "
+                f"{bench.get('train_fraction', 1.0):.0%} of each fold's training parcels, "
+                "drawn per quantile bin of the target; "
+                if regression
+                else "L2 logistic regression (class-balanced, C from an inner cross-validation), "
+                f"trained on {bench.get('train_fraction', 1.0):.0%} of each fold's training "
+                "parcels, drawn per class; "
+            )
+            + f"outer cross-validation over {bench['folds']} folds of "
             f"{bench['block_size_m']} m spatial blocks, repeated with "
             f"{bench.get('label_draws', 1)} random draws of the training parcels"
         ),

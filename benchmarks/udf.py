@@ -1,4 +1,4 @@
-"""openEO UDF: train and evaluate a logistic regression on embeddings.
+"""openEO UDF: train and evaluate a linear probe on embeddings.
 
 The benchmark's classifier process (``benchmarks/process_graph.json.j2``)
 runs this UDF after any model's embedding process (or the Sentinel-2
@@ -8,25 +8,30 @@ call sees every labeled parcel. scikit-learn comes from the ``py311-sklearn``
 runtime archive, extracted to ``sklearn_deps``; numpy, scipy, xarray and
 rasterio come from the UDF sandbox.
 
-For every task in the context the UDF
+The context's ``type`` is the benchmark's: ``binary_classification`` (the
+default), where each task labels its parcels 0 or 1, or ``regression``, where
+each task gives every parcel a numeric target. For every task the UDF
 
 1. rasterizes the task's parcels (given in the cube's CRS) onto the window and
    averages the embedding over each parcel's pixels;
 2. only when the context sets ``evaluate``: runs the spatial-block
    cross-validation ``label_draws`` times, each time training on a random
    ``train_fraction`` of every fold's training parcels, and writes the
-   out-of-fold probability of each parcel into one band per draw;
-3. fits the classifier on all of the task's parcels and predicts every pixel,
-   which gives a probability map of the positive class.
+   out-of-fold prediction of each parcel into one band per draw;
+3. fits the probe on all of the task's parcels and predicts every pixel,
+   which gives a probability map of the positive class (classification) or a
+   map of the predicted target (regression).
 
-Output bands, per task: ``<task>_probability``, plus ``<task>_oof_<draw>``
-when evaluating. The out-of-fold bands are NaN outside the task's parcels;
+Output bands, per task: ``<task>_probability`` (classification) or
+``<task>_prediction`` (regression), plus ``<task>_oof_<draw>`` when
+evaluating. The out-of-fold bands are NaN outside the task's parcels;
 ``scripts/benchmark.py`` sets ``evaluate`` and reads them at the parcels to
 compute its metrics, so the whole modelling runs in openEO. The published
-classifier process does not evaluate: users get only the classification.
+process does not evaluate: users get only the map.
 
-The classifier is a linear probe, the same for every source: median
-imputation, standardization and a class-balanced L2 logistic regression whose
+The probe is linear and the same for every source: median imputation,
+standardization and either a class-balanced L2 logistic regression
+(classification) or an L2 (ridge) linear regression (regression), whose
 regularization strength is chosen by an inner cross-validation.
 
 Do not add ``from __future__ import annotations``: openEO finds
@@ -47,23 +52,31 @@ from affine import Affine
 from openeo.metadata import CubeMetadata
 from openeo.udf import XarrayDataCube
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegressionCV
-from sklearn.model_selection import GroupKFold, StratifiedKFold
+from sklearn.linear_model import LogisticRegressionCV, RidgeCV
+from sklearn.model_selection import GroupKFold, KFold, StratifiedKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-# Pixels predicted per batch for the probability map, to bound memory.
+# Pixels predicted per batch for the map, to bound memory.
 PREDICT_BATCH = 65536
+# A regression's training parcels are drawn per quantile bin of the target,
+# as a classification's are drawn per class.
+REGRESSION_STRATA = 5
 
 
 def evaluating(context: dict) -> bool:
     return bool(context.get("evaluate", False))
 
 
+def is_regression(context: dict) -> bool:
+    return context.get("type", "binary_classification") == "regression"
+
+
 def band_names(context: dict) -> list:
+    output = "prediction" if is_regression(context) else "probability"
     names = []
     for task in context["tasks"]:
-        names.append(f"{task['id']}_probability")
+        names.append(f"{task['id']}_{output}")
         if evaluating(context):
             draws = int(context["label_draws"])
             names += [f"{task['id']}_oof_{draw:02d}" for draw in range(draws)]
@@ -132,7 +145,7 @@ def parcel_means(features: np.ndarray, ids: np.ndarray, count: int) -> np.ndarra
     return means
 
 
-# --- Classifier -------------------------------------------------------------
+# --- Linear probe -----------------------------------------------------------
 
 
 def classifier(seed: int, inner_folds: int = 5):
@@ -149,13 +162,43 @@ def classifier(seed: int, inner_folds: int = 5):
     )
 
 
-def fit(features: np.ndarray, y: np.ndarray, seed: int):
+def regressor(seed: int, inner_folds: int = 5):
+    return make_pipeline(
+        SimpleImputer(strategy="median", keep_empty_features=True),
+        StandardScaler(),
+        RidgeCV(
+            alphas=np.logspace(-2, 4, 7),
+            cv=KFold(inner_folds, shuffle=True, random_state=seed),
+        ),
+    )
+
+
+def fit(features: np.ndarray, y: np.ndarray, seed: int, regression: bool = False):
+    if regression:
+        return regressor(seed, inner_folds=max(2, min(5, len(y)))).fit(features, y)
     smallest = int(np.bincount(y).min())
     return classifier(seed, inner_folds=max(2, min(5, smallest))).fit(features, y)
 
 
+def predict(model, features: np.ndarray, regression: bool = False) -> np.ndarray:
+    """The target (regression) or the probability of the positive class."""
+    if regression:
+        return model.predict(features)
+    return model.predict_proba(features)[:, 1]
+
+
+def strata(y: np.ndarray, regression: bool = False) -> np.ndarray:
+    """The class of each parcel, or for a regression the quantile bin of its
+    target among ``y``, so a draw covers the whole range of the target."""
+    if not regression:
+        return y
+    edges = np.quantile(y, np.linspace(0, 1, REGRESSION_STRATA + 1)[1:-1])
+    return np.searchsorted(edges, y, side="right")
+
+
 def subsample(indices: np.ndarray, y: np.ndarray, fraction: float, rng) -> np.ndarray:
-    """A random ``fraction`` of the training parcels, drawn per class."""
+    """A random ``fraction`` of the training parcels, drawn per stratum
+    (``y`` holds each parcel's class or target bin, see ``strata``)."""
     kept = []
     for label in np.unique(y[indices]):
         members = indices[y[indices] == label]
@@ -164,29 +207,32 @@ def subsample(indices: np.ndarray, y: np.ndarray, fraction: float, rng) -> np.nd
     return np.sort(np.concatenate(kept))
 
 
-def out_of_fold(features, y, groups, folds, fraction, seed) -> np.ndarray:
-    """Probability of the positive class for every parcel, predicted by the
-    fold that held out its spatial block and trained on ``fraction`` of the
-    other parcels. The same seed draws the same parcels for every source."""
+def out_of_fold(features, y, groups, folds, fraction, seed, regression=False) -> np.ndarray:
+    """Prediction for every parcel (probability of the positive class, or the
+    target), made by the fold that held out its spatial block and trained on
+    ``fraction`` of the other parcels. The same seed draws the same parcels
+    for every source."""
     rng = np.random.default_rng(seed)
-    probability = np.full(len(y), np.nan)
+    prediction = np.full(len(y), np.nan)
     for train, test in GroupKFold(n_splits=folds).split(features, y, groups):
         if fraction < 1:
-            train = subsample(train, y, fraction, rng)
-        model = fit(features[train], y[train], seed)
-        probability[test] = model.predict_proba(features[test])[:, 1]
-    return probability
+            bins = np.zeros(len(y), dtype=int)
+            bins[train] = strata(y[train], regression)
+            train = subsample(train, bins, fraction, rng)
+        model = fit(features[train], y[train], seed, regression)
+        prediction[test] = predict(model, features[test], regression)
+    return prediction
 
 
-def predict_pixels(model, features: np.ndarray) -> np.ndarray:
+def predict_pixels(model, features: np.ndarray, regression: bool = False) -> np.ndarray:
     pixels = features.reshape(features.shape[0], -1).T
-    probability = np.full(pixels.shape[0], np.nan, dtype=np.float32)
+    prediction = np.full(pixels.shape[0], np.nan, dtype=np.float32)
     valid = np.isfinite(pixels).any(axis=1)
     rows = np.flatnonzero(valid)
     for start in range(0, len(rows), PREDICT_BATCH):
         batch = rows[start:start + PREDICT_BATCH]
-        probability[batch] = model.predict_proba(pixels[batch])[:, 1]
-    return probability.reshape(features.shape[1:])
+        prediction[batch] = predict(model, pixels[batch], regression)
+    return prediction.reshape(features.shape[1:])
 
 
 # --- UDF entry point ---------------------------------------------------------
@@ -203,6 +249,7 @@ def apply_datacube(cube: XarrayDataCube, context: dict) -> XarrayDataCube:
 
     found = int(np.isfinite(means).any(axis=1).sum())
     draws = int(context["label_draws"]) if evaluating(context) else 0
+    regression = is_regression(context)
     layers = []
     if found == 0:
         # A window outside the benchmark area: nothing to learn or predict.
@@ -218,26 +265,30 @@ def apply_datacube(cube: XarrayDataCube, context: dict) -> XarrayDataCube:
             members = np.array(
                 [index for index, parcel in enumerate(parcels) if parcel["id"] in labels]
             )
-            y = np.array([labels[parcels[index]["id"]] for index in members], dtype=int)
+            y = np.array(
+                [labels[parcels[index]["id"]] for index in members],
+                dtype=float if regression else int,
+            )
             task_features = means[members]
             seed = int(context["seed"])
 
-            model = fit(task_features, y, seed)
-            layers.append(predict_pixels(model, features))
+            model = fit(task_features, y, seed, regression)
+            layers.append(predict_pixels(model, features, regression))
             if draws:
                 groups = np.array([parcels[index]["block"] for index in members])
             for draw in range(draws):
-                probability = out_of_fold(
+                prediction = out_of_fold(
                     task_features,
                     y,
                     groups,
                     int(context["folds"]),
                     float(context["train_fraction"]),
                     seed + draw,
+                    regression,
                 )
-                # Paint each parcel's out-of-fold probability onto its pixels.
+                # Paint each parcel's out-of-fold prediction onto its pixels.
                 lookup = np.full(len(parcels) + 1, np.nan, dtype=np.float32)
-                lookup[members + 1] = probability
+                lookup[members + 1] = prediction
                 layers.append(lookup[ids])
 
     data = np.stack(layers).astype(np.float32)

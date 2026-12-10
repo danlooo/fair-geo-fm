@@ -13,8 +13,13 @@ published at the same path next to the model graphs:
     staging   https://danlooo.github.io/fair-geo-fm/main/benchmarks/<id>/process_graph.json
     release   https://zenodo.org/records/<record-id>/files/benchmarks/<id>/process_graph.json
 
-The published process only classifies (``evaluate`` is false in its context):
-it trains on every labeled parcel and returns one probability band per task.
+A benchmark is a ``binary_classification`` or a ``regression`` (its
+``type``); the process is ``<id>_classifier`` or ``<id>_regressor``
+accordingly, and the same UDF fits a logistic or a ridge regression.
+
+The published process does not evaluate (``evaluate`` is false in its
+context): it trains on every labeled parcel and returns one band per task,
+the probability of the positive class or the predicted target.
 ``scripts/benchmark.py`` renders the same template with ``evaluate`` set, so
 the UDF also writes the out-of-fold bands it scores; everything else, the
 runtime included, is identical.
@@ -67,6 +72,13 @@ USAGE_TEMPLATE_PATH = BENCHMARK_DIR / "usage.md.j2"
 CLASSIFIER_RUNTIME = "py311-sklearn"
 CLASSIFIER_ARCHIVE_ALIAS = "sklearn_deps"
 
+# Benchmark types (``type`` in config.json) and their display names, as the
+# badges on the site show them (BENCHMARK_TYPES in scripts/prepare-docs.mjs).
+BENCHMARK_TYPES = {
+    "binary_classification": "Binary classification",
+    "regression": "Regression",
+}
+
 
 def benchmark_ids() -> list[str]:
     """Every benchmark: a directory of ``benchmarks/`` with a ``config.json``."""
@@ -98,15 +110,34 @@ def load_config(benchmark_id: str | None = None) -> dict:
     bench = json.loads(path.read_text(encoding="utf-8"))
     if "id" in bench:
         raise SystemExit(f"{path}: remove 'id'; the directory name is the benchmark id")
+    if bench.get("type") not in BENCHMARK_TYPES:
+        raise SystemExit(
+            f"{path}: 'type' must be one of {sorted(BENCHMARK_TYPES)}, not {bench.get('type')!r}"
+        )
     missing = [key for key in ("label_field", "samples") if key not in bench]
-    missing += [
-        f"tasks[{task.get('id')}].positive_values"
-        for task in bench.get("tasks", [])
-        if "positive_values" not in task
-    ]
+    if bench["type"] == "binary_classification":
+        missing += [
+            f"tasks[{task.get('id')}].{key}"
+            for task in bench.get("tasks", [])
+            for key in ("positive_values", "positive_class", "negative_class")
+            if key not in task
+        ]
+    else:
+        extra = [
+            f"tasks[{task.get('id')}].{key}"
+            for task in bench.get("tasks", [])
+            for key in ("positive_values", "negative_values", "positive_class", "negative_class")
+            if key in task
+        ]
+        if extra:
+            raise SystemExit(f"{path}: a regression has no classes; remove {', '.join(extra)}")
     if missing:
         raise SystemExit(f"{path}: missing {', '.join(missing)}")
     return {"id": path.parent.name, **bench}
+
+
+def is_regression(bench: dict) -> bool:
+    return bench["type"] == "regression"
 
 
 def output_path(bench: dict) -> Path:
@@ -115,8 +146,9 @@ def output_path(bench: dict) -> Path:
 
 
 def process_id(bench: dict) -> str:
-    """``<benchmark id>_classifier``, e.g. ``grasslands_nl_classifier``."""
-    return f"{bench['id']}_classifier"
+    """``<benchmark id>_classifier``, e.g. ``grasslands_nl_classifier``, or
+    ``<benchmark id>_regressor`` for a regression."""
+    return f"{bench['id']}_{'regressor' if is_regression(bench) else 'classifier'}"
 
 
 def published_path(bench: dict) -> str:
@@ -154,12 +186,15 @@ def task_labels(task: dict, parcels, bench: dict):
     The values are those of the benchmark's ``label_field`` (a crop code, a
     height class, ...). A task without ``negative_values`` takes every other
     labeled polygon as negative; one with them ignores polygons of any other
-    value.
+    value. In a regression, ``label_field`` is the target itself: its numeric
+    value, NaN where it has none.
     """
     import numpy as np
     import pandas as pd
 
     values = parcels[bench["label_field"]]
+    if is_regression(bench):
+        return pd.to_numeric(values, errors="coerce").astype(float)
     positive = values.isin(task["positive_values"])
     negative_values = task.get("negative_values")
     negative = values.isin(negative_values) if negative_values else ~positive
@@ -214,14 +249,16 @@ def classifier_context(bench: dict, parcels, *, evaluate: bool) -> dict:
             parcel["block"] = block
         context_parcels.append(parcel)
 
+    cast = float if is_regression(bench) else int
     context = {
+        "type": bench["type"],
         "evaluate": evaluate,
         "parcels": context_parcels,
         "tasks": [
             {
                 "id": task["id"],
                 "labels": {
-                    parcel_id: int(label)
+                    parcel_id: cast(label)
                     for parcel_id, label in zip(parcels["parcel_id"], labels[task["id"]])
                     if not np.isnan(label)
                 },
@@ -426,6 +463,8 @@ def render_usage(
         process_graph_url=process_graph_url(base_url, model),
         classifier_id=process_id(bench),
         classifier_url=classifier_url(base_url, bench),
+        probe="regressor" if is_regression(bench) else "classifier",
+        result_name="prediction" if is_regression(bench) else "classification",
         docs_url=f"{site_base_url.rstrip('/')}/{version}/benchmarks/{bench['id']}/",
         model_docs_url=f"{site_base_url.rstrip('/')}/{version}/models/{model}/",
         dependency_archives=dependency_archives(process_dir, base_url),

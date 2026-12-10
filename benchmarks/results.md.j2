@@ -9,7 +9,7 @@
 {% for task in benchmark.latest.tasks %}
 {% if benchmark.latest.multiple_tasks %}**{{ task.name }}**
 
-{% endif %}<SortableTable sorted="ROC AUC" direction="descending">
+{% endif %}<SortableTable sorted="{{ task.sort_column }}" direction="{{ task.sort_direction }}">
 
 {{ task.table }}
 

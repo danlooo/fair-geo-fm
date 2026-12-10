@@ -53,9 +53,10 @@ so a broken documented example fails the test:
 
 ``--benchmark`` (with ``--client``) tests every benchmark page's usage
 examples for the selected models instead: the model's embeddings followed by
-the benchmark's classifier process, rendered from ``benchmarks/usage.md.j2``.
-The result must hold exactly one ``<task>_probability`` band per benchmark
-task, with probabilities between 0 and 1. The benchmark itself already runs
+the benchmark's classifier (or regressor) process, rendered from
+``benchmarks/usage.md.j2``. The result must hold exactly one band per
+benchmark task: ``<task>_probability`` with probabilities between 0 and 1, or
+for a regression ``<task>_prediction`` with finite values. The benchmark itself already runs
 every model in CI (``benchmark.yml``), so one model is enough here.
 
 Only the interactive login is adapted for the non-interactive CI run: the
@@ -737,9 +738,12 @@ def benchmark_examples(
 
 
 def verify_classification(result: Path, benchmark_id: str) -> None:
-    """One probability band per benchmark task, with values in [0, 1]."""
+    """One probability band per benchmark task, with values in [0, 1], or for
+    a regression one prediction band per task."""
     bench = benchmark_classifier.load_config(benchmark_id)
-    expected = {f"{task['id']}_probability" for task in bench["tasks"]}
+    regression = benchmark_classifier.is_regression(bench)
+    output = "prediction" if regression else "probability"
+    expected = {f"{task['id']}_{output}" for task in bench["tasks"]}
     with xr.open_dataset(result) as dataset:
         bands = {
             name
@@ -755,7 +759,7 @@ def verify_classification(result: Path, benchmark_id: str) -> None:
             finite = values[np.isfinite(values)]
             if finite.size == 0:
                 raise RuntimeError(f"{result.name}: {band} has no finite values")
-            if finite.min() < 0 or finite.max() > 1:
+            if not regression and (finite.min() < 0 or finite.max() > 1):
                 raise RuntimeError(
                     f"{result.name}: {band} is not a probability "
                     f"({finite.min()} to {finite.max()})"

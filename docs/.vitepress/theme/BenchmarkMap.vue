@@ -34,7 +34,8 @@
 <script setup>
 // Map of a benchmark's labeled samples (benchmarks/<id>/labels.geojson,
 // published next to the page), colored by the class each sample has in the
-// selected task: positive, negative, or not part of the task. Samples are drawn
+// selected task: positive, negative, or not part of the task. In a regression
+// they are colored by the quintile of their target value instead. Samples are drawn
 // as outlines without fill, so the imagery underneath stays visible. Leaflet needs a
 // browser, so it is loaded on mount; the server-rendered page shows the legend
 // and an empty frame.
@@ -57,6 +58,10 @@ const config = computed(() => {
   }
 });
 const tasks = computed(() => config.value.tasks ?? []);
+const regression = computed(() => config.value.type === "regression");
+// A regression's samples fall into BINS quantile bins of the target, each
+// with a color of a sequential ramp (--bm-bin-<n>).
+const BINS = 5;
 const taskIndex = ref(0);
 const task = computed(() => tasks.value[taskIndex.value] ?? null);
 const container = ref(null);
@@ -67,9 +72,33 @@ let locator = null;
 let layer = null;
 let L = null;
 
+function targetOf(feature) {
+  const value = Number(feature.properties?.[config.value.field]);
+  return Number.isFinite(value) ? value : null;
+}
+
+// Upper edges of the bins, at the quantiles of the target over every sample.
+const edges = computed(() => {
+  const values = features.value
+    .map(targetOf)
+    .filter((value) => value !== null)
+    .sort((a, b) => a - b);
+  if (values.length === 0) return [];
+  return Array.from({ length: BINS }, (_, index) => {
+    const position = ((index + 1) / BINS) * (values.length - 1);
+    return values[Math.round(position)];
+  });
+});
+
 function classOf(feature) {
   const current = task.value;
   if (!current) return "other";
+  if (regression.value) {
+    const value = targetOf(feature);
+    if (value === null) return "other";
+    const bin = edges.value.findIndex((edge) => value <= edge);
+    return `bin-${(bin === -1 ? BINS - 1 : bin) + 1}`;
+  }
   const value = feature.properties?.[config.value.field];
   if (current.positive_values.includes(value)) return "positive";
   // Without negative values, every sample that is not positive is negative.
@@ -81,17 +110,35 @@ function classOf(feature) {
 
 const counts = computed(() => {
   const result = { positive: 0, negative: 0, other: 0 };
-  for (const feature of features.value) result[classOf(feature)] += 1;
+  for (const feature of features.value) {
+    const kind = classOf(feature);
+    result[kind] = (result[kind] ?? 0) + 1;
+  }
   return result;
 });
+
+// A target value as the legend and tooltip show it, with the task's unit.
+function formatTarget(value) {
+  const unit = task.value?.unit ? ` ${task.value.unit}` : "";
+  return `${Number(value.toFixed(1))}${unit}`;
+}
 
 const legend = computed(() => {
   const current = task.value;
   if (!current) return [];
-  const entries = [
-    { key: "positive", label: current.positive_class, count: counts.value.positive },
-    { key: "negative", label: current.negative_class, count: counts.value.negative },
-  ];
+  const entries = regression.value
+    ? edges.value.map((edge, index) => ({
+        key: `bin-${index + 1}`,
+        label:
+          index === 0
+            ? `≤ ${formatTarget(edge)}`
+            : `${formatTarget(edges.value[index - 1])} – ${formatTarget(edge)}`,
+        count: counts.value[`bin-${index + 1}`] ?? 0,
+      }))
+    : [
+        { key: "positive", label: current.positive_class, count: counts.value.positive },
+        { key: "negative", label: current.negative_class, count: counts.value.negative },
+      ];
   if (counts.value.other > 0) {
     entries.push({ key: "other", label: "not in this task", count: counts.value.other });
   }
@@ -101,6 +148,12 @@ const legend = computed(() => {
 const ariaLabel = computed(() => {
   const current = task.value;
   if (!current) return "Map of the labeled samples";
+  if (regression.value) {
+    return (
+      `Map of the ${features.value.length} labeled ${config.value.samples ?? "samples"}, ` +
+      `colored by ${current.name} in ${BINS} quantile bins`
+    );
+  }
   return (
     `Map of the ${features.value.length} labeled ${config.value.samples ?? "samples"}: ` +
     `${counts.value.positive} ${current.positive_class}, ` +
@@ -113,11 +166,13 @@ const ariaLabel = computed(() => {
 function colors() {
   const style = getComputedStyle(container.value);
   const read = (name) => style.getPropertyValue(name).trim();
-  return {
+  const result = {
     positive: read("--bm-positive"),
     negative: read("--bm-negative"),
     other: read("--bm-other"),
   };
+  for (let bin = 1; bin <= BINS; bin += 1) result[`bin-${bin}`] = read(`--bm-bin-${bin}`);
+  return result;
 }
 
 // An invisible fill (not fill: false) keeps the interior hoverable.
@@ -136,8 +191,12 @@ function tooltipFor(feature) {
   const value = feature.properties?.[config.value.field];
   const current = task.value;
   const kind = classOf(feature);
-  const name =
-    kind === "positive"
+  const target = regression.value ? targetOf(feature) : null;
+  const name = regression.value
+    ? target === null
+      ? "no value"
+      : `${current.name}: ${formatTarget(target)}`
+    : kind === "positive"
       ? current.positive_class
       : kind === "negative"
         ? current.negative_class
@@ -294,6 +353,13 @@ onBeforeUnmount(() => {
   --bm-positive: #257de0;
   --bm-negative: #f47230;
   --bm-other: #8a8a8a;
+  /* Sequential ramp for a regression's target, low to high: bright enough at
+     the low end and saturated enough at the high end to read on imagery. */
+  --bm-bin-1: #ffffb2;
+  --bm-bin-2: #fecc5c;
+  --bm-bin-3: #fd8d3c;
+  --bm-bin-4: #f03b20;
+  --bm-bin-5: #bd0026;
   margin: 16px 0;
 }
 
@@ -359,6 +425,26 @@ onBeforeUnmount(() => {
 
 .benchmark-map-swatch-negative {
   border-color: var(--bm-negative);
+}
+
+.benchmark-map-swatch-bin-1 {
+  border-color: var(--bm-bin-1);
+}
+
+.benchmark-map-swatch-bin-2 {
+  border-color: var(--bm-bin-2);
+}
+
+.benchmark-map-swatch-bin-3 {
+  border-color: var(--bm-bin-3);
+}
+
+.benchmark-map-swatch-bin-4 {
+  border-color: var(--bm-bin-4);
+}
+
+.benchmark-map-swatch-bin-5 {
+  border-color: var(--bm-bin-5);
 }
 
 .benchmark-map-swatch-other {

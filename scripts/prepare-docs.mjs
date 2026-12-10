@@ -1327,8 +1327,11 @@ function runBenchmarkId(run) {
 // development result: it appears on main (and on the page of the branch it ran
 // on), never on a release. A release tag shows only the run its own release
 // triggered.
-function benchmarkRunsFor(version, id) {
-  const benchmarkRuns = allBenchmarkRuns.filter((run) => runBenchmarkId(run) === id);
+// A benchmark's runs are those recorded under its id or under one of its
+// `former_ids` (a renamed benchmark keeps its earlier runs).
+function benchmarkRunsFor(version, bench) {
+  const ids = [bench.id, ...(bench.former_ids ?? [])];
+  const benchmarkRuns = allBenchmarkRuns.filter((run) => ids.includes(runBenchmarkId(run)));
   if (isReleaseVersion(version)) {
     return {
       latest: benchmarkRuns.find(
@@ -1388,9 +1391,47 @@ function orderedBy(rows, value, direction) {
   });
 }
 
-const rocAuc = (result) =>
-  result.status === "ok" ? result.metrics?.roc_auc : undefined;
 const openeoCredits = (result) => result.credits;
+
+// Benchmark types (`type` in config.json; BENCHMARK_TYPES in
+// scripts/benchmark_classifier.py) with their badge text, the metrics their
+// result tables show and the one they are sorted by. Configs and runs from
+// before the type was recorded are all binary classifications.
+const BENCHMARK_TYPES = {
+  binary_classification: {
+    name: "Binary classification",
+    probe: "classifier",
+    metrics: ["accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc"],
+    sort: ["roc_auc", "descending"],
+  },
+  regression: {
+    name: "Regression",
+    probe: "regressor",
+    metrics: ["rmse", "r2", "spearman", "pearson"],
+    sort: ["r2", "descending"],
+  },
+};
+
+const METRIC_HEADERS = {
+  accuracy: "Accuracy",
+  sensitivity: "Sensitivity",
+  specificity: "Specificity",
+  balanced_accuracy: "Balanced accuracy",
+  roc_auc: "ROC AUC",
+  rmse: "RMSE",
+  r2: "R²",
+  spearman: "Spearman ρ",
+  pearson: "Pearson r",
+};
+
+function benchmarkType(bench) {
+  return bench?.type === "regression" ? "regression" : "binary_classification";
+}
+
+// A metric's column header; RMSE carries the target's unit.
+function metricHeader(name, unit) {
+  return name === "rmse" && unit ? `RMSE (${unit})` : METRIC_HEADERS[name];
+}
 
 // The baseline's name everywhere on the site, whatever name its runs recorded,
 // and its page (benchmarks/baseline.md), served where a model's page would be.
@@ -1415,8 +1456,10 @@ function sourceName(result, sourceLink) {
 
 // One task's metrics as a Markdown table. The template cannot nest loops, so
 // the rows of every task are rendered here.
-function resultsTable(results, sourceLink) {
-  const rows = orderedBy(results, rocAuc, "descending").map((result) => {
+function resultsTable(results, sourceLink, type = "binary_classification", unit = "") {
+  const { metrics, sort } = BENCHMARK_TYPES[type];
+  const sortValue = (result) => (result.status === "ok" ? result.metrics?.[sort[0]] : undefined);
+  const rows = orderedBy(results, sortValue, sort[1]).map((result) => {
     const ok = result.status === "ok";
     const metric = (name) =>
       ok
@@ -1424,23 +1467,20 @@ function resultsTable(results, sourceLink) {
         : "—";
     const cells = [
       `${sourceName(result, sourceLink)}${ok ? "" : " <small>(failed)</small>"}`,
-      ...METRIC_COLUMNS.map(metric),
+      ...metrics.map(metric),
     ];
     return `| ${cells.join(" | ")} |`;
   });
   return [
-    "| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | ROC AUC |",
-    "| --- | --: | --: | --: | --: | --: |",
+    `| Source | ${metrics.map((name) => metricHeader(name, unit)).join(" | ")} |`,
+    `| --- | ${metrics.map(() => "--:").join(" | ")} |`,
     ...rows,
   ].join("\n");
 }
 
+// Every metric of every type, for the overview chart.
 const METRIC_COLUMNS = [
-  "accuracy",
-  "sensitivity",
-  "specificity",
-  "balanced_accuracy",
-  "roc_auc",
+  ...new Set(Object.values(BENCHMARK_TYPES).flatMap((type) => type.metrics)),
 ];
 
 // The labels file at the commit a run used: benchmarks/<id>/ since
@@ -1468,6 +1508,7 @@ function benchmarkTemplateValues(
   { latest, empty },
   sourceLink = () => null,
   include = () => true,
+  configType = "binary_classification",
 ) {
   const values = {
     has_runs: Boolean(latest),
@@ -1493,6 +1534,8 @@ function benchmarkTemplateValues(
       period: "",
       label_source: "",
       labels_url: "",
+      is_classification: false,
+      is_regression: false,
       tasks: [],
       multiple_tasks: false,
       usage: [],
@@ -1501,6 +1544,7 @@ function benchmarkTemplateValues(
   if (!latest) return values;
 
   const area = latest.benchmark ?? {};
+  const type = area.type ? benchmarkType(area) : configType;
   const extent = area.spatial_extent ?? {};
   const source = area.label_source ?? {};
   const commit = typeof latest.run.commit === "string" ? latest.run.commit : "";
@@ -1542,6 +1586,10 @@ function benchmarkTemplateValues(
       ? `[${prose(source.title)}](${source.url}) (${prose(source.publisher)}, ${prose(source.license)})`
       : prose(source.title),
     labels_url: `${repositoryUrl}/blob/${commit || "main"}/${labelsPath(commit, area)}`,
+    // The methods differ by type; the template cannot nest blocks, so they
+    // are only set with a run.
+    is_classification: type !== "regression",
+    is_regression: type === "regression",
     // A run with several tasks labels each task's table.
     multiple_tasks: latest.tasks.length > 1,
     tasks: latest.tasks.map((task) => ({
@@ -1549,11 +1597,15 @@ function benchmarkTemplateValues(
       description: prose(task.description),
       positive_class: prose(task.positive_class),
       negative_class: prose(task.negative_class),
+      unit: prose(task.unit),
       parcels: prose(task.parcels),
       positives: prose(task.positives),
       negatives: prose(task.negatives),
       blocks: prose(task.blocks),
-      table: resultsTable((task.results ?? []).filter(include), sourceLink),
+      // The column the table is sorted by at first, as its header reads.
+      sort_column: metricHeader(BENCHMARK_TYPES[type].sort[0], task.unit),
+      sort_direction: BENCHMARK_TYPES[type].sort[1],
+      table: resultsTable((task.results ?? []).filter(include), sourceLink, type, task.unit),
     })),
     usage: orderedBy(
       (latest.sources ?? []).filter(include),
@@ -1667,7 +1719,9 @@ function benchmarkModelEntries(root, version, bench) {
           model,
           config,
           process_graph_url: base.process_graph_url,
-          classifier_id: `${bench.id}_classifier`,
+          classifier_id: `${bench.id}_${BENCHMARK_TYPES[benchmarkType(bench)].probe}`,
+          probe: BENCHMARK_TYPES[benchmarkType(bench)].probe,
+          result_name: benchmarkType(bench) === "regression" ? "prediction" : "classification",
           classifier_url: `${base.base_url}/${classifierPath(bench.id)}`,
           docs_url: `${siteBaseUrl}/${version}/benchmarks/${bench.id}/`,
           model_docs_url: base.docs_url,
@@ -1740,12 +1794,23 @@ function benchmarkValues(bench, version, sourceLink, include) {
     // The page for a VPButton, which adds the site base but, unlike a
     // Markdown link, not the version prefix.
     page_button: `/${version}/benchmarks/${bench.id}/`,
+    // The type's badge and the wording that depends on it.
+    type: benchmarkType(bench),
+    type_name: BENCHMARK_TYPES[benchmarkType(bench)].name,
+    is_regression: benchmarkType(bench) === "regression",
+    is_classification: benchmarkType(bench) !== "regression",
+    probe: BENCHMARK_TYPES[benchmarkType(bench)].probe,
     tasks: (bench.tasks ?? []).map((task) => ({
       name: prose(task.name),
       description: prose(task.description),
     })),
     links: benchmarkLinks(bench),
-    ...benchmarkTemplateValues(benchmarkRunsFor(version, bench.id), sourceLink, include),
+    ...benchmarkTemplateValues(
+      benchmarkRunsFor(version, bench),
+      sourceLink,
+      include,
+      benchmarkType(bench),
+    ),
   };
 }
 
@@ -1772,7 +1837,7 @@ function benchmarkOverviewData(root, version, has, up = "../") {
   const groups = [];
   const points = [];
   for (const bench of benchmarkConfigs(root)) {
-    const { latest } = benchmarkRunsFor(version, bench.id);
+    const { latest } = benchmarkRunsFor(version, bench);
     if (!latest) continue;
     const usage = new Map((latest.sources ?? []).map((source) => [source.id, source]));
     const multiple = latest.tasks.length > 1;
@@ -1780,6 +1845,7 @@ function benchmarkOverviewData(root, version, has, up = "../") {
       const group = `${bench.id}/${task.id ?? index}`;
       groups.push({
         id: group,
+        type: benchmarkType(bench),
         name: multiple
           ? `${bench.name ?? bench.id}: ${task.name ?? task.id}`
           : String(bench.name ?? bench.id),
@@ -1835,7 +1901,10 @@ function benchmarkOverviewData(root, version, has, up = "../") {
   for (const model of models) {
     if (!model.baseline && model.slot === null) model.slot = next++;
   }
-  return { has_points: points.length > 0, series: models, groups, points };
+  const types = Object.keys(BENCHMARK_TYPES)
+    .filter((type) => groups.some((group) => group.type === type))
+    .map((type) => ({ id: type, name: BENCHMARK_TYPES[type].name }));
+  return { has_points: points.length > 0, series: models, groups, points, types };
 }
 
 // Values for a template that shows the overview chart: whether there is
@@ -1863,6 +1932,7 @@ function benchmarkRun(root, values) {
 function benchmarkMap(bench) {
   const data = {
     labels: "labels.geojson",
+    type: benchmarkType(bench),
     field: bench.label_field,
     samples: bench.samples ?? "samples",
     extent: bench.spatial_extent ?? null,
@@ -1874,6 +1944,7 @@ function benchmarkMap(bench) {
       negative_class: task.negative_class,
       positive_values: task.positive_values ?? [],
       negative_values: task.negative_values ?? [],
+      unit: task.unit ?? "",
     })),
   };
   return { data: escapeHtml(JSON.stringify(data)) };

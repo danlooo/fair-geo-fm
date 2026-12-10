@@ -29,9 +29,12 @@ Reads ``benchmarks/<id>/config.json`` and writes ``benchmarks/<id>/labels.geojso
     labeled from the building footprints and heights of the 3D BAG. Per cell,
     ``built_fraction`` is the share covered by footprints and ``height_m`` the
     footprint-area-weighted mean building height (roof ``height_field`` of the
-    building parts minus ground ``ground_field`` of their building). ``height_class`` is ``high`` at or above
-    ``high_rise_min_m``, ``low`` at or below ``low_rise_max_m`` and ``mid``
-    in between; cells with less than ``min_built_fraction`` built are dropped.
+    building parts minus ground ``ground_field`` of their building). With
+    ``high_rise_min_m`` and ``low_rise_max_m`` (binary classification),
+    ``height_class`` is ``high`` at or above the first, ``low`` at or below
+    the second and ``mid`` in between; a regression benchmark uses
+    ``height_m`` itself. Cells with less than ``min_built_fraction`` built are
+    dropped.
     The 3D BAG tiles covering the area are found in the release's tile index
     (``label_source.tile_index``) and downloaded from ``label_source.tile_url``.
 
@@ -76,15 +79,17 @@ offset and length of its footer, a Parquet table with one row per sample;
 every sample is itself a tortilla whose footer lists its files. Only these
 footers and the label GeoTIFFs are read, with HTTP range requests.
 
-Each task's positive and negative class is a set of values of
-``label_field`` in the config, so adding a task needs no new labels file. The
+In a binary classification, each task's positive and negative class is a
+set of values of ``label_field`` in the config, so adding a task needs no new
+labels file; in a regression, ``label_field`` is the numeric target. The
 labels file is committed: the benchmark then runs without this download and on
 exactly the same polygons. Geometries are written in WGS84 with six decimals
 (about 0.1 m).
 
 Usage:
     uv run scripts/build-benchmark-labels.py grasslands_nl
-    uv run scripts/build-benchmark-labels.py rotterdam_buildings
+    uv run scripts/build-benchmark-labels.py rotterdam_buildings_binary_classification
+    uv run scripts/build-benchmark-labels.py rotterdam_buildings_regression
     uv run scripts/build-benchmark-labels.py treesatai_de
     uv run scripts/build-benchmark-labels.py dynamic_earthnet_ug
     uv run scripts/build-benchmark-labels.py burn_scars_us
@@ -175,6 +180,9 @@ def main() -> None:
 
     print(f"wrote {output}: {len(labels)} labeled polygons")
     field = bench["label_field"]
+    if bench.get("type") == "regression":
+        print(labels[field].describe().to_string())
+        return
     print(labels.groupby(field).size().sort_values(ascending=False).head(10).to_string())
     for task in bench["tasks"]:
         positive = labels[field].isin(task["positive_values"])
@@ -312,12 +320,16 @@ def build_3dbag(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.Geo
     cells["height_m"] = (cells["cell"].map(sums["weighted"] / sums["area"])).round(1)
     cells = cells[cells["built_fraction"] >= float(bench["min_built_fraction"])].copy()
 
-    cells["height_class"] = "mid"
-    cells.loc[cells["height_m"] >= float(bench["high_rise_min_m"]), "height_class"] = "high"
-    cells.loc[cells["height_m"] <= float(bench["low_rise_max_m"]), "height_class"] = "low"
+    columns = ["parcel_id", "height_m", "built_fraction", "geometry"]
+    # A regression benchmark uses height_m itself and sets no thresholds.
+    if "high_rise_min_m" in bench and "low_rise_max_m" in bench:
+        cells["height_class"] = "mid"
+        cells.loc[cells["height_m"] >= float(bench["high_rise_min_m"]), "height_class"] = "high"
+        cells.loc[cells["height_m"] <= float(bench["low_rise_max_m"]), "height_class"] = "low"
+        columns.insert(1, "height_class")
 
     cells = stable_ids(cells, "c")
-    return cells[["parcel_id", "height_class", "height_m", "built_fraction", "geometry"]]
+    return cells[columns]
 
 
 def download_zip(url: str, directory: Path) -> None:

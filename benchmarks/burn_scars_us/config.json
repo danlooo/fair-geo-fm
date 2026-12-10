@@ -1,6 +1,7 @@
 {
   "name": "Burned vs unburned forest in northeastern Washington",
   "description": "Classify 90 m grid cells of one sample of the NASA/IBM HLS Burn Scars dataset, one of the GEO-Bench-2 datasets, as burned or unburned, in a 4 x 4 km area of the forests of Ferry County, northeastern Washington. The burn scar was mapped on a Harmonized Landsat Sentinel-2 image of September 2021; the embeddings are of 2022, the year after the fire, so they show the scar rather than the fire. AlphaEarth is skipped: its precomputed embeddings do not cover the United States. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+  "type": "binary_classification",
   "spatial_extent": {
     "west": -118.572,
     "south": 48.3188,

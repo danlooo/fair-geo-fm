@@ -2,10 +2,31 @@
   <figure ref="root" class="benchmark-scatter">
     <div class="benchmark-scatter-body">
     <div class="benchmark-scatter-legend">
+      <span id="benchmark-scatter-view" class="benchmark-scatter-legend-title">View</span>
+      <div class="benchmark-scatter-controls" role="group" aria-labelledby="benchmark-scatter-view">
+        <label for="benchmark-scatter-type">Task type</label>
+        <select id="benchmark-scatter-type" v-model="typeKey">
+          <option v-for="type in types" :key="type.id" :value="type.id">
+            {{ type.name }}
+          </option>
+        </select>
+        <label for="benchmark-scatter-x">X axis</label>
+        <select id="benchmark-scatter-x" v-model="xKey">
+          <option v-for="metric in metrics" :key="metric.key" :value="metric.key">
+            {{ metric.label }}
+          </option>
+        </select>
+        <label for="benchmark-scatter-y">Y axis</label>
+        <select id="benchmark-scatter-y" v-model="yKey">
+          <option v-for="metric in metrics" :key="metric.key" :value="metric.key">
+            {{ metric.label }}
+          </option>
+        </select>
+      </div>
       <span id="benchmark-scatter-models" class="benchmark-scatter-legend-title">Models</span>
       <ul class="benchmark-scatter-models" aria-labelledby="benchmark-scatter-models">
         <li
-          v-for="entry in data.series"
+          v-for="entry in seriesShown"
           :key="entry.id"
           @mouseenter="highlight = { series: entry.id }"
           @mouseleave="highlight = null"
@@ -22,7 +43,7 @@
       <span id="benchmark-scatter-groups" class="benchmark-scatter-legend-title">Benchmarks</span>
       <ul class="benchmark-scatter-groups" aria-labelledby="benchmark-scatter-groups">
         <li
-          v-for="(group, index) in data.groups"
+          v-for="(group, index) in groupsShown"
           :key="group.id"
           @mouseenter="highlight = { group: group.id }"
           @mouseleave="highlight = null"
@@ -39,15 +60,6 @@
     </div>
 
     <div class="benchmark-scatter-plot">
-      <label class="benchmark-scatter-axis benchmark-scatter-axis-y">
-        <span class="visually-hidden">Y axis</span>
-        <select v-model="yKey">
-          <option v-for="metric in METRICS" :key="metric.key" :value="metric.key">
-            {{ metric.label }}
-          </option>
-        </select>
-      </label>
-
       <svg
         :width="width"
         :height="height"
@@ -93,6 +105,22 @@
             text-anchor="middle"
           >
             {{ formatTick(tick, xDomain) }}
+          </text>
+        </g>
+        <g class="benchmark-scatter-titles">
+          <text
+            :x="PAD.left + side / 2"
+            :y="height - 6"
+            text-anchor="middle"
+          >
+            {{ xMetric.label }}
+          </text>
+          <text
+            :transform="`translate(14 ${PAD.top + side / 2}) rotate(-90)`"
+            text-anchor="middle"
+            dominant-baseline="middle"
+          >
+            {{ yMetric.label }}
           </text>
         </g>
         <line
@@ -152,15 +180,6 @@
         </g>
       </svg>
 
-      <label class="benchmark-scatter-axis benchmark-scatter-axis-x">
-        <span class="visually-hidden">X axis</span>
-        <select v-model="xKey">
-          <option v-for="metric in METRICS" :key="metric.key" :value="metric.key">
-            {{ metric.label }}
-          </option>
-        </select>
-      </label>
-
       <div
         v-if="active"
         class="benchmark-scatter-tooltip"
@@ -189,33 +208,50 @@
 
 <script setup>
 // Scatter plot of every source on every benchmark for the Benchmarks overview
-// (benchmarks/index.md.j2). Both axes pick any performance or usage metric
-// from the menu at their label. Color marks the source (fixed slot by model
-// id, gray for the baseline), shape the benchmark (or benchmark task).
+// (benchmarks/index.md.j2). The legend's View section holds the menus: the
+// task type (binary classification or regression), of which only the
+// benchmarks are shown, as their performance metrics differ, and the metric of
+// each axis, any performance metric of that type or usage metric. Color
+// marks the source (fixed slot by model id, gray for the baseline), shape the
+// benchmark (or benchmark task).
 // `data` is the JSON benchmarkOverviewData in scripts/prepare-docs.mjs writes:
 //   { series: [{ id, name, baseline, slot, link }],
-//     groups: [{ id, name }],
+//     groups: [{ id, type, name }],
+//     types: [{ id, name }],
 //     points: [{ series, group, values: { <metric>: n }, sd: { <metric>: n }, link }] }
+// Groups without a type (older data) are binary classifications.
 // Links are relative to the overview page.
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vitepress";
 
 const props = defineProps({
   data: { type: String, required: true },
   x: { type: String, default: "credits" },
   y: { type: String, default: "roc_auc" },
+  type: { type: String, default: "binary_classification" },
 });
 
+// Performance metrics belong to one task type; usage metrics to all. `min`
+// and `max` clamp the axis to the metric's range, `zero` starts it at 0.
+const CLASSIFICATION = "binary_classification";
+const REGRESSION = "regression";
 const METRICS = [
-  { key: "roc_auc", label: "ROC AUC", kind: "score" },
-  { key: "accuracy", label: "Accuracy", kind: "score" },
-  { key: "balanced_accuracy", label: "Balanced accuracy", kind: "score" },
-  { key: "sensitivity", label: "Sensitivity", kind: "score" },
-  { key: "specificity", label: "Specificity", kind: "score" },
-  { key: "credits", label: "openEO credits", kind: "usage", digits: 1 },
-  { key: "cpu", label: "CPU (CPU-h)", kind: "usage", digits: 2 },
-  { key: "memory", label: "Memory (GB-h)", kind: "usage", digits: 2 },
+  { key: "roc_auc", label: "ROC AUC", type: CLASSIFICATION, min: 0, max: 1 },
+  { key: "accuracy", label: "Accuracy", type: CLASSIFICATION, min: 0, max: 1 },
+  { key: "balanced_accuracy", label: "Balanced accuracy", type: CLASSIFICATION, min: 0, max: 1 },
+  { key: "sensitivity", label: "Sensitivity", type: CLASSIFICATION, min: 0, max: 1 },
+  { key: "specificity", label: "Specificity", type: CLASSIFICATION, min: 0, max: 1 },
+  { key: "r2", label: "R²", type: REGRESSION, max: 1 },
+  { key: "rmse", label: "RMSE", type: REGRESSION, zero: true },
+  { key: "spearman", label: "Spearman ρ", type: REGRESSION, min: -1, max: 1 },
+  { key: "pearson", label: "Pearson r", type: REGRESSION, min: -1, max: 1 },
+  { key: "credits", label: "openEO credits", zero: true, digits: 1 },
+  { key: "cpu", label: "CPU (CPU-h)", zero: true, digits: 2 },
+  { key: "memory", label: "Memory (GB-h)", zero: true, digits: 2 },
 ];
+// The y axis a type starts with.
+const DEFAULT_Y = { [CLASSIFICATION]: "roc_auc", [REGRESSION]: "r2" };
+const TYPE_NAMES = { [CLASSIFICATION]: "Binary classification", [REGRESSION]: "Regression" };
 
 // The reference categorical palette, in its fixed slot order; the dark steps
 // live in the CSS below. Past eight models the hues repeat, which the legend,
@@ -223,26 +259,70 @@ const METRICS = [
 const SLOTS = 8;
 // Largest side of the square plot area, in px.
 const MAX_SIDE = 480;
-const PAD = { top: 12, right: 16, bottom: 36, left: 52 };
+// Room for the tick labels and, outside them, the axis titles.
+const PAD = { top: 12, right: 16, bottom: 52, left: 72 };
 
 const data = computed(() => {
   try {
     const parsed = JSON.parse(props.data);
     return {
       series: parsed.series ?? [],
-      groups: parsed.groups ?? [],
+      groups: (parsed.groups ?? []).map((group) => ({ ...group, type: group.type ?? CLASSIFICATION })),
+      types: parsed.types ?? [],
       points: parsed.points ?? [],
     };
   } catch {
-    return { series: [], groups: [], points: [] };
+    return { series: [], groups: [], types: [], points: [] };
   }
 });
 
-const known = (key, fallback) => (METRICS.some((metric) => metric.key === key) ? key : fallback);
+// The task types with benchmarks, as the data lists them (older data: the
+// types of its groups).
+const types = computed(() => {
+  if (data.value.types.length > 0) return data.value.types;
+  const present = new Set(data.value.groups.map((group) => group.type));
+  return [CLASSIFICATION, REGRESSION]
+    .filter((type) => present.has(type))
+    .map((type) => ({ id: type, name: TYPE_NAMES[type] }));
+});
+const typeKey = ref(
+  types.value.some((type) => type.id === props.type) ? props.type : (types.value[0]?.id ?? CLASSIFICATION),
+);
+const metrics = computed(() =>
+  METRICS.filter((metric) => !metric.type || metric.type === typeKey.value),
+);
+
+const known = (key, fallback) =>
+  metrics.value.some((metric) => metric.key === key) ? key : fallback;
 const xKey = ref(known(props.x, "credits"));
-const yKey = ref(known(props.y, "roc_auc"));
+const yKey = ref(known(props.y, DEFAULT_Y[typeKey.value]));
+// Another type keeps the usage axes and starts the others at its defaults,
+// synchronously, so no axis ever shows a metric of the other type.
+watch(
+  typeKey,
+  (type) => {
+    xKey.value = known(xKey.value, "credits");
+    yKey.value = known(yKey.value, DEFAULT_Y[type]);
+    active.value = null;
+    highlight.value = null;
+  },
+  { flush: "sync" },
+);
 const xMetric = computed(() => METRICS.find((metric) => metric.key === xKey.value));
 const yMetric = computed(() => METRICS.find((metric) => metric.key === yKey.value));
+
+// The selected type's benchmarks, their points and the sources with points.
+const groupsShown = computed(() =>
+  data.value.groups.filter((group) => group.type === typeKey.value),
+);
+const pointsShown = computed(() => {
+  const ids = new Set(groupsShown.value.map((group) => group.id));
+  return data.value.points.filter((point) => ids.has(point.group));
+});
+const seriesShown = computed(() => {
+  const ids = new Set(pointsShown.value.map((point) => point.series));
+  return data.value.series.filter((entry) => ids.has(entry.id));
+});
 
 const active = ref(null);
 // Hovering a legend entry keeps that model's or benchmark's points in color
@@ -283,17 +363,17 @@ function colorOf(entry) {
 }
 
 const seriesById = computed(() => new Map(data.value.series.map((entry) => [entry.id, entry])));
-const groupIndex = computed(() => new Map(data.value.groups.map((group, index) => [group.id, index])));
+const groupIndex = computed(() => new Map(groupsShown.value.map((group, index) => [group.id, index])));
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
 // Points with both selected values.
 const plotted = computed(() =>
-  data.value.points.filter(
+  pointsShown.value.filter(
     (point) => finite(point.values?.[xKey.value]) && finite(point.values?.[yKey.value]),
   ),
 );
-const missing = computed(() => data.value.points.length - plotted.value.length);
+const missing = computed(() => pointsShown.value.length - plotted.value.length);
 
 function niceStep(span, count) {
   const raw = span / Math.max(1, count);
@@ -302,26 +382,24 @@ function niceStep(span, count) {
   return (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10) * power;
 }
 
-// Usage starts at zero (a magnitude); scores zoom to the data within [0, 1],
-// with room for the whiskers.
+// Magnitudes (usage, RMSE) start at zero; scores zoom to the data within the
+// metric's range, with room for the whiskers.
 function domainFor(metric, points) {
   const values = points.flatMap((point) => {
     const value = point.values[metric.key];
     const sd = point.sd?.[metric.key];
     return finite(sd) ? [value - sd, value + sd] : [value];
   });
-  if (values.length === 0) return metric.kind === "score" ? [0, 1] : [0, 1];
+  if (values.length === 0) return [metric.min ?? 0, metric.max ?? 1];
   let low = Math.min(...values);
   let high = Math.max(...values);
-  if (metric.kind === "usage") low = 0;
+  if (metric.zero) low = 0;
   if (high === low) high = low + (low === 0 ? 1 : Math.abs(low) * 0.1);
   const step = niceStep(high - low, 5);
   low = Math.floor(low / step) * step;
   high = Math.ceil(high / step) * step;
-  if (metric.kind === "score") {
-    low = Math.max(0, low);
-    high = Math.min(1, high);
-  }
+  if (finite(metric.min)) low = Math.max(metric.min, low);
+  if (finite(metric.max)) high = Math.min(metric.max, high);
   return [low, high, step];
 }
 
@@ -364,7 +442,7 @@ function formatValue(metric, point, key) {
 const shown = computed(() =>
   plotted.value.map((point) => {
     const entry = seriesById.value.get(point.series);
-    const group = data.value.groups[groupIndex.value.get(point.group)];
+    const group = groupsShown.value[groupIndex.value.get(point.group)];
     const px = xScale(point.values[xKey.value]);
     const py = yScale(point.values[yKey.value]);
     const whisker = (key, scale, center) => {
@@ -545,7 +623,6 @@ html.dark .benchmark-scatter {
   fill: var(--vp-c-text-2);
 }
 
-/* As wide as the plot, so the x-axis menu centers under it. */
 .benchmark-scatter-plot {
   position: relative;
   width: fit-content;
@@ -556,12 +633,13 @@ html.dark .benchmark-scatter {
   overflow: visible;
 }
 
-.benchmark-scatter-axis select {
+/* Menus show a downward triangle at their right end. */
+.benchmark-scatter select {
   padding: 2px 22px 2px 6px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 6px;
   background: var(--vp-c-bg)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E")
     no-repeat right 6px center / 10px 6px;
   appearance: none;
   color: var(--vp-c-text-1);
@@ -570,20 +648,34 @@ html.dark .benchmark-scatter {
   cursor: pointer;
 }
 
-.benchmark-scatter-axis select:focus-visible {
+.benchmark-scatter select:focus-visible {
   outline: 2px solid var(--vp-c-brand-1);
   outline-offset: 1px;
 }
 
-.benchmark-scatter-axis-y {
-  display: block;
-  margin-bottom: 6px;
+/* The View section: one row per menu, its name beside it. */
+.benchmark-scatter-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 12px;
 }
 
-.benchmark-scatter-axis-x {
-  display: block;
-  margin-top: 4px;
-  text-align: center;
+.benchmark-scatter-controls label {
+  color: var(--vp-c-text-2);
+}
+
+.benchmark-scatter-controls select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.benchmark-scatter-titles text {
+  fill: var(--vp-c-text-1);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .benchmark-scatter-grid line {
@@ -655,13 +747,4 @@ html.dark .benchmark-scatter {
   font-size: 13px;
 }
 
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
 </style>

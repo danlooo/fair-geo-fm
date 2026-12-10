@@ -1,6 +1,10 @@
 {
   "name": "High-rise vs low-rise buildings in Rotterdam",
   "description": "Classify 50 m grid cells by the mean height of the buildings in them, high-rise against low-rise, from the 3D BAG in a 4 x 4 km area of central Rotterdam (Centrum, Kop van Zuid, Kralingen and Feijenoord). Building height is a 3D property that a 10 m image shows only indirectly, through shadows, facades and radar double bounce.",
+  "type": "binary_classification",
+  "former_ids": [
+    "rotterdam_buildings"
+  ],
   "spatial_extent": {
     "west": 4.45,
     "south": 51.89,

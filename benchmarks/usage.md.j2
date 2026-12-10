@@ -64,15 +64,15 @@ embeddings = connection.datacube_from_process(
 {% for parameter in required_parameters %}    {{ parameter.name }}={{ parameter.example_python }},
 {% endfor %})
 
-classification = embeddings.process(
+{{ result_name }} = embeddings.process(
     "{{ classifier_id }}",
     namespace="{{ classifier_url }}",
     data=embeddings,
 )
 
 # The back-end keeps only one udf-dependency-archives list of the two
-# processes, so pass the model's archives and the classifier's runtime together.
-job = classification.create_job(
+# processes, so pass the model's archives and the {{ probe }}'s runtime together.
+job = {{ result_name }}.create_job(
     out_format="NETCDF",
     job_options={
         "udf-dependency-archives": [
@@ -81,7 +81,7 @@ job = classification.create_job(
     },
 )
 job.start_and_wait()
-job.download_result("{{ model }}_classification.nc")
+job.download_result("{{ model }}_{{ result_name }}.nc")
 ```
 
 == R
@@ -105,17 +105,17 @@ names(parameters) <- vapply(definition$parameters, `[[`, "", "name")
 {% for parameter in required_parameters %}parameters${{ parameter.name }} <- {{ parameter.example_r }}
 {% endfor %}definition$parameters <- NULL
 
-# Insert the classifier before the embeddings are saved: its `data`
-# parameter becomes the embeddings, and the classification is saved instead.
-classifier <- jsonlite::fromJSON(
+# Insert the {{ probe }} before the embeddings are saved: its `data`
+# parameter becomes the embeddings, and the {{ result_name }} is saved instead.
+{{ probe }} <- jsonlite::fromJSON(
   "{{ classifier_url }}",
   simplifyVector = FALSE
 )
 nodes <- definition$process_graph
 save <- names(Filter(function(node) isTRUE(node$result), nodes))
 embeddings <- nodes[[save]]$arguments$data$from_node
-for (id in names(classifier$process_graph)) {
-  node <- classifier$process_graph[[id]]
+for (id in names({{ probe }}$process_graph)) {
+  node <- {{ probe }}$process_graph[[id]]
   node$arguments <- lapply(node$arguments, function(argument) {
     if (identical(argument, list(from_parameter = "data"))) {
       list(from_node = embeddings)
@@ -136,12 +136,12 @@ graph <- parse_graph(definition, parameters = parameters)
 # Synchronous processing does not load UDF dependency archives, so run a
 # batch job with the job options of both processes, keeping both archive lists.
 job_options <- modifyList(
-  classifier$default_job_options,
+  {{ probe }}$default_job_options,
   as.list(definition$default_job_options)
 )
 job_options[["udf-dependency-archives"]] <- c(
   definition$default_job_options[["udf-dependency-archives"]],
-  classifier$default_job_options[["udf-dependency-archives"]]
+  {{ probe }}$default_job_options[["udf-dependency-archives"]]
 )
 
 job <- create_job(
@@ -153,7 +153,7 @@ while (!status(job) %in% c("finished", "error", "canceled")) {
   Sys.sleep(30)
 }
 stopifnot(status(job) == "finished")
-download_results(job, folder = "{{ model }}_classification")
+download_results(job, folder = "{{ model }}_{{ result_name }}")
 ```
 
 :::

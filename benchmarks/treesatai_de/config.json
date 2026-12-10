@@ -1,6 +1,7 @@
 {
   "name": "Broadleaf vs needleleaf forest in the Deister, Lower Saxony",
   "description": "Classify the 60 m forest patches of the TreeSatAI benchmark archive, one of the GEO-Bench-2 datasets, by their dominant tree type, broadleaf against needleleaf, in a 4 x 4 km area of the Deister ridge southwest of Hanover. The labels are forest stand records of Lower Saxony, matched to aerial images of 2020, and the embeddings are of 2024, the only year with AlphaEarth embeddings here; patches that changed in between, e.g. spruce lost to bark beetles, add label noise. Beech dominates the broadleaf patches, spruce, larch and Douglas fir the needleleaf ones. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+  "type": "binary_classification",
   "spatial_extent": {
     "west": 9.461,
     "south": 52.246,

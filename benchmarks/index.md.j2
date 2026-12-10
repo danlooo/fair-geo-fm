@@ -8,9 +8,10 @@ embedding goes through the same simple model?
   data achieve.
 - **Linear probe:** the same simple linear model for every source, fitted on
   standardized features with few labels, so that embeddings needing little
-  training data stand out. Which model depends on the task, e.g. a logistic
-  regression for a classification. It runs inside the same openEO job as the
-  embeddings, so the whole modelling happens in openEO.
+  training data stand out. Which model depends on the task: a logistic
+  regression for a binary classification, a ridge regression for a
+  regression. It runs inside the same openEO job as the embeddings, so the
+  whole modelling happens in openEO.
 - **Evaluation:** cross-validation over spatial blocks, repeated with random
   draws of the training labels.
 
@@ -32,6 +33,10 @@ No benchmark results to compare yet.
 
 {% for benchmark in benchmarks %}
 ## {{ benchmark.name }}
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem;">
+  <Badge text="{{ benchmark.type_name }}" type="info" style="font-size: inherit; line-height: inherit;" />
+</div>
 
 {{ benchmark.description }}
 

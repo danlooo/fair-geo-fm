@@ -17,6 +17,8 @@ The methods are recorded with each benchmark run.
 2. **Features.** Each labeled polygon is one sample.
    {{ benchmark.latest.buffer_sentence }}Its feature vector is the mean of the
    pixels inside it.
+{% endif %}
+{% if benchmark.latest.is_classification %}
 3. **Classifier.** The same pipeline for every source: median imputation,
    standardization and a class-balanced L2 logistic regression whose
    regularization strength is chosen by an inner cross-validation. This linear
@@ -36,10 +38,39 @@ The methods are recorded with each benchmark run.
    noisy, so the whole cross-validation is repeated with
    {{ benchmark.latest.label_draws }} different draws; every value is the
    mean over the draws, with their standard deviation.
+{% endif %}
+{% if benchmark.latest.is_regression %}
+3. **Regressor.** The same pipeline for every source: median imputation,
+   standardization and an L2 (ridge) linear regression whose regularization
+   strength is chosen by an inner cross-validation. This linear probe
+   measures how much of the target the embedding already encodes, not the
+   capacity of the regressor. It runs in openEO: each job resamples the
+   embeddings to the area's UTM grid and passes them to
+   `apply_neighborhood` with a UDF
+   ([benchmarks/udf.py](https://github.com/danlooo/fair-geo-fm/blob/main/benchmarks/udf.py))
+   that uses scikit-learn from the `py311-sklearn` runtime archive. The UDF
+   cross-validates the regressor, writes each sample's out-of-fold
+   prediction, and fits a final model on all samples to predict a map of the
+   whole area.
+4. **Few labels.** Each fold trains on a random
+   {{ benchmark.latest.train_fraction }} of its training samples, drawn
+   evenly from five quantile bins of the target and identical for every
+   source. Fewer labels make the task harder and reward embeddings that need
+   little training data. A single draw is noisy, so the whole
+   cross-validation is repeated with {{ benchmark.latest.label_draws }}
+   different draws; every value is the mean over the draws, with their
+   standard deviation.
+{% endif %}
+{% if benchmark.has_runs %}
 5. **Evaluation.** Parcels are grouped into square blocks of
    {{ benchmark.latest.block_size_m }} m. A
    {{ benchmark.latest.folds }}-fold cross-validation holds out whole blocks,
    so neighboring samples are never split between training and testing. Every
    sample is predicted once, by the model that did not see its block.
 
+{% endif %}
+{% if benchmark.latest.is_regression %}
+6. **Metrics.** RMSE in the target's unit, the coefficient of determination
+   R², and the rank (Spearman ρ) and linear (Pearson r) correlation of the
+   out-of-fold predictions with the targets.
 {% endif %}

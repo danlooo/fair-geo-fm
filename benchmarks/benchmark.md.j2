@@ -1,5 +1,9 @@
 # {{ benchmark.name }}
 
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem;">
+  <Badge text="{{ benchmark.type_name }}" type="info" style="font-size: inherit; line-height: inherit;" />
+</div>
+
 {{ benchmark.description }}
 
 Every model's embedding goes through the same linear probe, trained on few
@@ -25,12 +29,13 @@ reflectances shows what the raw data achieve.
 
 {{ methods }}
 {% if models %}
-## Run the classifier
+## Run the {{ benchmark.probe }}
 
-Classify the benchmark area yourself with any model's embeddings, in the
-openEO Web Editor, Python or R. Each model's page shows its results on this
+Map the benchmark area yourself with any model's embeddings, in the openEO
+Web Editor, Python or R. Each model's page shows its results on this
 benchmark and how to run its published embedding process followed by the
-benchmark's classifier process, with the same runtimes as the benchmark:
+benchmark's {{ benchmark.probe }} process, with the same runtimes as the
+benchmark:
 
 {% for model in models %}
 - [{{ model.name }}]({{ model.page }})

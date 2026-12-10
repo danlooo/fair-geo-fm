@@ -1,8 +1,10 @@
 {
   "id": "{{ process_id }}",
-  "summary": {{ ("Classify embeddings with the linear probe of the benchmark " ~ bench.name) | tojson }},
+{% if bench.type == "regression" %}  "summary": {{ ("Estimate a target from embeddings with the linear probe of the benchmark " ~ bench.name) | tojson }},
+  "description": {{ (bench.description ~ " Resamples the input cube to the benchmark's UTM grid, then trains the benchmark's regressor (median imputation, standardization and an L2 (ridge) linear regression) on every labeled polygon and predicts each pixel. Returns one band per task, `<task>_prediction`, with the predicted value of the task's target.") | tojson }},
+{% else %}  "summary": {{ ("Classify embeddings with the linear probe of the benchmark " ~ bench.name) | tojson }},
   "description": {{ (bench.description ~ " Resamples the input cube to the benchmark's UTM grid, then trains the benchmark's classifier (median imputation, standardization and a class-balanced L2 logistic regression) on every labeled polygon and predicts each pixel. Returns one band per task, `<task>_probability`, with the probability of the task's positive class.") | tojson }},
-  "version": "{{ version }}",
+{% endif %}  "version": "{{ version }}",
 {% if zenodo_url %}  "zenodo_url": "{{ zenodo_url }}",
 {% endif %}  "parameters": [
     {
@@ -15,7 +17,7 @@
     }
   ],
   "returns": {
-    "description": "Probability of each task's positive class, one band per task.",
+    "description": {{ ("Predicted target of each task, one band per task." if bench.type == "regression" else "Probability of each task's positive class, one band per task.") | tojson }},
     "schema": {
       "type": "object",
       "subtype": "datacube"

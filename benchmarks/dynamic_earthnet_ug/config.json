@@ -1,6 +1,7 @@
 {
   "name": "Agriculture vs forest in eastern Uganda",
   "description": "Classify 48 m grid cells of one area of DynamicEarthNet, one of the GEO-Bench-2 datasets, by their land cover, agriculture against forest and other vegetation, in a 3 x 1.5 km area of eastern Uganda east of Jinja. The labels are land-cover maps drawn on 3 m Planet images of November and December 2018; each cell takes the class that covers most of it. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+  "type": "binary_classification",
   "spatial_extent": {
     "west": 33.4066,
     "south": 0.3735,
