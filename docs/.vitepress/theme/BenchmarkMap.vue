@@ -15,7 +15,7 @@
         <div v-if="scale" class="benchmark-map-scale">
           <span class="benchmark-map-ramp" :style="{ background: RAMP_GRADIENT }" aria-hidden="true" />
           <ul class="benchmark-map-ticks">
-            <li v-for="tick in scale.ticks" :key="tick.quantile">
+            <li v-for="tick in scale.ticks" :key="tick.position">
               {{ tick.label }}
             </li>
           </ul>
@@ -47,7 +47,8 @@
 // Map of a benchmark's labeled samples (benchmarks/<id>/labels.geojson,
 // published next to the page), colored by the class each sample has in the
 // selected task: positive, negative, or not part of the task. In a regression
-// they are colored continuously by the quantile of their target value instead. Samples are drawn
+// they are colored continuously by their target value instead, on a linear
+// scale from its 2.5 % to its 97.5 % quantile. Samples are drawn
 // as outlines without fill, so the imagery underneath stays visible. The legend
 // is a map control in the bottom-right corner. Leaflet needs a browser, so it is
 // loaded on mount; the server-rendered page shows the task selector and an
@@ -111,31 +112,33 @@ function targetOf(feature) {
   return Number.isFinite(value) ? value : null;
 }
 
-// The target of every sample, sorted: the ramp maps a value's quantile, so a
-// few extreme values do not squeeze the others into one color.
-const sorted = computed(() =>
-  features.value
+// The ramp maps values linearly from the 2.5 % to the 97.5 % quantile of the
+// targets, so a few extreme values do not squeeze the others into one color;
+// values beyond either end take its color.
+const STRETCH = [0.025, 0.975];
+
+// The p quantile of sorted values, interpolated between the closest ranks.
+function quantile(sorted, p) {
+  const position = p * (sorted.length - 1);
+  const below = Math.floor(position);
+  const above = Math.min(below + 1, sorted.length - 1);
+  return sorted[below] + (sorted[above] - sorted[below]) * (position - below);
+}
+
+const range = computed(() => {
+  const values = features.value
     .map(targetOf)
     .filter((value) => value !== null)
-    .sort((a, b) => a - b),
-);
+    .sort((a, b) => a - b);
+  if (values.length === 0) return null;
+  const [min, max] = STRETCH.map((p) => quantile(values, p));
+  return { min, max, count: values.length };
+});
 
-// The quantile of a value among the targets, 0 to 1; ties share their mean rank.
-function quantileOf(value) {
-  const values = sorted.value;
-  if (values.length < 2) return 0.5;
-  const search = (strict) => {
-    let low = 0;
-    let high = values.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (strict ? values[middle] <= value : values[middle] < value) low = middle + 1;
-      else high = middle;
-    }
-    return low;
-  };
-  const rank = (search(false) + search(true) - 1) / 2;
-  return rank / (values.length - 1);
+// A value's position on the ramp, 0 (2.5 % quantile or below) to 1 (97.5 % or above).
+function positionOf(value) {
+  const { min, max } = range.value;
+  return max > min ? Math.min(Math.max((value - min) / (max - min), 0), 1) : 0.5;
 }
 
 function classOf(feature) {
@@ -169,20 +172,21 @@ function formatTarget(value, withUnit = true) {
   return `${Number(value.toFixed(1))}${unit}`;
 }
 
-// Quantiles labeled on the vertical ramp. The ramp maps quantiles, so they are
-// evenly spaced along it; the highest is at the top.
+// Positions labeled on the vertical ramp, evenly spaced in value; the highest
+// is at the top. The ends cover everything beyond them: ≥ top, ≤ bottom.
 const TICKS = [1, 0.75, 0.5, 0.25, 0];
 
 const scale = computed(() => {
-  const values = sorted.value;
-  if (!task.value || !regression.value || values.length === 0) return null;
+  const extent = range.value;
+  if (!task.value || !regression.value || !extent) return null;
   const unit = task.value.unit ? ` (${task.value.unit})` : "";
+  const prefix = (position) => (position === 1 ? "≥ " : position === 0 ? "≤ " : "");
   return {
     title: `${task.value.name}${unit}`,
-    count: values.length,
-    ticks: TICKS.map((quantile) => ({
-      quantile,
-      label: formatTarget(values[Math.round(quantile * (values.length - 1))], false),
+    count: extent.count,
+    ticks: TICKS.map((position) => ({
+      position,
+      label: prefix(position) + formatTarget(extent.min + position * (extent.max - extent.min), false),
     })),
   };
 });
@@ -208,8 +212,8 @@ const ariaLabel = computed(() => {
   if (regression.value) {
     return (
       `Map of the ${features.value.length} labeled ${config.value.samples ?? "samples"}, ` +
-      `colored by the quantile of ${scale.value?.title}, from ${scale.value?.ticks.at(-1).label} ` +
-      `to ${scale.value?.ticks[0].label}`
+      `colored by ${scale.value?.title}, from ${scale.value?.ticks.at(-1).label.slice(2)} or less ` +
+      `to ${scale.value?.ticks[0].label.slice(2)} or more`
     );
   }
   return (
@@ -235,7 +239,7 @@ function colors() {
 function styleFor(feature) {
   const kind = classOf(feature);
   return {
-    color: kind === "value" ? rampColor(quantileOf(targetOf(feature))) : colors()[kind],
+    color: kind === "value" ? rampColor(positionOf(targetOf(feature))) : colors()[kind],
     weight: 2,
     opacity: kind === "other" ? 0.6 : 1,
     fill: true,
