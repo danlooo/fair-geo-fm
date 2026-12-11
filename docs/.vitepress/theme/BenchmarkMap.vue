@@ -491,7 +491,8 @@ onBeforeUnmount(() => {
   width: 12px;
   height: 120px;
   margin: 8px 0;
-  border-radius: 2px;
+  box-sizing: border-box;
+  border: 1px solid #333333;
 }
 
 .benchmark-map-ticks {
@@ -507,16 +508,17 @@ onBeforeUnmount(() => {
 .benchmark-map-ticks li {
   position: relative;
   margin: 0;
-  padding-left: 8px;
   white-space: nowrap;
 }
 
+/* The tick crosses the ramp (its width plus the gap to the left), so a dash
+   next to the label cannot be read as a minus sign. */
 .benchmark-map-ticks li::before {
   content: "";
   position: absolute;
   top: 50%;
-  left: 0;
-  width: 5px;
+  left: -16px;
+  width: 12px;
   height: 1px;
   background: #333333;
 }
