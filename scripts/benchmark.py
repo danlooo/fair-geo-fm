@@ -475,6 +475,22 @@ def regression_scores(y: np.ndarray, prediction: np.ndarray) -> dict[str, float]
     }
 
 
+def finite_or_null(value):
+    """``value`` with every NaN or infinite float replaced by ``None``.
+
+    A metric is undefined for some samples (ROC AUC with one class, a
+    correlation with a constant prediction); ``json.dumps`` would write it as
+    ``NaN``, which is not JSON, and the documentation site skips such a file.
+    """
+    if isinstance(value, dict):
+        return {key: finite_or_null(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [finite_or_null(item) for item in value]
+    if isinstance(value, (float, np.floating)):
+        return float(value) if np.isfinite(value) else None
+    return value
+
+
 def oof_metrics(oof: pd.DataFrame, y: np.ndarray, regression: bool = False) -> dict:
     """Mean and standard deviation of every metric over the label draws.
 
@@ -779,7 +795,13 @@ def main() -> None:
                 "status": "failed",
                 "error": entry["error"],
             }
-            if entry["status"] == "ok":
+            if entry["status"] == "ok" and len(evaluated) == 0:
+                # The sources predict at different parcels and share none:
+                # nothing to score, and a metric over no parcel is NaN.
+                result["error"] = "no labeled parcel with a prediction from every source"
+                failed_evaluations.append(f"{task['id']}/{entry['id']}")
+                print(f"[{task['id']}/{entry['id']}] FAILED: {result['error']}", file=sys.stderr)
+            elif entry["status"] == "ok":
                 try:
                     oof = oof_columns(tables[entry["id"]], task["id"]).loc[evaluated["parcel_id"]]
                     result["features"] = entry["dimensions"]
@@ -863,7 +885,10 @@ def main() -> None:
         "sources": source_entries,
     }
     output = args.output_dir / "results.json"
-    output.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    output.write_text(
+        json.dumps(finite_or_null(document), indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
     print(f"wrote {output}")
 
     failed = [entry["id"] for entry in source_entries if entry["status"] != "ok"]

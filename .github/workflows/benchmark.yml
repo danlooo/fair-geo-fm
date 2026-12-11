@@ -189,8 +189,10 @@ jobs:
             for task in doc["tasks"]:
                 print(f"### {task['name']}\n")
                 if regression:
-                    print(f"{task['parcels']} samples, target {task['target_mean']:.2f} ± "
-                          f"{task['target_sd']:.2f} {task.get('unit', '')}\n")
+                    mean, sd = task.get("target_mean"), task.get("target_sd")
+                    target = (f", target {mean:.2f} ± {sd:.2f} {task.get('unit', '')}"
+                              if mean is not None and sd is not None else "")
+                    print(f"{task['parcels']} samples{target}\n")
                 else:
                     print(f"{task['positives']} {task['positive_class']}, "
                           f"{task['negatives']} {task['negative_class']}\n")
