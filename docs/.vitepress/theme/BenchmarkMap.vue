@@ -72,15 +72,15 @@ const config = computed(() => {
 });
 const tasks = computed(() => config.value.tasks ?? []);
 const regression = computed(() => config.value.type === "regression");
-// A regression's target is colored with batlow (Crameri, Scientific Colour
-// Maps, https://doi.org/10.5281/zenodo.1243862): perceptually uniform and
-// readable with color-vision deficiencies. Clipped to 5–90 % of the map, so
-// neither the dark blue end vanishes on imagery nor the pale pink end on
-// OpenStreetMap. Stops are evenly spaced; colors in between are interpolated.
+// A regression's target is colored with viridis (van der Walt and Smith,
+// matplotlib): perceptually uniform, readable with color-vision deficiencies,
+// and its bright greens and yellows stand out on dark forest and city imagery.
+// Its darkest 10 % are left out, so low values do not vanish on that imagery.
+// Stops are evenly spaced; colors in between are interpolated.
 const RAMP = [
-  "#0b2b5c", "#0f3c5f", "#134961", "#185562", "#226061", "#30685c",
-  "#426f52", "#577647", "#6c7c3c", "#828231", "#99882c", "#b38e2f",
-  "#cb923e", "#e19752", "#f29d6d", "#fba689", "#fdafa7", "#fdb9c2",
+  "#482475", "#463480", "#414487", "#3b528b", "#355f8d", "#2f6c8e", "#2a788e",
+  "#25848e", "#21918c", "#1e9c89", "#22a884", "#2fb47c", "#44bf70", "#5ec962",
+  "#7ad151", "#9bd93c", "#bddf26", "#dfe318", "#fde725",
 ];
 const RAMP_GRADIENT = `linear-gradient(to top, ${RAMP.join(", ")})`;
 const RAMP_RGB = RAMP.map((hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)));
