@@ -13,7 +13,7 @@
       <div v-if="scale || legend.length > 0" class="benchmark-map-legend">
         <div v-if="scale" class="benchmark-map-title">{{ scale.title }}</div>
         <div v-if="scale" class="benchmark-map-scale">
-          <span class="benchmark-map-ramp" :style="{ background: RAMP_GRADIENT }" aria-hidden="true" />
+          <canvas ref="rampCanvas" class="benchmark-map-ramp" aria-hidden="true" />
           <ul class="benchmark-map-ticks">
             <li v-for="tick in scale.ticks" :key="tick.position">
               {{ tick.label }}
@@ -84,7 +84,6 @@ const RAMP = [
   "#c26b94", "#cd749b", "#d381a6", "#d78eb1", "#db9bbc", "#dfa8c7", "#e2b5d1",
   "#e5c1db", "#e8cde4", "#ebd8ec", "#eee2f3", "#f0eafa",
 ];
-const RAMP_GRADIENT = `linear-gradient(to top, ${RAMP.join(", ")})`;
 const RAMP_RGB = RAMP.map((hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)));
 
 // The color at position t (0 to 1) of the ramp.
@@ -191,6 +190,49 @@ const scale = computed(() => {
     })),
   };
 });
+
+// The ramp's size in CSS pixels, as the stylesheet lays it out.
+const RAMP_WIDTH = 12;
+const RAMP_HEIGHT = 120;
+const rampCanvas = ref(null);
+
+// The ramp, its frame and its ticks are painted on a canvas in device
+// pixels. The ticks cross the ramp rather than stand next to their labels,
+// so a dash cannot be read as a minus sign. Drawn as boxes, 1 px lines fall
+// on fractional device pixels at 110 to 175 % zoom, and the browser rounds
+// each to one, two or three device pixels, so the ticks look unequally thick.
+// Here every line is one device pixel thick (from 150 %, the nearest whole
+// number of them), and the canvas is moved by less than a device pixel to
+// start on a whole one: otherwise the browser may stretch or squeeze it by a
+// device pixel, again thickening some ticks.
+function drawRamp() {
+  const canvas = rampCanvas.value;
+  if (!canvas) return;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.style.transform = "";
+  const { left, top } = canvas.getBoundingClientRect();
+  const shift = (value) => `${Math.round(value * ratio) / ratio - value}px`;
+  canvas.style.transform = `translate(${shift(left)}, ${shift(top)})`;
+  const width = Math.round(RAMP_WIDTH * ratio);
+  const height = Math.round(RAMP_HEIGHT * ratio);
+  const line = Math.max(1, Math.round(ratio));
+  canvas.width = width;
+  canvas.height = height;
+  canvas.style.width = `${width / ratio}px`;
+  canvas.style.height = `${height / ratio}px`;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#333333";
+  context.fillRect(0, 0, width, height);
+  const gradient = context.createLinearGradient(0, height - line, 0, line);
+  RAMP.forEach((color, index) => gradient.addColorStop(index / (RAMP.length - 1), color));
+  context.fillStyle = gradient;
+  context.fillRect(line, line, width - 2 * line, height - 2 * line);
+  context.fillStyle = "#333333";
+  const gaps = TICKS.length - 1;
+  for (let index = 1; index < gaps; index += 1) {
+    context.fillRect(0, Math.round((index * (height - line)) / gaps), width, line);
+  }
+}
 
 const legend = computed(() => {
   const current = task.value;
@@ -414,8 +456,31 @@ function addLocator(bounds) {
 }
 
 watch([taskIndex, isDark], restyle, { flush: "post" });
+watch(rampCanvas, drawRamp, { flush: "post" });
+
+// Zooming (which changes devicePixelRatio and fires resize), scrolling and
+// layout changes move the ramp off the device pixel grid.
+let rampFrame = 0;
+function scheduleRamp() {
+  if (rampFrame) return;
+  rampFrame = requestAnimationFrame(() => {
+    rampFrame = 0;
+    drawRamp();
+  });
+}
+let resizeObserver = null;
+onMounted(() => {
+  window.addEventListener("resize", scheduleRamp, { passive: true });
+  window.addEventListener("scroll", scheduleRamp, { passive: true, capture: true });
+  resizeObserver = new ResizeObserver(scheduleRamp);
+  resizeObserver.observe(container.value);
+});
 
 onBeforeUnmount(() => {
+  window.removeEventListener("resize", scheduleRamp);
+  window.removeEventListener("scroll", scheduleRamp, { capture: true });
+  resizeObserver?.disconnect();
+  if (rampFrame) cancelAnimationFrame(rampFrame);
   legendTarget.value = null;
   locator?.remove();
   locator = null;
@@ -489,13 +554,12 @@ onBeforeUnmount(() => {
   gap: 4px;
 }
 
-/* Inset by half a label's height, so each label centers on its tick. */
+/* Inset by half a label's height, so each label centers on its tick. The
+   size matches RAMP_WIDTH and RAMP_HEIGHT; drawRamp paints it. */
 .benchmark-map-ramp {
   width: 12px;
   height: 120px;
   margin: 8px 0;
-  box-sizing: border-box;
-  border: 1px solid #333333;
 }
 
 .benchmark-map-ticks {
@@ -509,21 +573,8 @@ onBeforeUnmount(() => {
 }
 
 .benchmark-map-ticks li {
-  position: relative;
   margin: 0;
   white-space: nowrap;
-}
-
-/* The tick crosses the ramp (its width plus the gap to the left), so a dash
-   next to the label cannot be read as a minus sign. */
-.benchmark-map-ticks li::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: -16px;
-  width: 12px;
-  height: 1px;
-  background: #333333;
 }
 
 .benchmark-map-classes {
