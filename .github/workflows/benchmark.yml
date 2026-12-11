@@ -212,6 +212,13 @@ jobs:
                 print(f"| {s['name']} | {s.get('cdse_job_id') or '—'} | {show(s.get('credits'))} | "
                       f"{show(s.get('cpu'), s.get('cpu_unit', ''))} | "
                       f"{show(s.get('memory'), s.get('memory_unit', ''))} | {show(s.get('job_time'))} |")
+            failed = [s for s in doc["sources"] if s.get("status") != "ok"]
+            if failed:
+                print("\n### Failures\n")
+                for s in failed:
+                    error = (s.get("error") or "unknown error").replace("`", "'")
+                    print(f"- **{s['name']}**: `{error}`")
+            print()
           PY
 
       # Each job's NetCDF holds the probability (or prediction) map and the out-of-fold bands
