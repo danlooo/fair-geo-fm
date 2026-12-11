@@ -10,6 +10,14 @@
         </select>
       </label>
       <ul class="benchmark-map-classes">
+        <li v-if="scale" class="benchmark-map-scale">
+          {{ scale.low }}
+          <span class="benchmark-map-ramp" :style="{ background: RAMP_GRADIENT }">
+            <span class="benchmark-map-median">{{ scale.median }}</span>
+          </span>
+          {{ scale.high }}
+          <span class="benchmark-map-count">{{ scale.count }}</span>
+        </li>
         <li v-for="entry in legend" :key="entry.key">
           <span class="benchmark-map-swatch" :class="`benchmark-map-swatch-${entry.key}`" aria-hidden="true" />
           {{ entry.label }}
@@ -35,7 +43,7 @@
 // Map of a benchmark's labeled samples (benchmarks/<id>/labels.geojson,
 // published next to the page), colored by the class each sample has in the
 // selected task: positive, negative, or not part of the task. In a regression
-// they are colored by the quintile of their target value instead. Samples are drawn
+// they are colored continuously by the quantile of their target value instead. Samples are drawn
 // as outlines without fill, so the imagery underneath stays visible. Leaflet needs a
 // browser, so it is loaded on mount; the server-rendered page shows the legend
 // and an empty frame.
@@ -59,9 +67,28 @@ const config = computed(() => {
 });
 const tasks = computed(() => config.value.tasks ?? []);
 const regression = computed(() => config.value.type === "regression");
-// A regression's samples fall into BINS quantile bins of the target, each
-// with a color of a sequential ramp (--bm-bin-<n>).
-const BINS = 5;
+// A regression's target is colored with batlow (Crameri, Scientific Colour
+// Maps, https://doi.org/10.5281/zenodo.1243862): perceptually uniform and
+// readable with color-vision deficiencies. Clipped to 5–90 % of the map, so
+// neither the dark blue end vanishes on imagery nor the pale pink end on
+// OpenStreetMap. Stops are evenly spaced; colors in between are interpolated.
+const RAMP = [
+  "#0b2b5c", "#0f3c5f", "#134961", "#185562", "#226061", "#30685c",
+  "#426f52", "#577647", "#6c7c3c", "#828231", "#99882c", "#b38e2f",
+  "#cb923e", "#e19752", "#f29d6d", "#fba689", "#fdafa7", "#fdb9c2",
+];
+const RAMP_GRADIENT = `linear-gradient(to right, ${RAMP.join(", ")})`;
+const RAMP_RGB = RAMP.map((hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)));
+
+// The color at position t (0 to 1) of the ramp.
+function rampColor(t) {
+  const scaled = Math.min(Math.max(t, 0), 1) * (RAMP.length - 1);
+  const index = Math.min(Math.floor(scaled), RAMP.length - 2);
+  const fraction = scaled - index;
+  const [a, b] = [RAMP_RGB[index], RAMP_RGB[index + 1]];
+  const channels = a.map((value, channel) => Math.round(value + (b[channel] - value) * fraction));
+  return `rgb(${channels.join(", ")})`;
+}
 const taskIndex = ref(0);
 const task = computed(() => tasks.value[taskIndex.value] ?? null);
 const container = ref(null);
@@ -77,27 +104,38 @@ function targetOf(feature) {
   return Number.isFinite(value) ? value : null;
 }
 
-// Upper edges of the bins, at the quantiles of the target over every sample.
-const edges = computed(() => {
-  const values = features.value
+// The target of every sample, sorted: the ramp maps a value's quantile, so a
+// few extreme values do not squeeze the others into one color.
+const sorted = computed(() =>
+  features.value
     .map(targetOf)
     .filter((value) => value !== null)
-    .sort((a, b) => a - b);
-  if (values.length === 0) return [];
-  return Array.from({ length: BINS }, (_, index) => {
-    const position = ((index + 1) / BINS) * (values.length - 1);
-    return values[Math.round(position)];
-  });
-});
+    .sort((a, b) => a - b),
+);
+
+// The quantile of a value among the targets, 0 to 1; ties share their mean rank.
+function quantileOf(value) {
+  const values = sorted.value;
+  if (values.length < 2) return 0.5;
+  const search = (strict) => {
+    let low = 0;
+    let high = values.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (strict ? values[middle] <= value : values[middle] < value) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  const rank = (search(false) + search(true) - 1) / 2;
+  return rank / (values.length - 1);
+}
 
 function classOf(feature) {
   const current = task.value;
   if (!current) return "other";
   if (regression.value) {
-    const value = targetOf(feature);
-    if (value === null) return "other";
-    const bin = edges.value.findIndex((edge) => value <= edge);
-    return `bin-${(bin === -1 ? BINS - 1 : bin) + 1}`;
+    return targetOf(feature) === null ? "other" : "value";
   }
   const value = feature.properties?.[config.value.field];
   if (current.positive_values.includes(value)) return "positive";
@@ -123,18 +161,24 @@ function formatTarget(value) {
   return `${Number(value.toFixed(1))}${unit}`;
 }
 
+// The ramp's legend: the lowest, median and highest target. The median sits
+// at the ramp's middle, as the ramp maps quantiles.
+const scale = computed(() => {
+  const values = sorted.value;
+  if (!task.value || !regression.value || values.length === 0) return null;
+  return {
+    low: formatTarget(values[0]),
+    median: formatTarget(values[Math.floor((values.length - 1) / 2)]),
+    high: formatTarget(values[values.length - 1]),
+    count: values.length,
+  };
+});
+
 const legend = computed(() => {
   const current = task.value;
   if (!current) return [];
   const entries = regression.value
-    ? edges.value.map((edge, index) => ({
-        key: `bin-${index + 1}`,
-        label:
-          index === 0
-            ? `≤ ${formatTarget(edge)}`
-            : `${formatTarget(edges.value[index - 1])} – ${formatTarget(edge)}`,
-        count: counts.value[`bin-${index + 1}`] ?? 0,
-      }))
+    ? []
     : [
         { key: "positive", label: current.positive_class, count: counts.value.positive },
         { key: "negative", label: current.negative_class, count: counts.value.negative },
@@ -151,7 +195,7 @@ const ariaLabel = computed(() => {
   if (regression.value) {
     return (
       `Map of the ${features.value.length} labeled ${config.value.samples ?? "samples"}, ` +
-      `colored by ${current.name} in ${BINS} quantile bins`
+      `colored by the quantile of ${current.name}, from ${scale.value?.low} to ${scale.value?.high}`
     );
   }
   return (
@@ -166,20 +210,18 @@ const ariaLabel = computed(() => {
 function colors() {
   const style = getComputedStyle(container.value);
   const read = (name) => style.getPropertyValue(name).trim();
-  const result = {
+  return {
     positive: read("--bm-positive"),
     negative: read("--bm-negative"),
     other: read("--bm-other"),
   };
-  for (let bin = 1; bin <= BINS; bin += 1) result[`bin-${bin}`] = read(`--bm-bin-${bin}`);
-  return result;
 }
 
 // An invisible fill (not fill: false) keeps the interior hoverable.
 function styleFor(feature) {
   const kind = classOf(feature);
   return {
-    color: colors()[kind],
+    color: kind === "value" ? rampColor(quantileOf(targetOf(feature))) : colors()[kind],
     weight: 2,
     opacity: kind === "other" ? 0.6 : 1,
     fill: true,
@@ -353,13 +395,6 @@ onBeforeUnmount(() => {
   --bm-positive: #257de0;
   --bm-negative: #f47230;
   --bm-other: #8a8a8a;
-  /* Sequential ramp for a regression's target, low to high: bright enough at
-     the low end and saturated enough at the high end to read on imagery. */
-  --bm-bin-1: #ffffb2;
-  --bm-bin-2: #fecc5c;
-  --bm-bin-3: #fd8d3c;
-  --bm-bin-4: #f03b20;
-  --bm-bin-5: #bd0026;
   margin: 16px 0;
 }
 
@@ -391,6 +426,10 @@ onBeforeUnmount(() => {
   padding: 2px 6px;
   color: var(--vp-c-text-1);
   background: var(--vp-c-bg);
+}
+
+.benchmark-map-scale {
+  margin-bottom: 16px !important;
 }
 
 .benchmark-map-classes {
@@ -427,24 +466,34 @@ onBeforeUnmount(() => {
   border-color: var(--bm-negative);
 }
 
-.benchmark-map-swatch-bin-1 {
-  border-color: var(--bm-bin-1);
+.benchmark-map-ramp {
+  position: relative;
+  width: 160px;
+  height: 12px;
+  border-radius: 3px;
 }
 
-.benchmark-map-swatch-bin-2 {
-  border-color: var(--bm-bin-2);
+/* A tick at the ramp's middle with the median under it. */
+.benchmark-map-median {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-top: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
 }
 
-.benchmark-map-swatch-bin-3 {
-  border-color: var(--bm-bin-3);
-}
-
-.benchmark-map-swatch-bin-4 {
-  border-color: var(--bm-bin-4);
-}
-
-.benchmark-map-swatch-bin-5 {
-  border-color: var(--bm-bin-5);
+.benchmark-map-median::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  height: 4px;
+  background: var(--vp-c-text-2);
 }
 
 .benchmark-map-swatch-other {
