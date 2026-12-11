@@ -179,17 +179,27 @@ jobs:
             doc = json.load(open(path))
             print(f"## {doc['benchmark']['name']}\n")
             print(f"{doc['total_credits']} openEO credits, {doc['duration_seconds']} s\n")
+            regression = doc["benchmark"]["type"] == "regression"
+            if regression:
+                metrics = {"rmse": "RMSE", "r2": "R²", "spearman": "Spearman", "pearson": "Pearson"}
+            else:
+                metrics = {"accuracy": "Accuracy", "sensitivity": "Sensitivity",
+                           "specificity": "Specificity", "balanced_accuracy": "Balanced accuracy",
+                           "roc_auc": "AUC"}
             for task in doc["tasks"]:
                 print(f"### {task['name']}\n")
-                print(f"{task['positives']} {task['positive_class']}, "
-                      f"{task['negatives']} {task['negative_class']}\n")
-                print("| Source | Accuracy | Sensitivity | Specificity | Balanced accuracy | AUC |")
-                print("| --- | --- | --- | --- | --- | --- |")
+                if regression:
+                    print(f"{task['parcels']} samples, target {task['target_mean']:.2f} ± "
+                          f"{task['target_sd']:.2f} {task.get('unit', '')}\n")
+                else:
+                    print(f"{task['positives']} {task['positive_class']}, "
+                          f"{task['negatives']} {task['negative_class']}\n")
+                print(f"| Source | {' | '.join(metrics.values())} |")
+                print(f"| --- |{' --- |' * len(metrics)}")
                 for r in task["results"]:
                     m, sd = r.get("metrics") or {}, r.get("sd") or {}
                     cells = [(f"{m[k]:.3f} ± {sd[k]:.3f}" if sd.get(k) is not None else f"{m[k]:.3f}")
-                             if m.get(k) is not None else "—" for k in
-                             ("accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc")]
+                             if m.get(k) is not None else "—" for k in metrics]
                     name = r["name"] if r["status"] == "ok" else f"{r['name']} (failed)"
                     print(f"| {name} | {' | '.join(cells)} |")
                 print()
