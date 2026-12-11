@@ -247,23 +247,35 @@ def apply_datacube(cube: XarrayDataCube, context: dict) -> XarrayDataCube:
     ids = parcel_pixels(parcels, shape, transform)
     means = parcel_means(features, ids, len(parcels))
 
-    found = int(np.isfinite(means).any(axis=1).sum())
+    # A parcel with data has a finite feature; one inside the window has a
+    # pixel, even if all its features are NaN (no data there for this source).
+    has_data = np.isfinite(means).any(axis=1)
+    inside = int((np.bincount(ids.ravel(), minlength=len(parcels) + 1)[1:] > 0).sum())
     draws = int(context["label_draws"]) if evaluating(context) else 0
     regression = is_regression(context)
     layers = []
-    if found == 0:
-        # A window outside the benchmark area: nothing to learn or predict.
+    if not has_data.any():
+        # A window outside the benchmark area, or no data in it: nothing to
+        # learn or predict.
         layers = [np.full(shape, np.nan, dtype=np.float32)] * len(band_names(context))
     else:
-        if found < len(parcels):
+        if inside < len(parcels):
             raise RuntimeError(
-                f"the UDF window holds {found} of {len(parcels)} parcels; the "
+                f"the UDF window holds {inside} of {len(parcels)} parcels; the "
                 "apply_neighborhood size must cover the whole benchmark area"
             )
         for task in context["tasks"]:
             labels = task["labels"]
+            # Parcels without data are left out: they get no out-of-fold
+            # prediction, and the benchmark scores every source only on the
+            # parcels all of them predict.
             members = np.array(
-                [index for index, parcel in enumerate(parcels) if parcel["id"] in labels]
+                [
+                    index
+                    for index, parcel in enumerate(parcels)
+                    if parcel["id"] in labels and has_data[index]
+                ],
+                dtype=int,
             )
             y = np.array(
                 [labels[parcels[index]["id"]] for index in members],
