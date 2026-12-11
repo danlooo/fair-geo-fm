@@ -1,6 +1,6 @@
 {
   "name": "Rice fields vs other land in the Red River Delta",
-  "description": "Classify 60 m grid cells as agricultural field or other land in a 4 x 4 km area of the Red River Delta in northern Vietnam, between Hải Dương and Hải Phòng: a smallholder landscape of rice paddies with a median field size of about 0.1 ha, crossed by a river with fields on its banks and interspersed with villages, home gardens, ponds and trees. The labels are the field polygons of tile 27 of AI4SmallFarms, which Fields of The World and its GEO-Bench-2 version include, digitized by hand from satellite images of January 2021 with very high resolution images as a guide; each cell takes the share it is covered by fields. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+  "description": "Classify 60 m grid cells as agricultural field or other land in a 4 x 4 km area of the Red River Delta in northern Vietnam, between Hải Dương and Hải Phòng: a smallholder landscape of rice paddies with a median field size of about 0.1 ha, crossed by a river with fields on its banks and interspersed with villages, home gardens, ponds and trees. The labels are the field polygons of tile 27 of AI4SmallFarms, which Fields of The World and its GEO-Bench-2 version include, digitized by hand from satellite images of January 2021 with very high resolution images as a guide; each cell takes the share it is covered by fields, counting the bunds, paths and ditches up to 6 m wide between them as field land. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
   "type": "binary_classification",
   "spatial_extent": {
     "west": 106.4201,
@@ -27,6 +27,7 @@
     "tile_id": 27
   },
   "grid_size_m": 60,
+  "close_gaps_m": 3,
   "min_field": 0.9,
   "max_field": 0.1,
   "tasks": [

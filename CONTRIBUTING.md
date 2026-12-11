@@ -692,7 +692,8 @@ results and shrink `spatial_extent` if a run costs more.
   stem volume by default), keeping only blocks whose cells all have a value;
   `ai4smallfarms` labels a `grid_size_m` grid inside one AI4SmallFarms tile
   (`label_source.tile_id`) as `field` or `other` by its share covered by the
-  tile's hand-digitized field polygons (`min_field`, `max_field`), read from
+  tile's hand-digitized field polygons (`min_field`, `max_field`; gaps
+  between fields up to twice `close_gaps_m` wide count as field), read from
   the versioned DANS dataset; `fr_mesh20m` averages a Japanese prefecture's
   20 m forest resource mesh (airborne laser scanning, split along stand
   boundaries) by forest area over `grid_size_m` blocks (`value_field`, stem

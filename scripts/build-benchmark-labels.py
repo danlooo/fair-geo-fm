@@ -90,6 +90,8 @@ Reads ``benchmarks/<id>/config.json`` and writes ``benchmarks/<id>/labels.geojso
     A square grid of ``grid_size_m`` cells in the benchmark projection over
     one tile (``label_source.tile_id``) of AI4SmallFarms, the hand-digitized
     field polygons of Vietnam and Cambodia that Fields of The World includes.
+    Gaps between fields up to twice ``close_gaps_m`` wide (bunds, paths,
+    ditches) are counted as field land by a morphological closing.
     ``field_fraction`` is the share of a cell covered by fields; ``cover`` is
     ``field`` at or above ``min_field``, ``other`` at or below ``max_field``,
     and the cells in between are dropped. The tile's field GeoPackage
@@ -719,7 +721,15 @@ def build_ai4smallfarms(bench: dict, area: gpd.GeoSeries, source: str | None) ->
 
     fields = fields.to_crs(projection)
     # Merge the polygons so that touching or overlapping fields count once.
-    fields = gpd.GeoDataFrame(geometry=[fields.geometry.make_valid().union_all()], crs=projection)
+    merged = fields.geometry.make_valid().union_all()
+    # Fields are digitized one by one, leaving the bunds, paths and ditches
+    # between them unlabeled; a closing (grow, then shrink) by close_gaps_m
+    # counts gaps up to twice that wide as field land, but not roads,
+    # villages or ponds.
+    gap = float(bench.get("close_gaps_m", 0))
+    if gap:
+        merged = merged.buffer(gap, join_style="mitre").buffer(-gap, join_style="mitre")
+    fields = gpd.GeoDataFrame(geometry=[merged], crs=projection)
     cells = square_grid(area, projection, size)
     cells = cells[cells.within(inside)]
     pieces = gpd.overlay(cells, fields, how="intersection", keep_geom_type=True)
