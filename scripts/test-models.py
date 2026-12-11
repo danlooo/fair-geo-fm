@@ -270,7 +270,42 @@ def wait_for_job(job, timeout_seconds: float, poll_interval: float) -> None:
                 entries = []
         for entry in entries:
             print(f"  log: {entry}")
-        raise RuntimeError(f"job {job.job_id} finished with status {status!r}")
+        message = f"job {job.job_id} finished with status {status!r}"
+        cause = job_failure_cause(entries)
+        if cause:
+            message += f": {cause}"
+        raise RuntimeError(message)
+
+
+# The prefixes of the openEO batch job's final error on CDSE, which say nothing
+# about the cause.
+_FAILURE_PREFIXES = (
+    "OpenEO batch job failed: ",
+    "Python exception while evaluating processing graph: ",
+)
+
+
+def job_failure_cause(entries, max_length: int = 300) -> str:
+    """The cause of a failed job, from its log entries, for error messages.
+
+    The back-end's last ``OpenEO batch job failed`` entry names it (e.g. a
+    ``MemoryError`` or a missing file), else the last error entry. On one
+    line, without the generic prefixes and cut to ``max_length``, so that it
+    fits in a result file; the full logs are printed above.
+    """
+    errors = [
+        str(entry.get("message") or "")
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("level") == "error"
+    ]
+    final = [message for message in errors if message.startswith(_FAILURE_PREFIXES[0])]
+    message = (final or errors or [""])[-1]
+    for prefix in _FAILURE_PREFIXES:
+        message = message.removeprefix(prefix)
+    message = " ".join(message.split())
+    if len(message) > max_length:
+        message = message[: max_length - 1] + "…"
+    return message
 
 
 def _parse_timestamp(value: str | None) -> datetime | None:
