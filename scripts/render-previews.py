@@ -5,7 +5,7 @@
 #     "jinja2",
 #     "netcdf4",
 #     "numpy",
-#     "openeo>=0.41.0",
+#     "openeo>=0.42.0",
 #     "rasterio",
 #     "requests",
 #     "xarray",
