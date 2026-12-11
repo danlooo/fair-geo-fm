@@ -562,7 +562,7 @@ onBeforeUnmount(() => {
 }
 
 .benchmark-map-canvas {
-  height: 576px;
+  aspect-ratio: 16 / 9;
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
   overflow: hidden;

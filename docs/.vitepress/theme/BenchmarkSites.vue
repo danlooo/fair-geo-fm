@@ -74,7 +74,7 @@ onBeforeUnmount(() => {
 }
 
 .benchmark-sites-canvas {
-  height: 360px;
+  aspect-ratio: 2/1;
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
   overflow: hidden;
