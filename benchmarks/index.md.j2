@@ -17,11 +17,14 @@ embedding goes through the same simple model?
 
 {{ run }}
 
-## Overview
+## Sites
 
 {% if sites.has_sites %}
 <BenchmarkSites data="{{ sites.data }}" />
 {% endif %}
+
+## Results
+
 {% if overview.has_points %}
 <BenchmarkScatter data="{{ overview.data }}" x="credits" y="roc_auc" />
 {% endif %}
