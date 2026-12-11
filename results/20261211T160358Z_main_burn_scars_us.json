@@ -1,0 +1,302 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261211T160358Z_main_burn_scars_us",
+    "date": "2026-12-11T16:03:58Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "2ef1e62b1634b045e4236f1dc9f6b0173a577272",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/48807772968",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "burn_scars_us",
+    "name": "Burned vs unburned forest in northeastern Washington",
+    "description": "Classify 90 m grid cells of one sample of the NASA/IBM HLS Burn Scars dataset, one of the GEO-Bench-2 datasets, as burned or unburned, in a 4 x 4 km area of the forests of Ferry County, northeastern Washington. The burn scar was mapped on a Harmonized Landsat Sentinel-2 image of September 2021; the embeddings are of 2022, the year after the fire, so they show the scar rather than the fire. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+    "type": "binary_classification",
+    "spatial_extent": {
+      "west": -118.572,
+      "south": 48.3188,
+      "east": -118.5174,
+      "north": 48.3552
+    },
+    "temporal_extent": [
+      "2022-01-01",
+      "2023-01-01"
+    ],
+    "label_source": {
+      "type": "burn_scars",
+      "title": "HLS Burn Scars (GEO-Bench-2 version)",
+      "publisher": "NASA and IBM; GEO-Bench-2",
+      "license": "CC BY 4.0",
+      "url": "https://huggingface.co/datasets/aialliance/burn_scars",
+      "parts": [
+        "https://huggingface.co/datasets/aialliance/burn_scars/resolve/a31f44bd17e4889c33777576068a14461c9e436a/geobench_burn_scars.tortilla"
+      ],
+      "sample": "sample_247"
+    },
+    "skip_models": {
+      "alphaearth": "the precomputed AlphaEarth embeddings in the APEX catalogue do not cover the United States"
+    },
+    "samples": "90 m grid cells",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels, drawn per class; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 133.0,
+  "duration_seconds": 4042,
+  "tasks": [
+    {
+      "id": "burned",
+      "name": "Burned vs. unburned",
+      "description": "Separate cells completely inside the 2021 burn scar from cells completely outside it. Cells on the scar's edge are left out.",
+      "positive_class": "burned",
+      "negative_class": "unburned",
+      "parcels": 1892,
+      "positives": 943,
+      "negatives": 949,
+      "blocks": 25,
+      "results": [
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9718,
+            "sensitivity": 0.975,
+            "specificity": 0.9687,
+            "balanced_accuracy": 0.9718,
+            "roc_auc": 0.9944
+          },
+          "sd": {
+            "accuracy": 0.0054,
+            "sensitivity": 0.0057,
+            "specificity": 0.0121,
+            "balanced_accuracy": 0.0054,
+            "roc_auc": 0.0026
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.9888,
+            "sensitivity": 0.9813,
+            "specificity": 0.9964,
+            "balanced_accuracy": 0.9888,
+            "roc_auc": 0.9994
+          },
+          "sd": {
+            "accuracy": 0.0023,
+            "sensitivity": 0.0049,
+            "specificity": 0.0023,
+            "balanced_accuracy": 0.0023,
+            "roc_auc": 0.0005
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.8985,
+            "sensitivity": 0.9403,
+            "specificity": 0.857,
+            "balanced_accuracy": 0.8986,
+            "roc_auc": 0.9632
+          },
+          "sd": {
+            "accuracy": 0.0098,
+            "sensitivity": 0.0164,
+            "specificity": 0.0122,
+            "balanced_accuracy": 0.0098,
+            "roc_auc": 0.0126
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9702,
+            "sensitivity": 0.9645,
+            "specificity": 0.9758,
+            "balanced_accuracy": 0.9701,
+            "roc_auc": 0.9945
+          },
+          "sd": {
+            "accuracy": 0.0051,
+            "sensitivity": 0.0071,
+            "specificity": 0.0085,
+            "balanced_accuracy": 0.0051,
+            "roc_auc": 0.002
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9692,
+            "sensitivity": 0.9685,
+            "specificity": 0.9698,
+            "balanced_accuracy": 0.9692,
+            "roc_auc": 0.9915
+          },
+          "sd": {
+            "accuracy": 0.0036,
+            "sensitivity": 0.0067,
+            "specificity": 0.0075,
+            "balanced_accuracy": 0.0036,
+            "roc_auc": 0.0023
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Baseline Sentinel 2",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "accuracy": 0.9406,
+            "sensitivity": 0.9389,
+            "specificity": 0.9423,
+            "balanced_accuracy": 0.9406,
+            "roc_auc": 0.9773
+          },
+          "sd": {
+            "accuracy": 0.0079,
+            "sensitivity": 0.0079,
+            "specificity": 0.0122,
+            "balanced_accuracy": 0.0079,
+            "roc_auc": 0.0046
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121114564143c58810d67933c8f6ac",
+      "credits": 5.0,
+      "cpu": 300.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 4454400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 691.0,
+      "job_time": 697.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111456504315b7042b9218d29952",
+      "credits": 31.0,
+      "cpu": 2568.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 89210880.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1520.0,
+      "job_time": 1532.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111456514875ba3afbaab8a4ddf4",
+      "credits": 54.0,
+      "cpu": 7413.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 163123200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 3200.0,
+      "job_time": 3212.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111456564abebca88028e8738d45",
+      "credits": 5.0,
+      "cpu": 396.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 6758400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1675.0,
+      "job_time": 1682.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121114570149d6ab536f8e973aa1d9",
+      "credits": 31.0,
+      "cpu": 2931.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 90501120.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 3910.0,
+      "job_time": 3917.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Baseline Sentinel 2",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111457064a2c9a16313089b19a22",
+      "credits": 7.0,
+      "cpu": 1074.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 10375680.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 3986.0,
+      "job_time": 3992.0
+    }
+  ]
+}

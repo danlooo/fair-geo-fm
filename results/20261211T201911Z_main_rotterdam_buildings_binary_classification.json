@@ -1,0 +1,337 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261211T201911Z_main_rotterdam_buildings_binary_classification",
+    "date": "2026-12-11T20:19:11Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "a8383c3359bd377c4bfffd57a57f9cc5d6fa951d",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/48807772968",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "rotterdam_buildings_binary_classification",
+    "name": "High-rise vs low-rise buildings in Rotterdam",
+    "description": "Classify 50 m grid cells by the mean height of the buildings in them, high-rise against low-rise, from the 3D BAG in a 4 x 4 km area of central Rotterdam (Centrum, Kop van Zuid, Kralingen and Feijenoord). Building height is a 3D property that a 10 m image shows only indirectly, through shadows, facades and radar double bounce.",
+    "type": "binary_classification",
+    "spatial_extent": {
+      "west": 4.45,
+      "south": 51.89,
+      "east": 4.51,
+      "north": 51.926
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "type": "3dbag",
+      "title": "3DBAG v2025.09.03",
+      "publisher": "3D geoinformation group, TU Delft, and 3DGI",
+      "license": "CC BY 4.0",
+      "url": "https://data.3dbag.nl/v20250903/metadata.json",
+      "tile_index": "https://data.3dbag.nl/v20250903/tile_index.fgb",
+      "tile_url": "https://data.3dbag.nl/v20250903/tiles/{tile_id}/{tile_name}.gpkg.gz"
+    },
+    "skip_models": {},
+    "samples": "50 m grid cells",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels, drawn per class; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 132.0,
+  "duration_seconds": 2319,
+  "tasks": [
+    {
+      "id": "high_rise",
+      "name": "High-rise vs. low-rise",
+      "description": "Separate cells whose buildings average at least 25 m (about eight floors) from cells whose buildings average at most 12 m (up to about four floors). Cells in between, and cells with less than 15% of their area built, are left out.",
+      "positive_class": "high-rise",
+      "negative_class": "low-rise",
+      "parcels": 1658,
+      "positives": 507,
+      "negatives": 1151,
+      "blocks": 25,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "accuracy": 0.9298,
+            "sensitivity": 0.9107,
+            "specificity": 0.9382,
+            "balanced_accuracy": 0.9245,
+            "roc_auc": 0.9724
+          },
+          "sd": {
+            "accuracy": 0.0074,
+            "sensitivity": 0.0178,
+            "specificity": 0.0109,
+            "balanced_accuracy": 0.0084,
+            "roc_auc": 0.0065
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9447,
+            "sensitivity": 0.9368,
+            "specificity": 0.9481,
+            "balanced_accuracy": 0.9425,
+            "roc_auc": 0.9802
+          },
+          "sd": {
+            "accuracy": 0.0061,
+            "sensitivity": 0.0127,
+            "specificity": 0.0093,
+            "balanced_accuracy": 0.0063,
+            "roc_auc": 0.0045
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.8343,
+            "sensitivity": 0.7495,
+            "specificity": 0.8716,
+            "balanced_accuracy": 0.8106,
+            "roc_auc": 0.8841
+          },
+          "sd": {
+            "accuracy": 0.0242,
+            "sensitivity": 0.0517,
+            "specificity": 0.0298,
+            "balanced_accuracy": 0.0279,
+            "roc_auc": 0.0357
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.8693,
+            "sensitivity": 0.8298,
+            "specificity": 0.8867,
+            "balanced_accuracy": 0.8582,
+            "roc_auc": 0.9212
+          },
+          "sd": {
+            "accuracy": 0.0123,
+            "sensitivity": 0.0259,
+            "specificity": 0.0186,
+            "balanced_accuracy": 0.0128,
+            "roc_auc": 0.0127
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.8978,
+            "sensitivity": 0.8572,
+            "specificity": 0.9156,
+            "balanced_accuracy": 0.8864,
+            "roc_auc": 0.9461
+          },
+          "sd": {
+            "accuracy": 0.0078,
+            "sensitivity": 0.0178,
+            "specificity": 0.0099,
+            "balanced_accuracy": 0.0092,
+            "roc_auc": 0.0096
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.8955,
+            "sensitivity": 0.8549,
+            "specificity": 0.9134,
+            "balanced_accuracy": 0.8842,
+            "roc_auc": 0.9446
+          },
+          "sd": {
+            "accuracy": 0.01,
+            "sensitivity": 0.0237,
+            "specificity": 0.0109,
+            "balanced_accuracy": 0.0126,
+            "roc_auc": 0.0154
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Baseline Sentinel 2",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "accuracy": 0.7699,
+            "sensitivity": 0.7409,
+            "specificity": 0.7826,
+            "balanced_accuracy": 0.7618,
+            "roc_auc": 0.8155
+          },
+          "sd": {
+            "accuracy": 0.0114,
+            "sensitivity": 0.0116,
+            "specificity": 0.016,
+            "balanced_accuracy": 0.0094,
+            "roc_auc": 0.0126
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111940394c1cbacea7851fe1787f",
+      "credits": 4.0,
+      "cpu": 117.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 1025280.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 165.0,
+      "job_time": 172.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111940424c7984d24b11030ca2d7",
+      "credits": 5.0,
+      "cpu": 300.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 4454400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 223.0,
+      "job_time": 229.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-261211194051453cad6c01ed0cb00e70",
+      "credits": 28.0,
+      "cpu": 2259.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 80640000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 791.0,
+      "job_time": 798.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111940534b8a903560451120a14b",
+      "credits": 42.0,
+      "cpu": 5610.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 123678720.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1571.0,
+      "job_time": 1581.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121119405745ad82fc10129aa4ef7e",
+      "credits": 7.0,
+      "cpu": 618.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 10291200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 483.0,
+      "job_time": 487.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111941034477be492cb3598bed93",
+      "credits": 38.0,
+      "cpu": 3486.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 114616320.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 2245.0,
+      "job_time": 2251.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Baseline Sentinel 2",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111941084af985f9179697b747b8",
+      "credits": 8.0,
+      "cpu": 1221.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 13989120.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1878.0,
+      "job_time": 1882.0
+    }
+  ]
+}

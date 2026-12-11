@@ -1,0 +1,241 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261211T190010Z_main_forest_volume_jp",
+    "date": "2026-12-11T19:00:10Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "a8383c3359bd377c4bfffd57a57f9cc5d6fa951d",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/48807772968",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "forest_volume_jp",
+    "name": "Forest growing stock in Tochigi, Japan",
+    "description": "Estimate the stem volume of forest in 80 m blocks in a 4 x 4 km area of the hills of Kanuma, western Tochigi Prefecture, a steep mix of Japanese cedar (sugi) and cypress (hinoki) plantations and broadleaf forest. The labels come from the forest resource mesh of Tochigi Prefecture, derived from airborne laser scanning of 2021 to 2022 under the Forestry Agency's forest resource data standard: its 20 m cells, split along stand boundaries, averaged by forest area over the blocks.",
+    "type": "regression",
+    "spatial_extent": {
+      "west": 139.5501,
+      "south": 36.4957,
+      "east": 139.5949,
+      "north": 36.5319
+    },
+    "temporal_extent": [
+      "2022-01-01",
+      "2023-01-01"
+    ],
+    "label_source": {
+      "type": "fr_mesh20m",
+      "title": "Forest resource mesh of Tochigi Prefecture (\u68ee\u6797\u8cc7\u6e90\u91cf\u96c6\u8a08\u30e1\u30c3\u30b7\u30e5)",
+      "publisher": "Tochigi Prefecture and Forestry Agency, G-Spatial Information Center",
+      "license": "CC BY",
+      "url": "https://www.geospatial.jp/ckan/dataset/fr_mesh20m_tochigi",
+      "archives": [
+        {
+          "url": "https://www.geospatial.jp/ckan/dataset/2644eefd-fac7-4682-9f22-9887153f1664/resource/abe41335-522e-4c48-a998-987348f0aa46/download/fr_mesh20m_09id1.gpkg.7z",
+          "sha256": "d30b98114382aa3b218684117de2debad20bea0af5c09db1ba779acf4ac085c4"
+        }
+      ]
+    },
+    "skip_models": {
+      "alphaearth": "the precomputed AlphaEarth embeddings in the APEX catalogue do not cover Japan",
+      "tessera_v1": "the precomputed TESSERA v1 embeddings cover this area only for 2024, not for 2022, the year of the laser scanning"
+    },
+    "samples": "80 m forest blocks",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and L2 (ridge) linear regression (alpha from an inner cross-validation), trained on 20% of each fold's training parcels, drawn per quantile bin of the target; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 83.0,
+  "duration_seconds": 1955,
+  "tasks": [
+    {
+      "id": "volume",
+      "name": "Stem volume",
+      "description": "Estimate the stem volume of all trees per hectare of each block, the forest-area-weighted mean over its 20 m mesh cells. Blocks less than 99% covered by forest (fields, roads, settlements, water) are left out.",
+      "unit": "m\u00b3/ha",
+      "parcels": 1679,
+      "target_mean": 388.4565,
+      "target_sd": 253.6756,
+      "blocks": 22,
+      "results": [
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "rmse": 107.2725,
+            "r2": 0.8211,
+            "spearman": 0.911,
+            "pearson": 0.9069
+          },
+          "sd": {
+            "rmse": 2.2145,
+            "r2": 0.0074,
+            "spearman": 0.0033,
+            "pearson": 0.004
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "rmse": 243.7224,
+            "r2": 0.0751,
+            "spearman": 0.3329,
+            "pearson": 0.3386
+          },
+          "sd": {
+            "rmse": 10.9537,
+            "r2": 0.0865,
+            "spearman": 0.0406,
+            "pearson": 0.0461
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "failed",
+          "error": "RuntimeError: job j-26121118275241b29b7cb0201168f7da finished with status 'error': Lost executor 5 on 10.42.21.71: The executor with ID 5 (registered at 1797013913000 ms) was not found in the cluster at the polling time (1797014172395 ms) which is after the accepted detect delta time (30000 ms) configured by `spark.kubernetes.executor.missingPodDetectDelta`. The executor may have\u2026"
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "rmse": 119.4988,
+            "r2": 0.7778,
+            "spearman": 0.8811,
+            "pearson": 0.8828
+          },
+          "sd": {
+            "rmse": 4.572,
+            "r2": 0.0175,
+            "spearman": 0.0078,
+            "pearson": 0.0093
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Baseline Sentinel 2",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "rmse": 139.632,
+            "r2": 0.6968,
+            "spearman": 0.8589,
+            "pearson": 0.8381
+          },
+          "sd": {
+            "rmse": 3.6578,
+            "r2": 0.0159,
+            "spearman": 0.0075,
+            "pearson": 0.0084
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121118274341438b8f2dc5d08c509c",
+      "credits": 4.0,
+      "cpu": 165.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 1689600.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 239.0,
+      "job_time": 244.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121118275649aab43f3ca533927ab7",
+      "credits": 24.0,
+      "cpu": 2034.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 70963200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1759.0,
+      "job_time": 1766.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "failed",
+      "error": "RuntimeError: job j-26121118275241b29b7cb0201168f7da finished with status 'error': Lost executor 5 on 10.42.21.71: The executor with ID 5 (registered at 1797013913000 ms) was not found in the cluster at the polling time (1797014172395 ms) which is after the accepted detect delta time (30000 ms) configured by `spark.kubernetes.executor.missingPodDetectDelta`. The executor may have\u2026",
+      "cdse_job_id": "j-26121118275241b29b7cb0201168f7da",
+      "credits": 29.0,
+      "cpu": 3747.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 82759680.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 852.0,
+      "job_time": 859.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612111827574d3cbd9e8bbacb748e84",
+      "credits": 17.0,
+      "cpu": 1794.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 47124480.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1067.0,
+      "job_time": 1071.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Baseline Sentinel 2",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-261211182802415a968c0eb20a09e7ff",
+      "credits": 9.0,
+      "cpu": 1545.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 17168640.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1901.0,
+      "job_time": 1906.0
+    }
+  ]
+}
