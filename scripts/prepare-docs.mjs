@@ -1550,6 +1550,8 @@ function benchmarkTemplateValues(
       tasks: [],
       multiple_tasks: false,
       usage: [],
+      has_skipped: false,
+      skipped: [],
     },
   };
   if (!latest) return values;
@@ -1628,6 +1630,16 @@ function benchmarkTemplateValues(
       cpu: formatUsage(result.cpu, result.cpu_unit),
       memory: formatUsage(result.memory, result.memory_unit),
       processing_time: formatDuration(result.processing_time),
+    })),
+    // The models the run left out (skip_models in the benchmark's config.json
+    // when it ran), with the reason; they have no results to show it.
+    has_skipped: Object.keys(area.skip_models ?? {}).length > 0,
+    skipped: Object.entries(area.skip_models ?? {}).map(([id, reason]) => ({
+      name: sourceName(
+        { id, name: modelConfig(join(repoRoot, "models", id)).name ?? id },
+        sourceLink,
+      ),
+      reason: prose(reason),
     })),
   };
   return values;

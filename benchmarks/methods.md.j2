@@ -14,6 +14,14 @@ The methods are recorded with each benchmark run.
    on the Copernicus Data Space Ecosystem for the whole area and year with its
    documented default parameters. The baseline is the quarterly median of ten
    cloud-masked Sentinel-2 L2A bands (40 features).
+{% endif %}
+{% if benchmark.latest.has_skipped %}
+   Not run:
+{% for model in benchmark.latest.skipped %}
+   - {{ model.name }}: {{ model.reason }}
+{% endfor %}
+{% endif %}
+{% if benchmark.has_runs %}
 2. **Features.** Each labeled polygon is one sample.
    {{ benchmark.latest.buffer_sentence }}Its feature vector is the mean of the
    pixels inside it.

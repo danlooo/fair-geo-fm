@@ -1,6 +1,6 @@
 {
   "name": "Forest growing stock in Tochigi, Japan",
-  "description": "Estimate the stem volume of forest in 80 m blocks in a 4 x 4 km area of the hills of Kanuma, western Tochigi Prefecture, a steep mix of Japanese cedar (sugi) and cypress (hinoki) plantations and broadleaf forest. The labels come from the forest resource mesh of Tochigi Prefecture, derived from airborne laser scanning of 2021 to 2022 under the Forestry Agency's forest resource data standard: its 20 m cells, split along stand boundaries, averaged by forest area over the blocks. AlphaEarth and TESSERA v1 are skipped: their precomputed embeddings do not cover the area in 2022.",
+  "description": "Estimate the stem volume of forest in 80 m blocks in a 4 x 4 km area of the hills of Kanuma, western Tochigi Prefecture, a steep mix of Japanese cedar (sugi) and cypress (hinoki) plantations and broadleaf forest. The labels come from the forest resource mesh of Tochigi Prefecture, derived from airborne laser scanning of 2021 to 2022 under the Forestry Agency's forest resource data standard: its 20 m cells, split along stand boundaries, averaged by forest area over the blocks.",
   "type": "regression",
   "spatial_extent": {
     "west": 139.5501,
