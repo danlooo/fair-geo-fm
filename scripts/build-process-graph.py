@@ -57,6 +57,7 @@ from process_graphs import (
     render_readme,
     validate_model_config,
     validate_parameter_usage,
+    validate_sar_backscatter,
     validate_runtime_reference,
     validate_weights_reference,
 )
@@ -71,6 +72,7 @@ def build(process_dir: Path, base_url: str, check: bool, output: Path | None) ->
         + validate_runtime_reference(process_dir, graph, archive_url)
         + validate_weights_reference(process_dir, graph)
         + validate_parameter_usage(graph)
+        + validate_sar_backscatter(process_dir, graph)
     )
     if problems:
         for problem in problems:

@@ -81,6 +81,7 @@ from process_graphs import (
     render_readme,
     validate_model_config,
     validate_parameter_usage,
+    validate_sar_backscatter,
     validate_runtime_reference,
     validate_weights_reference,
     weights_archive_name,
@@ -381,6 +382,7 @@ def stage_files(
                 process_dir, graph, expected_weights_url
             )
             + validate_parameter_usage(graph)
+            + validate_sar_backscatter(process_dir, graph)
         )
         if problems:
             raise SystemExit("\n".join(problems))

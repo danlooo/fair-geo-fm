@@ -64,6 +64,14 @@ by external standards keep their published spelling even when that differs
     disagree. Backends implement a subset of the coefficients: CDSE currently
     accepts only `sigma0-ellipsoid`, and it reroutes `gamma0*` to a STAC
     implementation that fails when the collection has no STAC URL.
+    Such a model also sets `sar_backscatter_elevation_model`, the DEM
+    collection id the graph passes as `elevation_model` (rendered as
+    <code v-pre>{{ config.sar_backscatter_elevation_model | tojson }}</code>,
+    shown as a `SAR elevation model` row). Use `COPERNICUS_30`, which is
+    global. The build rejects a `sar_backscatter` node whose
+    `elevation_model` is `null` or differs from `config.json`: `null` lets the
+    back-end choose, and CDSE's default, `SRTMGL1`, has no tiles north of
+    60°N, so such a job fails there.
     Then the `parameters` table,
     `publication` (title, URL, citation and abstract) and `links` list of its
     page. The model page renders these as a properties table. Badge tags are

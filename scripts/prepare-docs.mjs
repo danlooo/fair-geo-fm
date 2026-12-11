@@ -975,8 +975,9 @@ function renderModelTemplate(text, version, model, source, config, stac) {
     });
   const values = {
     ...modelTemplateValues(version, model, itemId),
-    // ``warning``, ``dimensions_label``, ``multimodal`` and
-    // ``sar_backscatter_coefficient`` are optional in config.json, but the page
+    // ``warning``, ``dimensions_label``, ``multimodal``,
+    // ``sar_backscatter_coefficient`` and ``sar_backscatter_elevation_model``
+    // are optional in config.json, but the page
     // template reads them unconditionally inside an if block; default them for
     // models without one.
     config: {
@@ -984,6 +985,7 @@ function renderModelTemplate(text, version, model, source, config, stac) {
       dimensions_label: "",
       multimodal: false,
       sar_backscatter_coefficient: "",
+      sar_backscatter_elevation_model: "",
       ...config,
       tags: autoTags(config),
     },

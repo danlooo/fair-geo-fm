@@ -130,7 +130,8 @@ def model_config(process_dir: Path) -> dict:
     ``spatial_extent``/``temporal_extent``, ``spatial_resolution``/
     ``temporal_resolution``, ``dimensions`` (optionally with
     ``dimensions_label``), optionally
-    ``sar_backscatter_coefficient`` (models that read Sentinel-1) and the
+    ``sar_backscatter_coefficient`` and ``sar_backscatter_elevation_model``
+    (models that read Sentinel-1) and the
     ``parameters``, ``publication`` and ``links`` sections of its
     documentation page.
     """
@@ -307,6 +308,44 @@ def validate_parameter_usage(graph: dict) -> list[str]:
     ]
 
 
+def validate_sar_backscatter(process_dir: Path, graph: dict) -> list[str]:
+    """Check every ``sar_backscatter`` node against ``config.json``.
+
+    Each must use the configured coefficient and elevation model, and the
+    elevation model must not be ``null``: that lets the back-end choose, and
+    CDSE's choice, SRTMGL1, has no tiles north of 60 N.
+    """
+    config = model_config(process_dir)
+    expected = {
+        "coefficient": config.get("sar_backscatter_coefficient"),
+        "elevation_model": config.get("sar_backscatter_elevation_model"),
+    }
+    problems = []
+
+    def walk(node: object, path: str) -> None:
+        if isinstance(node, dict):
+            if node.get("process_id") == "sar_backscatter":
+                arguments = node.get("arguments") or {}
+                for argument, value in expected.items():
+                    actual = arguments.get(argument)
+                    if actual is None or actual != value:
+                        key = f"sar_backscatter_{argument}"
+                        problems.append(
+                            f"{process_dir}: sar_backscatter node {path} has "
+                            f"{argument}={actual!r}; set config.json "
+                            f"'{key}' and render it with "
+                            f"{{{{ config.{key} | tojson }}}}"
+                        )
+            for key, value in node.items():
+                walk(value, f"{path}/{key}")
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                walk(value, f"{path}/{index}")
+
+    walk(graph.get("process_graph"), "")
+    return problems
+
+
 def runtime_name(process_dir: Path) -> str:
     """The single runtime named by ``config.json``, or ``""`` when absent."""
     runtime = model_config(process_dir).get("runtime")
@@ -417,6 +456,23 @@ def validate_model_config(process_dir: Path) -> list[str]:
                 f"{config_file}: 'sar_backscatter_coefficient' must be one of "
                 f"{sorted(SAR_BACKSCATTER_COEFFICIENTS)}, got {coefficient!r}"
             )
+    # ... and the elevation model, so that the back-end does not choose one:
+    # CDSE's default, SRTMGL1, ends at 60 N and fails north of it.
+    has_coefficient = "sar_backscatter_coefficient" in config
+    elevation_model = config.get("sar_backscatter_elevation_model")
+    if has_coefficient and (
+        not isinstance(elevation_model, str) or not elevation_model.strip()
+    ):
+        problems.append(
+            f"{config_file}: 'sar_backscatter_elevation_model' must be a "
+            "non-empty collection id (e.g. 'COPERNICUS_30') when "
+            "'sar_backscatter_coefficient' is set"
+        )
+    if "sar_backscatter_elevation_model" in config and not has_coefficient:
+        problems.append(
+            f"{config_file}: 'sar_backscatter_elevation_model' requires "
+            "'sar_backscatter_coefficient'"
+        )
 
     # The properties table on the model page renders these four fields, so a
     # missing or mistyped one would either break the page or misstate coverage.
@@ -901,8 +957,9 @@ def render_readme(
         # table row would be preceded by an empty line and break the table.
         trim_blocks=True,
     )
-    # ``warning``, ``dimensions_label``, ``multimodal`` and
-    # ``sar_backscatter_coefficient`` are optional in config.json, but the page
+    # ``warning``, ``dimensions_label``, ``multimodal``,
+    # ``sar_backscatter_coefficient`` and ``sar_backscatter_elevation_model``
+    # are optional in config.json, but the page
     # template reads them under StrictUndefined; default them so models without
     # one still render.
     config = {
@@ -910,6 +967,7 @@ def render_readme(
         "dimensions_label": "",
         "multimodal": False,
         "sar_backscatter_coefficient": "",
+        "sar_backscatter_elevation_model": "",
         **model_config(process_dir),
     }
     # The badges are derived from the properties, never hand-maintained, and

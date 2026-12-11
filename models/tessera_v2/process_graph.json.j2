@@ -96,10 +96,9 @@
         "data": {
           "from_node": "loadcollection2"
         },
-        {# COPERNICUS_30, not the back-end default (null = SRTMGL1): SRTM ends
-           at 60 N, so north of it the orthorectification fails with a
-           missing /eodata/auxdata/SRTMGL1 tile (e.g. forest_volume_fi). #}
-        "elevation_model": "COPERNICUS_30",
+        {# From config.json, never null: see sar_backscatter_elevation_model
+           in CONTRIBUTING.md. #}
+        "elevation_model": {{ config.sar_backscatter_elevation_model | tojson }},
         "ellipsoid_incidence_angle": false,
         "local_incidence_angle": false,
         "mask": false,
@@ -243,10 +242,9 @@
         "data": {
           "from_node": "loadcollection3"
         },
-        {# COPERNICUS_30, not the back-end default (null = SRTMGL1): SRTM ends
-           at 60 N, so north of it the orthorectification fails with a
-           missing /eodata/auxdata/SRTMGL1 tile (e.g. forest_volume_fi). #}
-        "elevation_model": "COPERNICUS_30",
+        {# From config.json, never null: see sar_backscatter_elevation_model
+           in CONTRIBUTING.md. #}
+        "elevation_model": {{ config.sar_backscatter_elevation_model | tojson }},
         "ellipsoid_incidence_angle": false,
         "local_incidence_angle": false,
         "mask": false,

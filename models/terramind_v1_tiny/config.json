@@ -24,6 +24,7 @@
     "spatial_resolution": "10 m",
     "temporal_resolution": "single composite",
     "sar_backscatter_coefficient": "sigma0-ellipsoid",
+    "sar_backscatter_elevation_model": "COPERNICUS_30",
     "dimensions": [
         192
     ],
