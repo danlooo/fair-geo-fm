@@ -11,6 +11,7 @@
     <div ref="container" class="benchmark-map-canvas" role="img" :aria-label="ariaLabel" />
     <Teleport v-if="legendTarget" :to="legendTarget">
       <div v-if="scale || legend.length > 0" class="benchmark-map-legend">
+        <div v-if="scale" class="benchmark-map-title">{{ scale.title }}</div>
         <div v-if="scale" class="benchmark-map-scale">
           <span class="benchmark-map-ramp" :style="{ background: RAMP_GRADIENT }" aria-hidden="true" />
           <ul class="benchmark-map-ticks">
@@ -19,6 +20,7 @@
             </li>
           </ul>
         </div>
+        <div v-if="scale" class="benchmark-map-count">n = {{ scale.count }}</div>
         <ul v-if="legend.length > 0" class="benchmark-map-classes">
           <li v-for="entry in legend" :key="entry.key">
             <span class="benchmark-map-swatch" :class="`benchmark-map-swatch-${entry.key}`" aria-hidden="true" />
@@ -160,9 +162,10 @@ const counts = computed(() => {
   return result;
 });
 
-// A target value as the legend and tooltip show it, with the task's unit.
-function formatTarget(value) {
-  const unit = task.value?.unit ? ` ${task.value.unit}` : "";
+// A target value as the tooltip shows it, with the task's unit; the legend
+// leaves the unit to its title.
+function formatTarget(value, withUnit = true) {
+  const unit = withUnit && task.value?.unit ? ` ${task.value.unit}` : "";
   return `${Number(value.toFixed(1))}${unit}`;
 }
 
@@ -173,10 +176,13 @@ const TICKS = [1, 0.75, 0.5, 0.25, 0];
 const scale = computed(() => {
   const values = sorted.value;
   if (!task.value || !regression.value || values.length === 0) return null;
+  const unit = task.value.unit ? ` (${task.value.unit})` : "";
   return {
+    title: `${task.value.name}${unit}`,
+    count: values.length,
     ticks: TICKS.map((quantile) => ({
       quantile,
-      label: formatTarget(values[Math.round(quantile * (values.length - 1))]),
+      label: formatTarget(values[Math.round(quantile * (values.length - 1))], false),
     })),
   };
 });
@@ -202,7 +208,7 @@ const ariaLabel = computed(() => {
   if (regression.value) {
     return (
       `Map of the ${features.value.length} labeled ${config.value.samples ?? "samples"}, ` +
-      `colored by the quantile of ${current.name}, from ${scale.value?.ticks.at(-1).label} ` +
+      `colored by the quantile of ${scale.value?.title}, from ${scale.value?.ticks.at(-1).label} ` +
       `to ${scale.value?.ticks[0].label}`
     );
   }
@@ -457,6 +463,17 @@ onBeforeUnmount(() => {
   font-size: 12px;
   line-height: 16px;
   color: #333333;
+}
+
+/* Title and count stay close to the ramp, apart from the classes below. */
+.benchmark-map-title {
+  margin-bottom: -4px;
+  font-weight: 600;
+}
+
+.benchmark-map-scale + .benchmark-map-count {
+  margin: -4px 0 0;
+  padding-left: 0;
 }
 
 .benchmark-map-scale {
