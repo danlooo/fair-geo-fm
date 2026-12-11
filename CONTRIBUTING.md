@@ -689,7 +689,11 @@ results and shrink `spatial_extent` if a run costs more.
   `rpg` reads French crop parcels from the IGN WFS like `brp`;
   `metsakeskus` averages the 16 m forest resource grid of the Finnish Forest
   Centre (WFS `label_source.wfs`) over `grid_size_m` blocks (`value_field`,
-  stem volume by default), keeping only blocks whose cells all have a value.
+  stem volume by default), keeping only blocks whose cells all have a value;
+  `ai4smallfarms` labels a `grid_size_m` grid inside one AI4SmallFarms tile
+  (`label_source.tile_id`) as `field` or `other` by its share covered by the
+  tile's hand-digitized field polygons (`min_field`, `max_field`), read from
+  the versioned DANS dataset.
   Rerun it after changing the area, filters or thresholds in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch and dispatches `publish-staging`.

@@ -85,6 +85,17 @@ Reads ``benchmarks/<id>/config.json`` and writes ``benchmarks/<id>/labels.geojso
     by ``interior_buffer_m`` and parcels smaller than ``min_area_ha`` are
     dropped.
 
+``ai4smallfarms``
+    A square grid of ``grid_size_m`` cells in the benchmark projection over
+    one tile (``label_source.tile_id``) of AI4SmallFarms, the hand-digitized
+    field polygons of Vietnam and Cambodia that Fields of The World includes.
+    ``field_fraction`` is the share of a cell covered by fields; ``cover`` is
+    ``field`` at or above ``min_field``, ``other`` at or below ``max_field``,
+    and the cells in between are dropped. The tile's field GeoPackage
+    (``label_source.areas``) and the tile index (``label_source.tiles``) are
+    files of the versioned DANS dataset; the area must lie inside the tile,
+    since land outside it has no labels.
+
 The two GEO-Bench-2 sources are ``.tortilla`` files on Hugging Face (pinned
 to a commit in ``label_source.parts``). A tortilla starts with ``#y``, the
 offset and length of its footer, a Parquet table with one row per sample;
@@ -107,6 +118,7 @@ Usage:
     uv run scripts/build-benchmark-labels.py burn_scars_us
     uv run scripts/build-benchmark-labels.py crops_fr
     uv run scripts/build-benchmark-labels.py forest_volume_fi
+    uv run scripts/build-benchmark-labels.py fields_vn
 
     # From a local copy of the source instead of the remote file
     uv run scripts/build-benchmark-labels.py grasslands_nl \\
@@ -154,7 +166,8 @@ def main() -> None:
             "local copy of the label source to read instead of the remote one: "
             "the BRP GeoPackage (or GeoParquet), a 3D BAG GeoPackage covering the area, "
             "a directory with the extracted TreeSatAI geojson.zip and labels.zip, "
-            "or a GeoJSON/GeoPackage of Finnish Forest Centre grid cells"
+            "a GeoJSON/GeoPackage of Finnish Forest Centre grid cells, "
+            "or an AI4SmallFarms tile GeoPackage (*_areas.gpkg)"
         ),
     )
     args = parser.parse_args()
@@ -178,6 +191,7 @@ def main() -> None:
         "burn_scars": build_burn_scars,
         "rpg": build_rpg,
         "metsakeskus": build_metsakeskus,
+        "ai4smallfarms": build_ai4smallfarms,
     }
     source_type = bench["label_source"].get("type")
     if source_type not in builders:
@@ -307,14 +321,9 @@ def read_3dbag(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoD
     return buildings[["height_m", "geometry"]]
 
 
-def build_3dbag(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
-    """Grid cells labeled high-rise, mid-rise or low-rise from 3D BAG heights."""
-    projection = bench["projection"]
-    size = float(bench["grid_size_m"])
-    buildings = read_3dbag(bench, area, source).to_crs(projection)
-    buildings = buildings[buildings["height_m"].notna() & (buildings["height_m"] > 0)]
-
-    # Cells aligned to multiples of the grid size, completely inside the area.
+def square_grid(area: gpd.GeoSeries, projection: int, size: float) -> gpd.GeoDataFrame:
+    """Cells of ``size`` m aligned to multiples of it, completely inside the
+    area's bounding box in ``projection``, numbered in column ``cell``."""
     west, south, east, north = area.to_crs(projection).total_bounds
     xs = np.arange(math.ceil(west / size) * size, math.floor(east / size) * size, size)
     ys = np.arange(math.ceil(south / size) * size, math.floor(north / size) * size, size)
@@ -322,6 +331,17 @@ def build_3dbag(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.Geo
         geometry=[box(x, y, x + size, y + size) for y in ys for x in xs], crs=projection
     )
     cells["cell"] = np.arange(len(cells))
+    return cells
+
+
+def build_3dbag(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
+    """Grid cells labeled high-rise, mid-rise or low-rise from 3D BAG heights."""
+    projection = bench["projection"]
+    size = float(bench["grid_size_m"])
+    buildings = read_3dbag(bench, area, source).to_crs(projection)
+    buildings = buildings[buildings["height_m"].notna() & (buildings["height_m"] > 0)]
+
+    cells = square_grid(area, projection, size)
 
     pieces = gpd.overlay(
         cells, buildings[["height_m", "geometry"]], how="intersection", keep_geom_type=True
@@ -653,6 +673,47 @@ def build_metsakeskus(bench: dict, area: gpd.GeoSeries, source: str | None) -> g
     blocks["tree_data_date"] = blocks["tree_data_date"].astype(str).str[:10]
     blocks = stable_ids(blocks, "b")
     return blocks[["parcel_id", bench["label_field"], "tree_data_date", "geometry"]]
+
+
+def build_ai4smallfarms(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
+    """Grid cells of one AI4SmallFarms tile labeled field or other land by
+    their share covered by field polygons."""
+    label_source = bench["label_source"]
+    projection = bench["projection"]
+    size = float(bench["grid_size_m"])
+    with tempfile.TemporaryDirectory() as directory:
+        paths = {}
+        for key in ("tiles", "areas"):
+            if key == "areas" and source:
+                paths[key] = source
+                continue
+            paths[key] = str(Path(directory) / f"{key}.gpkg")
+            with urllib.request.urlopen(label_source[key], timeout=300) as response:
+                Path(paths[key]).write_bytes(response.read())
+        tiles = pyogrio.read_dataframe(paths["tiles"])
+        fields = pyogrio.read_dataframe(paths["areas"])
+    print(f"read {len(fields)} field polygons of tile {label_source['tile_id']}")
+
+    tile = tiles[tiles["id"] == label_source["tile_id"]].to_crs(projection).geometry.iloc[0]
+    inside = area.to_crs(projection).iloc[0]
+    if not inside.within(tile):
+        raise SystemExit(f"the area is not inside tile {label_source['tile_id']}, which alone is labeled")
+
+    fields = fields.to_crs(projection)
+    # Merge the polygons so that touching or overlapping fields count once.
+    fields = gpd.GeoDataFrame(geometry=[fields.geometry.make_valid().union_all()], crs=projection)
+    cells = square_grid(area, projection, size)
+    cells = cells[cells.within(inside)]
+    pieces = gpd.overlay(cells, fields, how="intersection", keep_geom_type=True)
+    covered = pieces.assign(area=pieces.area).groupby("cell")["area"].sum()
+    cells["field_fraction"] = (cells["cell"].map(covered).fillna(0.0) / (size * size)).clip(0, 1).round(3)
+
+    cells["cover"] = None
+    cells.loc[cells["field_fraction"] >= float(bench["min_field"]), "cover"] = "field"
+    cells.loc[cells["field_fraction"] <= float(bench["max_field"]), "cover"] = "other"
+    cells = cells[cells["cover"].notna()]
+    cells = stable_ids(cells, "c")
+    return cells[["parcel_id", "cover", "field_fraction", "geometry"]]
 
 
 if __name__ == "__main__":

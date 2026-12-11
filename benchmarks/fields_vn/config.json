@@ -1,0 +1,53 @@
+{
+  "name": "Rice fields vs other land in the Red River Delta",
+  "description": "Classify 60 m grid cells as agricultural field or other land in a 4 x 4 km area of the Red River Delta in northern Vietnam, between Hải Dương and Hải Phòng: a smallholder landscape of rice paddies with a median field size of about 0.1 ha, crossed by a river with fields on its banks and interspersed with villages, home gardens, ponds and trees. The labels are the field polygons of tile 27 of AI4SmallFarms, which Fields of The World and its GEO-Bench-2 version include, digitized by hand from satellite images of January 2021 with very high resolution images as a guide; each cell takes the share it is covered by fields. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+  "type": "binary_classification",
+  "spatial_extent": {
+    "west": 106.4201,
+    "south": 20.9841,
+    "east": 106.459,
+    "north": 21.0207
+  },
+  "temporal_extent": [
+    "2021-01-01",
+    "2022-01-01"
+  ],
+  "projection": 32648,
+  "labels": "labels.geojson",
+  "label_field": "cover",
+  "samples": "60 m grid cells",
+  "label_source": {
+    "type": "ai4smallfarms",
+    "title": "AI4SmallFarms, version 2.0",
+    "publisher": "Persello et al., University of Twente; DANS",
+    "license": "CC BY 4.0",
+    "url": "https://doi.org/10.17026/DANS-XY6-NGG6",
+    "tiles": "https://phys-techsciences.datastations.nl/api/access/datafile/100418",
+    "areas": "https://phys-techsciences.datastations.nl/api/access/datafile/100425",
+    "tile_id": 27
+  },
+  "grid_size_m": 60,
+  "min_field": 0.9,
+  "max_field": 0.1,
+  "tasks": [
+    {
+      "id": "field",
+      "name": "Field vs. other land",
+      "description": "Separate cells at least 90% covered by fields from cells at most 10% covered. Cells with a mix of both are left out.",
+      "positive_class": "field",
+      "negative_class": "other land",
+      "positive_values": [
+        "field"
+      ],
+      "negative_values": [
+        "other"
+      ]
+    }
+  ],
+  "interior_buffer_m": 0,
+  "block_size_m": 1000,
+  "folds": 5,
+  "train_fraction": 0.2,
+  "label_draws": 20,
+  "seed": 0
+}
