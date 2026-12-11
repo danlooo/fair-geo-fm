@@ -205,6 +205,11 @@ jobs:
   # same classifier, so one model covers the documented examples; TESSERA v1
   # is the representative (a UDF model on the benchmark's UTM grid). Like the
   # docs examples, they resolve the processes from the staging site.
+  #
+  # Likewise one benchmark per type, the fastest of each (about 8 minutes of
+  # TESSERA v1 processing each): every benchmark's examples come from the same
+  # template, and all of them in a row (about two hours of processing per
+  # client) would risk the job timeout and hold up the release.
   benchmark-clients:
     name: benchmark example (${{ matrix.client }})
     needs: discover
@@ -248,6 +253,8 @@ jobs:
           uv run scripts/test-models.py
           --model tessera_v1
           --benchmark
+          --benchmark-id treesatai_de
+          --benchmark-id forest_volume_fi
           --client "${{ matrix.client }}"
           --version "${{ inputs.ref || github.ref_name }}"
           --timeout-minutes 150

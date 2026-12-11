@@ -548,8 +548,10 @@ benchmarks the models.
   published GitHub release.
 - `benchmark` scores every model's embeddings on one labeled task (see
   [Benchmarks](#benchmarks)). It runs by hand with `workflow_dispatch` and,
-  for a published release, from `publish-release` after the smoke test; it
-  never blocks the Zenodo upload.
+  for a published release, from `publish-release` after the smoke test; there
+  it gates the Zenodo upload, so a model that fails on any benchmark blocks
+  the release. A `workflow_dispatch` re-run of `publish-release` skips the
+  benchmark, for a failure unrelated to the release.
 
 `scripts/build-process-graph.py` and `scripts/publish-release.py` share
 `scripts/process_graphs.py`, which owns template rendering and the `config.json`
