@@ -166,10 +166,9 @@ const counts = computed(() => {
   return result;
 });
 
-// A target value as the tooltip shows it, with the task's unit; the legend
-// leaves the unit to its title.
-function formatTarget(value, withUnit = true) {
-  const unit = withUnit && task.value?.unit ? ` ${task.value.unit}` : "";
+// A target value as the tooltip shows it, with the task's unit.
+function formatTarget(value) {
+  const unit = task.value?.unit ? ` ${task.value.unit}` : "";
   return `${Number(value.toFixed(1))}${unit}`;
 }
 
@@ -187,7 +186,8 @@ const scale = computed(() => {
     count: extent.count,
     ticks: TICKS.map((position) => ({
       position,
-      label: prefix(position) + formatTarget(extent.min + position * (extent.max - extent.min), false),
+      // Three significant digits: 143 rather than 142.9, 10.8, 1230.
+      label: prefix(position) + Number((extent.min + position * (extent.max - extent.min)).toPrecision(3)),
     })),
   };
 });
