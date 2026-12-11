@@ -425,16 +425,18 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* The classes take the hues and lightness of the regression's ramp (RAMP):
+   negative its purple low end, positive its pink middle, as 0 and 1 of a
+   target would, with about twice their chroma so they stand out on imagery,
+   which looks the same in either theme. */
 .benchmark-map {
-  --bm-positive: #257de0;
-  --bm-negative: #f47230;
+  --bm-positive: #ec6fac;
+  --bm-negative: #6158b1;
   --bm-other: #8a8a8a;
   margin: 16px 0;
 }
 
 .dark .benchmark-map {
-  --bm-positive: #338ced;
-  --bm-negative: #e76624;
   --bm-other: #9c9c9c;
 }
 
