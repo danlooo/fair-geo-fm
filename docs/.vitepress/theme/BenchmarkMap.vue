@@ -25,7 +25,7 @@
           <li v-for="entry in legend" :key="entry.key">
             <span class="benchmark-map-swatch" :class="`benchmark-map-swatch-${entry.key}`" aria-hidden="true" />
             {{ entry.label }}
-            <span class="benchmark-map-count">{{ entry.count }}</span>
+            <span class="benchmark-map-count">n = {{ entry.count }}</span>
           </li>
         </ul>
       </div>
