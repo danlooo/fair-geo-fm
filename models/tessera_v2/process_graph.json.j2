@@ -96,7 +96,10 @@
         "data": {
           "from_node": "loadcollection2"
         },
-        "elevation_model": null,
+        {# COPERNICUS_30, not the back-end default (null = SRTMGL1): SRTM ends
+           at 60 N, so north of it the orthorectification fails with a
+           missing /eodata/auxdata/SRTMGL1 tile (e.g. forest_volume_fi). #}
+        "elevation_model": "COPERNICUS_30",
         "ellipsoid_incidence_angle": false,
         "local_incidence_angle": false,
         "mask": false,
@@ -240,7 +243,10 @@
         "data": {
           "from_node": "loadcollection3"
         },
-        "elevation_model": null,
+        {# COPERNICUS_30, not the back-end default (null = SRTMGL1): SRTM ends
+           at 60 N, so north of it the orthorectification fails with a
+           missing /eodata/auxdata/SRTMGL1 tile (e.g. forest_volume_fi). #}
+        "elevation_model": "COPERNICUS_30",
         "ellipsoid_incidence_angle": false,
         "local_incidence_angle": false,
         "mask": false,
