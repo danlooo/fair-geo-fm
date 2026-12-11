@@ -4,6 +4,7 @@
 # dependencies = [
 #     "geopandas",
 #     "pyarrow",
+#     "py7zr",
 #     "pyogrio",
 #     "rasterio",
 #     "shapely",
@@ -96,6 +97,20 @@ Reads ``benchmarks/<id>/config.json`` and writes ``benchmarks/<id>/labels.geojso
     files of the versioned DANS dataset; the area must lie inside the tile,
     since land outside it has no labels.
 
+``fr_mesh20m``
+    Square blocks of ``grid_size_m`` (a multiple of 20 m) from a Japanese
+    prefecture's forest resource mesh (森林資源量集計メッシュ), the 20 m grid
+    of airborne laser scanning results the Forestry Agency publishes on
+    G-Spatial (Geospatial Information Center) under the forest resource data
+    standard (森林資源データ解析・管理標準仕様書 ver. 2.0). The mesh cells are
+    split along stand boundaries, each piece with its forest area
+    (``面積_ha``) and values per hectare. A block is kept when its pieces cover
+    at least ``min_forest_fraction`` of it, and takes the area-weighted mean of
+    ``value_field`` (stem volume ``ha材積`` by default), of the mean tree
+    height and the species covering most of it. The map sheets covering the
+    area are 7z archives with one GeoPackage each (``label_source.archives``,
+    checked against their ``sha256``).
+
 The two GEO-Bench-2 sources are ``.tortilla`` files on Hugging Face (pinned
 to a commit in ``label_source.parts``). A tortilla starts with ``#y``, the
 offset and length of its footer, a Parquet table with one row per sample;
@@ -119,6 +134,7 @@ Usage:
     uv run scripts/build-benchmark-labels.py crops_fr
     uv run scripts/build-benchmark-labels.py forest_volume_fi
     uv run scripts/build-benchmark-labels.py fields_vn
+    uv run scripts/build-benchmark-labels.py forest_volume_jp
 
     # From a local copy of the source instead of the remote file
     uv run scripts/build-benchmark-labels.py grasslands_nl \\
@@ -167,7 +183,8 @@ def main() -> None:
             "the BRP GeoPackage (or GeoParquet), a 3D BAG GeoPackage covering the area, "
             "a directory with the extracted TreeSatAI geojson.zip and labels.zip, "
             "a GeoJSON/GeoPackage of Finnish Forest Centre grid cells, "
-            "or an AI4SmallFarms tile GeoPackage (*_areas.gpkg)"
+            "an AI4SmallFarms tile GeoPackage (*_areas.gpkg), "
+            "or a GeoPackage of a Japanese forest resource mesh sheet"
         ),
     )
     args = parser.parse_args()
@@ -192,6 +209,7 @@ def main() -> None:
         "rpg": build_rpg,
         "metsakeskus": build_metsakeskus,
         "ai4smallfarms": build_ai4smallfarms,
+        "fr_mesh20m": build_fr_mesh20m,
     }
     source_type = bench["label_source"].get("type")
     if source_type not in builders:
@@ -714,6 +732,88 @@ def build_ai4smallfarms(bench: dict, area: gpd.GeoSeries, source: str | None) ->
     cells = cells[cells["cover"].notna()]
     cells = stable_ids(cells, "c")
     return cells[["parcel_id", "cover", "field_fraction", "geometry"]]
+
+
+# The Japanese forest resource mesh: 20 m cells aligned to multiples of 20 m
+# in the prefecture's zone of the Japan Plane Rectangular CS.
+FR_MESH_M = 20
+
+
+def read_fr_mesh20m(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
+    """Mesh pieces around the area from the map sheet archives, or from a
+    local GeoPackage."""
+    import hashlib
+
+    import py7zr
+
+    columns = ["面積_ha", "平均樹高", "解析樹種", "森林計測年", bench.get("value_field", "ha材積")]
+    if source:
+        crs = pyogrio.read_info(source)["crs"]
+        return pyogrio.read_dataframe(
+            source, columns=columns, bbox=tuple(area.to_crs(crs).total_bounds)
+        )
+    frames = []
+    with tempfile.TemporaryDirectory() as directory:
+        for archive in bench["label_source"]["archives"]:
+            with urllib.request.urlopen(archive["url"], timeout=600) as response:
+                data = response.read()
+            digest = hashlib.sha256(data).hexdigest()
+            if digest != archive["sha256"]:
+                raise SystemExit(f"{archive['url']} has sha256 {digest}, not {archive['sha256']}")
+            with py7zr.SevenZipFile(io.BytesIO(data)) as packed:
+                packed.extractall(directory)
+        for path in sorted(Path(directory).rglob("*.gpkg")):
+            crs = pyogrio.read_info(path)["crs"]
+            frames.append(
+                pyogrio.read_dataframe(
+                    path, columns=columns, bbox=tuple(area.to_crs(crs).total_bounds)
+                )
+            )
+    print(f"read {len(frames)} map sheets")
+    return gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=frames[0].crs)
+
+
+def build_fr_mesh20m(bench: dict, area: gpd.GeoSeries, source: str | None) -> gpd.GeoDataFrame:
+    """Blocks of a Japanese forest resource mesh labeled with their
+    area-weighted mean stem volume."""
+    size = float(bench["grid_size_m"])
+    if size % FR_MESH_M:
+        raise SystemExit(f"grid_size_m must be a multiple of {FR_MESH_M} m")
+    pieces = read_fr_mesh20m(bench, area, source)
+    pieces = pieces[pieces["面積_ha"] > 0].copy()
+    print(f"read {len(pieces)} mesh pieces around the area, surveyed {sorted(pieces['森林計測年'].unique())}")
+
+    field = bench.get("value_field", "ha材積")
+    points = pieces.geometry.representative_point()
+    pieces["column"] = np.floor(points.x / size).astype(int)
+    pieces["row"] = np.floor(points.y / size).astype(int)
+    pieces["volume"] = pieces[field] * pieces["面積_ha"]
+    pieces["height"] = pieces["平均樹高"] * pieces["面積_ha"]
+    grouped = pieces.groupby(["column", "row"])
+    blocks = grouped[["面積_ha", "volume", "height"]].sum()
+    # The species covering most of the block.
+    species = pieces.groupby(["column", "row", "解析樹種"])["面積_ha"].sum()
+    blocks["species"] = species.groupby(level=[0, 1]).idxmax().map(lambda key: key[2])
+    blocks["forest_fraction"] = blocks["面積_ha"] * 1e4 / (size * size)
+    blocks = blocks[blocks["forest_fraction"] >= float(bench["min_forest_fraction"])].reset_index()
+
+    crs = pieces.crs
+    blocks = gpd.GeoDataFrame(
+        blocks,
+        geometry=[
+            box(c * size, r * size, (c + 1) * size, (r + 1) * size)
+            for c, r in zip(blocks["column"], blocks["row"])
+        ],
+        crs=crs,
+    )
+    blocks = blocks[blocks.within(area.to_crs(crs).iloc[0])].copy()
+    blocks[bench["label_field"]] = (blocks["volume"] / blocks["面積_ha"]).round(1)
+    blocks["height_m"] = (blocks["height"] / blocks["面積_ha"]).round(1)
+    blocks["forest_fraction"] = blocks["forest_fraction"].clip(upper=1).round(3)
+    blocks = stable_ids(blocks.to_crs(bench["projection"]), "b")
+    return blocks[
+        ["parcel_id", bench["label_field"], "height_m", "species", "forest_fraction", "geometry"]
+    ]
 
 
 if __name__ == "__main__":

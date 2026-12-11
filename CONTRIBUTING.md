@@ -693,7 +693,11 @@ results and shrink `spatial_extent` if a run costs more.
   `ai4smallfarms` labels a `grid_size_m` grid inside one AI4SmallFarms tile
   (`label_source.tile_id`) as `field` or `other` by its share covered by the
   tile's hand-digitized field polygons (`min_field`, `max_field`), read from
-  the versioned DANS dataset.
+  the versioned DANS dataset; `fr_mesh20m` averages a Japanese prefecture's
+  20 m forest resource mesh (airborne laser scanning, split along stand
+  boundaries) by forest area over `grid_size_m` blocks (`value_field`, stem
+  volume `ha材積` by default), keeping blocks at least `min_forest_fraction`
+  forest, from map sheet 7z archives checked against their `sha256`.
   Rerun it after changing the area, filters or thresholds in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch and dispatches `publish-staging`.

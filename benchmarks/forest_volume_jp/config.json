@@ -1,0 +1,52 @@
+{
+  "name": "Forest growing stock in Tochigi, Japan",
+  "description": "Estimate the stem volume of forest in 80 m blocks in a 4 x 4 km area of the hills of Kanuma, western Tochigi Prefecture, a steep mix of Japanese cedar (sugi) and cypress (hinoki) plantations and broadleaf forest. The labels come from the forest resource mesh of Tochigi Prefecture, derived from airborne laser scanning of 2021 to 2022 under the Forestry Agency's forest resource data standard: its 20 m cells, split along stand boundaries, averaged by forest area over the blocks. AlphaEarth is skipped: its precomputed embeddings do not cover Japan.",
+  "type": "regression",
+  "spatial_extent": {
+    "west": 139.5501,
+    "south": 36.4957,
+    "east": 139.5949,
+    "north": 36.5319
+  },
+  "temporal_extent": [
+    "2022-01-01",
+    "2023-01-01"
+  ],
+  "projection": 32654,
+  "labels": "labels.geojson",
+  "label_field": "volume_m3_ha",
+  "samples": "80 m forest blocks",
+  "label_source": {
+    "type": "fr_mesh20m",
+    "title": "Forest resource mesh of Tochigi Prefecture (森林資源量集計メッシュ)",
+    "publisher": "Tochigi Prefecture and Forestry Agency, G-Spatial Information Center",
+    "license": "CC BY",
+    "url": "https://www.geospatial.jp/ckan/dataset/fr_mesh20m_tochigi",
+    "archives": [
+      {
+        "url": "https://www.geospatial.jp/ckan/dataset/2644eefd-fac7-4682-9f22-9887153f1664/resource/abe41335-522e-4c48-a998-987348f0aa46/download/fr_mesh20m_09id1.gpkg.7z",
+        "sha256": "d30b98114382aa3b218684117de2debad20bea0af5c09db1ba779acf4ac085c4"
+      }
+    ]
+  },
+  "skip_models": {
+    "alphaearth": "the precomputed AlphaEarth embeddings in the APEX catalogue do not cover Japan"
+  },
+  "value_field": "ha材積",
+  "grid_size_m": 80,
+  "min_forest_fraction": 0.99,
+  "tasks": [
+    {
+      "id": "volume",
+      "name": "Stem volume",
+      "description": "Estimate the stem volume of all trees per hectare of each block, the forest-area-weighted mean over its 20 m mesh cells. Blocks less than 99% covered by forest (fields, roads, settlements, water) are left out.",
+      "unit": "m³/ha"
+    }
+  ],
+  "interior_buffer_m": 0,
+  "block_size_m": 1000,
+  "folds": 5,
+  "train_fraction": 0.2,
+  "label_draws": 20,
+  "seed": 0
+}
