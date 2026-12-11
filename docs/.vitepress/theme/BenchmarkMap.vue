@@ -1,31 +1,33 @@
 <template>
   <figure class="benchmark-map">
-    <div class="benchmark-map-legend">
-      <label v-if="tasks.length > 1" class="benchmark-map-task">
-        <span>Task</span>
-        <select v-model="taskIndex">
-          <option v-for="(task, index) in tasks" :key="task.id ?? index" :value="index">
-            {{ task.name }}
-          </option>
-        </select>
-      </label>
-      <ul class="benchmark-map-classes">
-        <li v-if="scale" class="benchmark-map-scale">
-          {{ scale.low }}
-          <span class="benchmark-map-ramp" :style="{ background: RAMP_GRADIENT }">
-            <span class="benchmark-map-median">{{ scale.median }}</span>
-          </span>
-          {{ scale.high }}
-          <span class="benchmark-map-count">{{ scale.count }}</span>
-        </li>
-        <li v-for="entry in legend" :key="entry.key">
-          <span class="benchmark-map-swatch" :class="`benchmark-map-swatch-${entry.key}`" aria-hidden="true" />
-          {{ entry.label }}
-          <span class="benchmark-map-count">{{ entry.count }}</span>
-        </li>
-      </ul>
-    </div>
+    <label v-if="tasks.length > 1" class="benchmark-map-task">
+      <span>Task</span>
+      <select v-model="taskIndex">
+        <option v-for="(task, index) in tasks" :key="task.id ?? index" :value="index">
+          {{ task.name }}
+        </option>
+      </select>
+    </label>
     <div ref="container" class="benchmark-map-canvas" role="img" :aria-label="ariaLabel" />
+    <Teleport v-if="legendTarget" :to="legendTarget">
+      <div v-if="scale || legend.length > 0" class="benchmark-map-legend">
+        <div v-if="scale" class="benchmark-map-scale">
+          <span class="benchmark-map-ramp" :style="{ background: RAMP_GRADIENT }" aria-hidden="true" />
+          <ul class="benchmark-map-ticks">
+            <li v-for="tick in scale.ticks" :key="tick.quantile">
+              {{ tick.label }}
+            </li>
+          </ul>
+        </div>
+        <ul v-if="legend.length > 0" class="benchmark-map-classes">
+          <li v-for="entry in legend" :key="entry.key">
+            <span class="benchmark-map-swatch" :class="`benchmark-map-swatch-${entry.key}`" aria-hidden="true" />
+            {{ entry.label }}
+            <span class="benchmark-map-count">{{ entry.count }}</span>
+          </li>
+        </ul>
+      </div>
+    </Teleport>
     <div class="benchmark-map-toolbar">
       <VPButton
         class="benchmark-map-download"
@@ -44,9 +46,10 @@
 // published next to the page), colored by the class each sample has in the
 // selected task: positive, negative, or not part of the task. In a regression
 // they are colored continuously by the quantile of their target value instead. Samples are drawn
-// as outlines without fill, so the imagery underneath stays visible. Leaflet needs a
-// browser, so it is loaded on mount; the server-rendered page shows the legend
-// and an empty frame.
+// as outlines without fill, so the imagery underneath stays visible. The legend
+// is a map control in the bottom-right corner. Leaflet needs a browser, so it is
+// loaded on mount; the server-rendered page shows the task selector and an
+// empty frame.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useData } from "vitepress";
 import { VPButton } from "vitepress/theme";
@@ -77,7 +80,7 @@ const RAMP = [
   "#426f52", "#577647", "#6c7c3c", "#828231", "#99882c", "#b38e2f",
   "#cb923e", "#e19752", "#f29d6d", "#fba689", "#fdafa7", "#fdb9c2",
 ];
-const RAMP_GRADIENT = `linear-gradient(to right, ${RAMP.join(", ")})`;
+const RAMP_GRADIENT = `linear-gradient(to top, ${RAMP.join(", ")})`;
 const RAMP_RGB = RAMP.map((hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)));
 
 // The color at position t (0 to 1) of the ramp.
@@ -92,6 +95,8 @@ function rampColor(t) {
 const taskIndex = ref(0);
 const task = computed(() => tasks.value[taskIndex.value] ?? null);
 const container = ref(null);
+// The legend control's element, once the map exists.
+const legendTarget = ref(null);
 const features = ref([]);
 const labelsHref = ref(config.value.labels ?? "labels.geojson");
 let map = null;
@@ -161,16 +166,18 @@ function formatTarget(value) {
   return `${Number(value.toFixed(1))}${unit}`;
 }
 
-// The ramp's legend: the lowest, median and highest target. The median sits
-// at the ramp's middle, as the ramp maps quantiles.
+// Quantiles labeled on the vertical ramp. The ramp maps quantiles, so they are
+// evenly spaced along it; the highest is at the top.
+const TICKS = [1, 0.75, 0.5, 0.25, 0];
+
 const scale = computed(() => {
   const values = sorted.value;
   if (!task.value || !regression.value || values.length === 0) return null;
   return {
-    low: formatTarget(values[0]),
-    median: formatTarget(values[Math.floor((values.length - 1) / 2)]),
-    high: formatTarget(values[values.length - 1]),
-    count: values.length,
+    ticks: TICKS.map((quantile) => ({
+      quantile,
+      label: formatTarget(values[Math.round(quantile * (values.length - 1))]),
+    })),
   };
 });
 
@@ -195,7 +202,8 @@ const ariaLabel = computed(() => {
   if (regression.value) {
     return (
       `Map of the ${features.value.length} labeled ${config.value.samples ?? "samples"}, ` +
-      `colored by the quantile of ${current.name}, from ${scale.value?.low} to ${scale.value?.high}`
+      `colored by the quantile of ${current.name}, from ${scale.value?.ticks.at(-1).label} ` +
+      `to ${scale.value?.ticks[0].label}`
     );
   }
   return (
@@ -301,6 +309,7 @@ onMounted(async () => {
   });
   imagery.addTo(map);
   L.control.layers({ "Sentinel-2": imagery, OpenStreetMap: streets }, null, { position: "topright" }).addTo(map);
+  addLegend();
 
   const extent = config.value.extent;
   if (extent) {
@@ -325,6 +334,19 @@ onMounted(async () => {
   }
   addLocator(extent ? L.latLngBounds([extent.south, extent.west], [extent.north, extent.east]) : layer?.getBounds());
 });
+
+// An empty control the template teleports the legend into.
+function addLegend() {
+  const Legend = L.Control.extend({
+    onAdd() {
+      const div = L.DomUtil.create("div", "benchmark-map-legend-control");
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.disableScrollPropagation(div);
+      return div;
+    },
+  });
+  legendTarget.value = new Legend({ position: "bottomright" }).addTo(map).getContainer();
+}
 
 // Inset map of the surrounding continent in the bottom-left corner with a dot where the benchmark
 // area is. It shares the bottom-right corner with the attribution, which the
@@ -383,6 +405,7 @@ function addLocator(bounds) {
 watch([taskIndex, isDark], restyle, { flush: "post" });
 
 onBeforeUnmount(() => {
+  legendTarget.value = null;
   locator?.remove();
   locator = null;
   map?.remove();
@@ -404,19 +427,12 @@ onBeforeUnmount(() => {
   --bm-other: #9c9c9c;
 }
 
-.benchmark-map-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 24px;
-  margin-bottom: 8px;
-  font-size: 14px;
-}
-
 .benchmark-map-task {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 8px;
+  font-size: 14px;
   color: var(--vp-c-text-2);
 }
 
@@ -428,14 +444,65 @@ onBeforeUnmount(() => {
   background: var(--vp-c-bg);
 }
 
+/* A box like Leaflet's own controls, which stay light in the dark theme. */
+.benchmark-map-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 40%);
+  background: rgb(255 255 255 / 90%);
+  font-family: var(--vp-font-family-base);
+  font-size: 12px;
+  line-height: 16px;
+  color: #333333;
+}
+
 .benchmark-map-scale {
-  margin-bottom: 16px !important;
+  display: flex;
+  gap: 4px;
+}
+
+/* Inset by half a label's height, so each label centers on its tick. */
+.benchmark-map-ramp {
+  width: 12px;
+  height: 120px;
+  margin: 8px 0;
+  border-radius: 2px;
+}
+
+.benchmark-map-ticks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.benchmark-map-ticks li {
+  position: relative;
+  margin: 0;
+  padding-left: 8px;
+  white-space: nowrap;
+}
+
+.benchmark-map-ticks li::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 5px;
+  height: 1px;
+  background: #333333;
 }
 
 .benchmark-map-classes {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -446,7 +513,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   margin: 0;
-  color: var(--vp-c-text-1);
 }
 
 /* Outlined like the samples on the map. */
@@ -466,43 +532,15 @@ onBeforeUnmount(() => {
   border-color: var(--bm-negative);
 }
 
-.benchmark-map-ramp {
-  position: relative;
-  width: 160px;
-  height: 12px;
-  border-radius: 3px;
-}
-
-/* A tick at the ramp's middle with the median under it. */
-.benchmark-map-median {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  padding-top: 4px;
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--vp-c-text-2);
-  white-space: nowrap;
-}
-
-.benchmark-map-median::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 1px;
-  height: 4px;
-  background: var(--vp-c-text-2);
-}
-
 .benchmark-map-swatch-other {
   border-color: var(--bm-other);
   opacity: 0.6;
 }
 
 .benchmark-map-count {
-  color: var(--vp-c-text-2);
+  margin-left: auto;
+  padding-left: 8px;
+  color: #666666;
   font-variant-numeric: tabular-nums;
 }
 
@@ -518,20 +556,34 @@ onBeforeUnmount(() => {
 
 /* Leaflet's controls are created inside the map, outside this component's
    scope. The bottom-right corner spans the map's width: the attribution fills
-   it as a ribbon, and the locator floats to its left end above it. */
+   it as a ribbon, and above it the locator sits at the left end and the
+   legend at the right, both aligned to the ribbon. */
 .benchmark-map-canvas :deep(.leaflet-bottom.leaflet-right) {
   left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.benchmark-map-canvas :deep(.leaflet-bottom.leaflet-right > .leaflet-control) {
+  float: none;
+  clear: none;
 }
 
 .benchmark-map-canvas :deep(.leaflet-control-attribution) {
+  order: 2;
   box-sizing: border-box;
   width: 100%;
   text-align: center;
 }
 
+.benchmark-map-canvas :deep(.leaflet-right .benchmark-map-legend-control) {
+  order: 1;
+}
+
 .benchmark-map-canvas :deep(.leaflet-right .benchmark-map-locator) {
-  float: left;
-  margin: 0 0 10px 10px;
+  order: 0;
+  margin: 0 auto 10px 10px;
   width: 160px;
   height: 100px;
   border: 2px solid #ffffff;
