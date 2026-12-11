@@ -463,7 +463,8 @@ onBeforeUnmount(() => {
   padding: 6px 10px;
   border-radius: 5px;
   box-shadow: 0 1px 5px rgb(0 0 0 / 40%);
-  background: rgb(255 255 255 / 90%);
+  /* As translucent as Leaflet's attribution. */
+  background: rgb(255 255 255 / 80%);
   font-family: var(--vp-font-family-base);
   font-size: 12px;
   line-height: 16px;
@@ -599,6 +600,20 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   width: 100%;
   text-align: center;
+}
+
+/* The layer selection and the zoom buttons are as translucent as the
+   attribution (Leaflet's rgba(255, 255, 255, 0.8)); background-color keeps
+   the layers toggle's icon. */
+.benchmark-map-canvas :deep(.leaflet-control-layers),
+.benchmark-map-canvas :deep(.leaflet-bar a) {
+  background-color: rgb(255 255 255 / 80%);
+}
+
+.benchmark-map-canvas :deep(.leaflet-bar a:hover),
+.benchmark-map-canvas :deep(.leaflet-bar a:focus),
+.benchmark-map-canvas :deep(.leaflet-bar a.leaflet-disabled) {
+  background-color: rgb(244 244 244 / 80%);
 }
 
 .benchmark-map-canvas :deep(.leaflet-right .benchmark-map-legend-control) {
