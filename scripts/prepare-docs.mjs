@@ -1456,6 +1456,15 @@ function sourceName(result, sourceLink) {
   return link ? `[${name}](${link})` : name;
 }
 
+// "(failed)" after a source's name, with its error (e.g. the CDSE job's
+// MemoryError) as the tooltip. Escaped for an HTML attribute in a table cell.
+function failedLabel(result) {
+  const error = String(result.error ?? "").trim();
+  if (!error) return "<small>(failed)</small>";
+  const title = escapeHtml(error).replace(/\|/g, "&#124;");
+  return `<small title="${title}">(failed)</small>`;
+}
+
 // One task's metrics as a Markdown table. The template cannot nest loops, so
 // the rows of every task are rendered here.
 function resultsTable(results, sourceLink, type = "binary_classification", unit = "") {
@@ -1468,7 +1477,7 @@ function resultsTable(results, sourceLink, type = "binary_classification", unit 
         ? formatMetric(result.metrics?.[name], result.sd?.[name], result.ci95?.[name])
         : "—";
     const cells = [
-      `${sourceName(result, sourceLink)}${ok ? "" : " <small>(failed)</small>"}`,
+      `${sourceName(result, sourceLink)}${ok ? "" : ` ${failedLabel(result)}`}`,
       ...metrics.map(metric),
     ];
     return `| ${cells.join(" | ")} |`;
