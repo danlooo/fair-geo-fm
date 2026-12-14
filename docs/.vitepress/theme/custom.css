@@ -147,9 +147,11 @@ h2 {
 }
 
 /* Doc pages start lower: the title sits below most of the strip, which gets
-   more room. */
-.VPDoc .main {
-  margin-top: 80px;
+   more room. The space is above the whole content column, so a version
+   banner (VersionBanner.vue, in the doc-before slot) stays directly above the
+   title instead of above the space. */
+.VPDoc .content-container {
+  padding-top: 80px;
 }
 
 /* Let the pointer reach the map through the hero and the feature row,

@@ -65,7 +65,7 @@ const target = computed(() => {
  * branches and an outdated banner on older releases.
  */
 .version-banner {
-  margin: 16px 0;
+  margin: 0 0 16px;
   padding: 12px 16px;
   border-left: 4px solid var(--vp-c-warning-1);
   border-radius: 4px;
