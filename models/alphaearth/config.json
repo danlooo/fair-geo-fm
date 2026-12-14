@@ -30,6 +30,10 @@
     ],
     "spatial_resolution": "10 m",
     "temporal_resolution": "annual",
+    "coverage": {
+        "type": "stac_collection",
+        "url": "https://catalogue.weed.apex.esa.int/collections/alphaearth_embeddings-V1"
+    },
     "dimensions": [
         64
     ],

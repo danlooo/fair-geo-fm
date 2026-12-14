@@ -8,6 +8,7 @@
 [![publish-staging](https://github.com/danlooo/fair-geo-fm/actions/workflows/publish-staging.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/publish-staging.yml)
 [![publish-release](https://github.com/danlooo/fair-geo-fm/actions/workflows/publish-release.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/publish-release.yml)
 [![previews](https://github.com/danlooo/fair-geo-fm/actions/workflows/previews.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/previews.yml)
+[![coverage](https://github.com/danlooo/fair-geo-fm/actions/workflows/coverage.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/coverage.yml)
 [![test](https://github.com/danlooo/fair-geo-fm/actions/workflows/test.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/test.yml)
 [![benchmark](https://github.com/danlooo/fair-geo-fm/actions/workflows/benchmark.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/benchmark.yml)
 

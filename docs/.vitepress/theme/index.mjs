@@ -19,6 +19,7 @@ import BenchmarkScatter from "./BenchmarkScatter.vue";
 import BenchmarkMap from "./BenchmarkMap.vue";
 import BenchmarkSites from "./BenchmarkSites.vue";
 import EmbeddingMap from "./EmbeddingMap.vue";
+import CoverageMap from "./CoverageMap.vue";
 
 // Also installs the components for the `::: tabs` blocks enabled in config.mjs,
 // so a page can show e.g. the web-editor and Python variants of one example.
@@ -47,6 +48,7 @@ export default {
     app.component("BenchmarkMap", BenchmarkMap);
     app.component("BenchmarkSites", BenchmarkSites);
     app.component("EmbeddingMap", EmbeddingMap);
+    app.component("CoverageMap", CoverageMap);
     // Toolbar buttons in page templates (e.g. models/index.md.j2).
     app.component("VPButton", VPButton);
     installVersionFallback(router, siteData);

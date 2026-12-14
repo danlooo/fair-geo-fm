@@ -43,6 +43,20 @@
 {% if config.sar_backscatter_elevation_model %}
 | SAR elevation model | {{ config.sar_backscatter_elevation_model }} |
 {% endif %}
+{% if coverage_map %}
+
+## Coverage
+
+<CoverageMap model="{{ model }}" />
+{% endif %}
+{% if coverage_note %}
+
+## Coverage
+
+::: info
+Embeddings are computed on demand, so they are available wherever and whenever the input sources have observations within the spatial and temporal extent.
+:::
+{% endif %}
 
 ## Usage
 

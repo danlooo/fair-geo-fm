@@ -45,3 +45,7 @@ docs/.vitepress/stac-bases.json
 docs/.vitepress/zenodo-records.json
 
 .claude/
+
+# Coverage maps written by scripts/build-coverage.py (published by
+# .github/workflows/coverage.yml to the embedding-coverage branch).
+coverage-output/

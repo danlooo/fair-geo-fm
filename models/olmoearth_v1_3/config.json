@@ -24,6 +24,10 @@
     ],
     "spatial_resolution": "10 m",
     "temporal_resolution": "annual",
+    "coverage": {
+        "type": "olmoearth_windows",
+        "url": "https://data.source.coop/olmoearth/olmoearth-v1-3-embeddings/provenance/windows"
+    },
     "dimensions": [
         64,
         128

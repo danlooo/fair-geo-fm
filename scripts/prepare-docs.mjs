@@ -4,8 +4,9 @@
 // The canonical pages stay where they belong in the repository (index.md.j2,
 // guide/, models/model.md.j2, benchmarks/index.md.j2, CONTRIBUTING.md). The
 // Benchmarks page is filled from the `benchmark-results` branch (see
-// loadBenchmarkRuns), and the home page map from the `embedding-previews`
-// branch (see loadEmbeddingPreviews). The versioning plugin
+// loadBenchmarkRuns), the home page map from the `embedding-previews`
+// branch (see loadEmbeddingPreviews) and the model pages' coverage maps from
+// the `embedding-coverage` branch (see loadEmbeddingCoverage). The versioning plugin
 // expects one folder per version, so this script copies those pages into
 //
 //   docs/src/                 the current version (the newest v* tag)
@@ -22,6 +23,9 @@
 //   docs/public/previews/<model>.tif  first three principal components of
 //                             every model for the home page map, from the
 //                             embedding-previews branch
+//   docs/public/coverage/<model>.{json,png}  spatiotemporal coverage of every
+//                             frozen embedding product for its model page's
+//                             map, from the embedding-coverage branch
 //   docs/public/vendor/openeo/  openEO ModelBuilder web component, copied from
 //                             node_modules to render the graphs on model pages
 //   docs/public/vendor/fontawesome/  icons for the model builder's toolbar
@@ -990,6 +994,12 @@ function renderModelTemplate(text, version, model, source, config, stac) {
       tags: autoTags(config),
     },
     required_parameters: requiredParameters,
+    // The coverage map (CoverageMap.vue) of a frozen embedding product whose
+    // config.json names a coverage source (scripts/build-coverage.py).
+    coverage_map: Boolean(config?.coverage),
+    // Models that compute embeddings from their inputs cover wherever those
+    // have observations; the page says so instead of drawing a map.
+    coverage_note: config?.type === "weights" && !config?.coverage,
   };
   return renderTemplate(text, values, source);
 }
@@ -1188,6 +1198,82 @@ function writeEmbeddingPreviews() {
     writeFileSync(join(target, `${meta.model}.tif`), tif);
   }
   console.log(`prepare-docs: wrote ${allEmbeddingPreviews.length} embedding preview(s) under docs/public/previews`);
+}
+
+// The coverage map of a frozen embedding product's model page
+// (CoverageMap.vue), built by scripts/build-coverage.py and written by
+// .github/workflows/coverage.yml as coverage/<model>.{json,png} on this orphan
+// branch, like the embedding previews. Set DOCS_EMBEDDING_COVERAGE_DIR to read
+// them from a local directory instead; without the branch, a local
+// build-coverage.py run in coverage-output/ is used.
+const coverageBranch = "embedding-coverage";
+
+function loadEmbeddingCoverage() {
+  const read = [];
+  const ref = [`origin/${coverageBranch}`, coverageBranch].find(hasRef);
+  const local = join(repoRoot, "coverage-output");
+  const directory =
+    process.env.DOCS_EMBEDDING_COVERAGE_DIR || (!ref && existsSync(local) ? local : "");
+  if (directory) {
+    if (!process.env.DOCS_EMBEDDING_COVERAGE_DIR) {
+      warn(`no ${coverageBranch} branch; reading coverage maps from ${relative(repoRoot, local)}/`);
+    }
+    const root = resolve(directory);
+    for (const file of existsSync(root) ? readdirSync(root) : []) {
+      if (!file.endsWith(".json")) continue;
+      read.push([file, () => readFileSync(join(root, file), "utf8"), (name) => {
+        const path = join(root, name);
+        return existsSync(path) ? readFileSync(path) : null;
+      }]);
+    }
+  } else {
+    if (!ref) {
+      warn(`no ${coverageBranch} branch; model pages show no coverage map`);
+      return [];
+    }
+    const files = git(["ls-tree", "-r", "--name-only", ref, "--", "coverage"]).split("\n");
+    for (const file of files.filter((name) => name.endsWith(".json"))) {
+      read.push([file, () => git(["show", `${ref}:${file}`]), (name) => {
+        const path = join(dirname(file), name);
+        if (!files.includes(path)) return null;
+        return execFileSync("git", ["show", `${ref}:${path}`], {
+          cwd: repoRoot,
+          maxBuffer: 64 * 1024 * 1024,
+        });
+      }]);
+    }
+  }
+
+  const coverage = [];
+  for (const [file, text, binary] of read) {
+    try {
+      const meta = JSON.parse(text());
+      if (!/^\w+$/.test(meta?.model ?? "") || typeof meta.file !== "string") {
+        throw new Error("not a coverage map");
+      }
+      const png = binary(meta.file);
+      if (!png) throw new Error(`${meta.file} is missing`);
+      coverage.push({ meta, png });
+    } catch (error) {
+      warn(`skipping coverage map ${file}: ${error.message}`);
+    }
+  }
+  console.log(`prepare-docs: read ${coverage.length} coverage map(s)`);
+  return coverage;
+}
+
+// Coverage is not versioned: it describes the external product as it is now,
+// so every version's model page loads it from the site root.
+function writeEmbeddingCoverage() {
+  const target = join(publicDir, "coverage");
+  rmSync(target, { recursive: true, force: true });
+  if (allEmbeddingCoverage.length === 0) return;
+  mkdirSync(target, { recursive: true });
+  for (const { meta, png } of allEmbeddingCoverage) {
+    writeFileSync(join(target, `${meta.model}.json`), `${JSON.stringify(meta, null, 2)}\n`);
+    writeFileSync(join(target, `${meta.model}.png`), png);
+  }
+  console.log(`prepare-docs: wrote ${allEmbeddingCoverage.length} coverage map(s) under docs/public/coverage`);
 }
 
 function embeddingPreviews(root) {
@@ -2288,8 +2374,8 @@ function refsToArchive() {
     .split("\n")
     .filter((name) => name && name !== "HEAD");
   for (const name of branches) {
-    // The results and previews branches hold data for the site, not a site.
-    if (name === benchmarkBranch || name === previewsBranch) continue;
+    // The results, previews and coverage branches hold data for the site, not a site.
+    if (name === benchmarkBranch || name === previewsBranch || name === coverageBranch) continue;
     if (name !== currentVersion) refs.set(name, `origin/${name}`);
   }
 
@@ -2352,6 +2438,7 @@ const zenodoReleases = await fetchZenodoReleases();
 // Read once; benchmarkRunsFor picks each version's runs from them.
 const allBenchmarkRuns = loadBenchmarkRuns();
 const allEmbeddingPreviews = loadEmbeddingPreviews();
+const allEmbeddingCoverage = loadEmbeddingCoverage();
 
 // The navbar STAC link follows the version being viewed: a released tag opens
 // the catalog in its Zenodo record, while main and unresolved/archived refs use
@@ -2419,6 +2506,7 @@ if (!withArchives) {
   writeFontAwesome();
   writeThemeAssets();
   writeEmbeddingPreviews();
+  writeEmbeddingCoverage();
   process.exit(0);
 }
 
@@ -2471,3 +2559,4 @@ writeVueComponents();
 writeFontAwesome();
 writeThemeAssets();
 writeEmbeddingPreviews();
+writeEmbeddingCoverage();

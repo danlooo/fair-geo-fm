@@ -995,6 +995,12 @@ def render_readme(
         # A README served from Zenodo has no Vue components; the site renderer
         # (scripts/prepare-docs.mjs) sets this to embed the process graph.
         site=site,
+        # The coverage map (CoverageMap.vue) of a frozen embedding product
+        # whose config.json names a coverage source; a Vue component too.
+        coverage_map=site and bool(config.get("coverage")),
+        # Models that compute embeddings from their inputs cover wherever
+        # those have observations; the page says so instead of a map.
+        coverage_note=config.get("type") == "weights" and not config.get("coverage"),
         process_graph_url=process_graph_url(base_url, model),
         docs_url=f"{docs_base_url.rstrip('/')}/models/{model}/",
         release_version=advertised,

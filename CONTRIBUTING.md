@@ -102,6 +102,13 @@ by external standards keep their published spelling even when that differs
     The template receives the per-target URL as
     <code v-pre>{{ weights_url }}</code>; see
     [Model archives](#model-archives).
+    A frozen embedding product sets `coverage` (`type` and `url` of the
+    source that lists its tiles: `tessera_manifest`, `stac_collection` or
+    `olmoearth_windows`). The `coverage` workflow builds its map with
+    `scripts/build-coverage.py` and commits it to the orphan
+    `embedding-coverage` branch, from which the model page shows it with a
+    year slider; locally, `uv run scripts/build-coverage.py` writes it to
+    `coverage-output/`, which `npm run dev` reads while that branch is absent.
   - `stac.json` — the model's STAC Item metadata, read by
     `scripts/build-stac.py`: the MLM fields that cannot be derived from
     `config.json` or the process graph. See [STAC metadata](#stac-metadata).

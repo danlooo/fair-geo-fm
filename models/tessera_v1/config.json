@@ -20,6 +20,10 @@
     ],
     "spatial_resolution": "10 m",
     "temporal_resolution": "annual",
+    "coverage": {
+        "type": "tessera_manifest",
+        "url": "https://data.source.coop/tessera/tessera/npy/v1/manifest.parquet"
+    },
     "dimensions": [
         128
     ],

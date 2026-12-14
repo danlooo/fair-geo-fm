@@ -1,0 +1,209 @@
+name: coverage
+
+# Build the spatiotemporal coverage of every frozen embedding product
+# (scripts/build-coverage.py: every model whose config.json names a `coverage`
+# source) for the map on its model page. Like the embedding previews, the maps
+# are committed as coverage/<model>.{json,png} to an orphan branch,
+# `embedding-coverage`, which scripts/prepare-docs.mjs serves under
+# /coverage/; the workflow then dispatches publish-staging to rebuild the site.
+#
+# Triggers: by hand from the Actions tab, and weekly, because the products'
+# tile indexes change without a release of this repository.
+#
+# The run fails unless every selected model produced its map, and, when
+# publishing, unless the branch then holds a map for every model with a
+# coverage source. A failed model keeps its previous map on the branch.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Comma-separated model directories (empty = all with a coverage source)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit the coverage maps and rebuild the site"
+        required: false
+        type: boolean
+        default: true
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  # Push to the embedding-coverage branch.
+  contents: write
+  # Dispatch publish-staging to rebuild the model pages.
+  actions: write
+
+# One writer of the embedding-coverage branch at a time.
+concurrency:
+  group: coverage
+  cancel-in-progress: false
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MODELS: ${{ inputs.models }}
+      # A scheduled run has no inputs; it publishes.
+      PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+      BRANCH: embedding-coverage
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Select models
+        id: models
+        run: |
+          set -euo pipefail
+          # Every model whose config.json names a coverage source, or those
+          # named in the `models` input (an unknown name fails here).
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import glob, json, os, sys
+          known = sorted(
+              os.path.basename(os.path.dirname(p))
+              for p in glob.glob("models/*/config.json")
+              if json.load(open(p)).get("coverage")
+          )
+          selected = [s.strip() for s in os.environ["MODELS"].split(",") if s.strip()]
+          unknown = sorted(set(selected) - set(known))
+          if unknown:
+              sys.exit(f"models without a coverage source {unknown}; known: {known}")
+          print(f"selected={' '.join(selected or known)}")
+          print(f"all={' '.join(known)}")
+          PY
+
+      - name: Build the coverage maps
+        env:
+          SELECTED: ${{ steps.models.outputs.selected }}
+        run: |
+          set -euo pipefail
+          status=0
+          for model in $SELECTED; do
+            uv run scripts/build-coverage.py --output-dir coverage-output "models/$model" || status=1
+          done
+          exit $status
+
+      - name: Check every selected model has a coverage map
+        if: always() && steps.models.outcome == 'success'
+        env:
+          SELECTED: ${{ steps.models.outputs.selected }}
+        run: |
+          set -euo pipefail
+          missing=()
+          {
+            echo "## Coverage maps"
+            echo
+            echo "| Model | Map | Size |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for model in $SELECTED; do
+            for file in "coverage-output/$model.png" "coverage-output/$model.json"; do
+              [ -s "$file" ] || missing+=("$file")
+            done
+            png="coverage-output/$model.png"
+            if [ -s "$png" ]; then
+              echo "| $model | ok | $(du -h "$png" | cut -f1) |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "| $model | missing | — |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            printf 'missing coverage map: %s\n' "${missing[@]}" >&2
+            exit 1
+          fi
+
+      - name: Upload coverage maps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: embedding-coverage
+          path: |
+            coverage-output/*.png
+            coverage-output/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Commit coverage maps to the embedding-coverage branch
+        id: commit
+        if: always() && env.PUBLISH == 'true' && hashFiles('coverage-output/*.json') != ''
+        run: |
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          worktree="$RUNNER_TEMP/embedding-coverage"
+          if git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+            git worktree add --detach "$worktree" "origin/$BRANCH"
+          else
+            # First run: start an orphan branch that only holds coverage maps.
+            git worktree add --detach "$worktree" HEAD
+            git -C "$worktree" switch --orphan "$BRANCH"
+            printf '%s\n' \
+              "# Embedding coverage" \
+              "" \
+              "Written by \`.github/workflows/coverage.yml\`: the spatiotemporal coverage of" \
+              "every frozen embedding product as \`coverage/<model>.png\`, with its metadata" \
+              "in \`coverage/<model>.json\`. Shown on the model pages of the documentation" \
+              "site by \`scripts/prepare-docs.mjs\`." \
+              > "$worktree/README.md"
+          fi
+          mkdir -p "$worktree/coverage"
+          models=()
+          for meta in coverage-output/*.json; do
+            model="$(basename "$meta" .json)"
+            [ -s "coverage-output/$model.png" ] || continue
+            cp "$meta" "coverage-output/$model.png" "$worktree/coverage/"
+            models+=("$model")
+          done
+          git -C "$worktree" add README.md coverage
+          if git -C "$worktree" diff --cached --quiet; then
+            echo "no changes"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git -C "$worktree" commit -m "Update embedding coverage ${models[*]}"
+          for attempt in 1 2 3; do
+            if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git -C "$worktree" fetch origin "$BRANCH"
+            git -C "$worktree" rebase FETCH_HEAD
+          done
+          echo "could not push to $BRANCH" >&2
+          exit 1
+
+      # Every model page with a coverage source shows a map, so the branch must
+      # hold one for each, including those this run did not build.
+      - name: Check the branch has a coverage map for every model
+        if: always() && steps.commit.outcome == 'success'
+        env:
+          ALL: ${{ steps.models.outputs.all }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+          files="$(git ls-tree -r --name-only "origin/$BRANCH" -- coverage)"
+          missing=()
+          for model in $ALL; do
+            for file in "coverage/$model.png" "coverage/$model.json"; do
+              grep -qxF "$file" <<< "$files" || missing+=("$file")
+            done
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            printf 'missing on %s: %s\n' "$BRANCH" "${missing[@]}" >&2
+            exit 1
+          fi
+          echo "$BRANCH holds a coverage map for every model: $ALL"
+
+      # Only when the maps changed, so the weekly run does not redeploy an
+      # unchanged site.
+      - name: Rebuild the documentation site
+        if: always() && steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run publish-staging.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "${{ github.event.repository.default_branch }}"

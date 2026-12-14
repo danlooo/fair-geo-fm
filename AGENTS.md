@@ -29,7 +29,7 @@ the published catalog. Publishes to two targets with the same layout:
 | [docs/](docs/) | VitePress site. `docs/.vitepress/` (config, theme) is hand-maintained; `docs/src/`, `docs/public/`, `docs/archive/` are generated. |
 | [stac/](stac/) | Generated STAC catalog. Git-ignored, never committed. |
 | [benchmarks/](benchmarks/) | One directory per benchmark, `benchmarks/<id>/`, with everything specific to it: area and tasks (`config.json`, without an `id`: the directory name is the benchmark id), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`) and the rendered classifier process (`process_graph.json`, git-ignored). A benchmark's `type` is `binary_classification` or `regression`. Shared by all benchmarks: the UDF that runs the linear probe (logistic or ridge regression, by type) inside each openEO job (`udf.py`, with the `py311-sklearn` runtime), the classifier process template (`process_graph.json.j2`, rendered to and published as `benchmarks/<id>/process_graph.json`, used by both the benchmark and the page's usage examples), the site templates: overview with one results section per benchmark (`index.md.j2`, section body `results.md.j2`), the benchmark's page `/benchmarks/<id>/` (`benchmark.md.j2`), and one page per model `/benchmarks/<id>/<model>/` (`model.md.j2`) with the model's results and the "Run the classifier" tabs (`usage.md.j2`); only the benchmark's page includes the methods (`methods.md.j2`). Results live on the orphan `benchmark-results` branch. The Sentinel-2 baseline ("Baseline Sentinel 2" on the site) has a page like a model's, `/models/s2_baseline/`, from `baseline.md`. |
-| [.github/workflows/](.github/workflows/) | `build` (validation), `test` (runs examples on CDSE), `benchmark` (scores embeddings on CDSE), `previews` (renders the home page map's GeoTIFFs on CDSE with `scripts/render-previews.py` to the orphan `embedding-previews` branch, by hand or from `publish-release`; fails when a model has no preview), `publish-staging`, `publish-release`. |
+| [.github/workflows/](.github/workflows/) | `build` (validation), `test` (runs examples on CDSE), `benchmark` (scores embeddings on CDSE), `previews` (renders the home page map's GeoTIFFs on CDSE with `scripts/render-previews.py` to the orphan `embedding-previews` branch, by hand or from `publish-release`; fails when a model has no preview), `coverage` (builds every frozen embedding product's coverage map with `scripts/build-coverage.py` to the orphan `embedding-coverage` branch, by hand or weekly; shown on the model page with a year slider by `CoverageMap.vue`), `publish-staging`, `publish-release`. |
 
 A model directory with a `process_graph.json.j2` contains:
 
@@ -41,6 +41,7 @@ A model directory with a `process_graph.json.j2` contains:
   validates it and both templates render from it. A model whose checkpoint is
   published by this repository also sets `weights_archive` (zip name under
   `weights/`) and optionally `weights_archive_path` (extraction alias).
+  A frozen embedding product sets `coverage` (source `type` and `url`).
 - `stac.json` — the MLM/processing/scientific fields that cannot be derived.
 - `process_graph.json` — **generated**, git-ignored. Never edit by hand.
 - `CITATION.cff` — **generated** from `config.json` and `stac.json` by
@@ -110,6 +111,11 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
     uv run scripts/render-previews.py --output-dir previews-output
 npm run dev    # previews-output/ is used while there is no embedding-previews branch
 
+# Build the frozen embedding products' coverage maps (downloads their tile
+# indexes: up to a few hundred MB); npm run dev reads coverage-output/ while
+# there is no embedding-coverage branch
+uv run scripts/build-coverage.py --output-dir coverage-output
+
 # Rebuild a benchmark's labels after changing benchmarks/<id>/config.json
 # (label_source.type picks the builder: brp or rpg crop parcels, 3dbag grid
 # cells, treesatai forest patches, dynamic_earthnet or burn_scars grid cells,
@@ -148,7 +154,7 @@ without them, validate with the `--check` commands above.
 | `models/*/stac.json` | `runtimes/*/dependencies.zip` |
 | `models/model.md.j2`, `models/index.md.j2` | `models/*/index.md` (rendered) |
 | `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/archive/`, `docs/.vitepress/{current-version,stac-bases,zenodo-records}.json` |
-| `benchmarks/*/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/*/process_graph.json`, `benchmark-output/`, `previews-output/`, the `benchmark-results` and `embedding-previews` branches (written by CI) |
+| `benchmarks/*/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/*/process_graph.json`, `benchmark-output/`, `previews-output/`, `coverage-output/`, the `benchmark-results`, `embedding-previews` and `embedding-coverage` branches (written by CI) |
 | `runtimes/*/requirements.txt` | `checksums.sha256` |
 | `scripts/export-*-onnx.py`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |
 
