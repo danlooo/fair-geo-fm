@@ -1,8 +1,8 @@
 /**
  * Brand palette.
  *
- *   --vp-c-brand-1  #05668D  links, text accents
- *   --vp-c-brand-2  #003F5F  hover states and highlights
+ *   --vp-c-brand-1  #003F5F  text accents, link hover
+ *   --vp-c-brand-2  #05668D  headings, links, hover states and highlights
  *   --vp-c-brand-3  #C0D6DF  background of solid brand buttons
  *
  * --vp-c-brand-soft is the translucent variant used for badges and highlights.
@@ -38,6 +38,20 @@
 h1,
 h2 {
   color: var(--vp-c-brand-2);
+}
+
+/* Links in brand 2; VitePress's brand-1 / brand-2 hover pair is swapped. */
+:root {
+  --vp-code-link-color: var(--vp-c-brand-2);
+  --vp-code-link-hover-color: var(--vp-c-brand-1);
+}
+
+.vp-doc a {
+  color: var(--vp-c-brand-2);
+}
+
+.vp-doc a:hover {
+  color: var(--vp-c-brand-1);
 }
 
 /* Home page hero: the project name in brand 2, the rest black (white in dark
