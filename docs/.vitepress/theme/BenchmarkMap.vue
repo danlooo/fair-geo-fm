@@ -622,8 +622,17 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
+/* At least as tall as the zoom buttons, the locator, the legend and a
+   two-line attribution stacked, so they do not overlap on a narrow map. */
 .benchmark-map-canvas {
   aspect-ratio: 16 / 9;
+  min-height: 360px;
+  /* A definite width: with an automatic one, the aspect ratio turns the
+     minimum height into a width of 640 px, wider than a phone's column. */
+  box-sizing: border-box;
+  width: 100%;
+  /* For the narrow-map rule of the locator. */
+  container-type: inline-size;
   border: 1px solid var(--vp-c-divider);
   border-radius: 8px;
   overflow: hidden;
@@ -682,6 +691,15 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
   background: #aad3df;
+}
+
+/* On a narrow map (phones, or a narrow window) the locator shrinks, so it
+   and the legend still fit side by side. */
+@container (max-width: 560px) {
+  .benchmark-map-canvas :deep(.leaflet-right .benchmark-map-locator) {
+    width: 96px;
+    height: 64px;
+  }
 }
 
 /* A download button like ProcessGraph's, right-aligned under the map. */
