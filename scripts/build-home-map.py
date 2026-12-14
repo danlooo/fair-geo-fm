@@ -11,8 +11,8 @@ A flat, label-free map, 1440 x 640: ocean in the north, then a beach,
 grassland with fields, a river and a city, and mountains in the south. No
 streets, no labels. Every land-cover class is one ``<path>`` with the class
 ``lc-<name>``; the colors live in ``custom.css``, which shows everything but
-the ocean in grey and colors a class while it is hovered (HomeMap.vue inlines
-the file). The result is ``docs/.vitepress/theme/home-map.svg``. The seed is
+the ocean in grey and colors the active classes (HomeMap.vue and
+MapBanner.vue inline the file). The result is ``docs/.vitepress/theme/home-map.svg``. The seed is
 fixed, so the output is reproducible.
 """
 

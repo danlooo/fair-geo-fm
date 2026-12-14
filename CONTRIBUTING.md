@@ -487,6 +487,10 @@ hand. Components in `docs/.vitepress/theme/` are registered globally in
   `DOCS_EMBEDDING_PREVIEWS_DIR`). The component reads them with `geotiff`,
   stretches each band to its 2nd–98th percentile and warps the raster to Web
   Mercator with `proj4`. Without previews the map's card is left out.
+- `HomeMap.vue` is the fictional land-cover map behind the home page
+  (`theme/home-map.svg`, drawn by `scripts/build-home-map.py`). Hovering a
+  class colors it and names it. `MapBanner.vue` shows a grey strip of the same
+  map behind the top of every doc page.
 - `custom.css` styles these components. `config.mjs` adds the `model-page`
   class to model pages, which widens the content column for the graph viewer.
 
