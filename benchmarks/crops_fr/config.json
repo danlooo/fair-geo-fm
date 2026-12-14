@@ -1,6 +1,6 @@
 {
   "name": "Winter vs summer crops in Alsace",
-  "description": "Classify the parcels of the French crop register (RPG) 2024 as winter crops or summer crops in a 4 x 4 km area of the Alsace plain southwest of Strasbourg, within Sentinel-2 tile 32ULU of the PASTIS dataset, one of the GEO-Bench-2 datasets. PASTIS labels 2019, so the parcels are taken from the register of 2024 instead, the year of the embeddings. Winter crops are sown in autumn and harvested in early summer, summer crops sown in spring and harvested in autumn, so the two differ in their seasonal cycle. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+  "description": "Classify the parcels of the French crop register (RPG) 2019 as winter crops or summer crops in a 4 x 4 km area of the Alsace plain southwest of Strasbourg, within Sentinel-2 tile 32ULU of the PASTIS dataset, one of the GEO-Bench-2 datasets. Like PASTIS, the labels and the embeddings are of 2019. Winter crops are sown in autumn and harvested in early summer, summer crops sown in spring and harvested in autumn, so the two differ in their seasonal cycle. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
   "type": "binary_classification",
   "spatial_extent": {
     "west": 7.612,
@@ -9,8 +9,8 @@
     "north": 48.4604
   },
   "temporal_extent": [
-    "2024-01-01",
-    "2025-01-01"
+    "2019-01-01",
+    "2020-01-01"
   ],
   "projection": 32632,
   "labels": "labels.geojson",
@@ -18,12 +18,12 @@
   "samples": "agricultural parcels",
   "label_source": {
     "type": "rpg",
-    "title": "Registre Parcellaire Graphique (RPG) 2024",
+    "title": "Registre Parcellaire Graphique (RPG) 2019",
     "publisher": "IGN and ASP",
     "license": "Etalab Open Licence 2.0",
     "url": "https://geoservices.ign.fr/rpg",
     "wfs": "https://data.geopf.fr/wfs/ows",
-    "layer": "RPG.2024:parcelles_graphiques"
+    "layer": "RPG.2019:parcelles_graphiques"
   },
   "tasks": [
     {
