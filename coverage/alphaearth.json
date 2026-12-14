@@ -10,10 +10,11 @@
     2021,
     2022,
     2023,
-    2024
+    2024,
+    2025
   ],
   "source": {
-    "type": "stac_collection",
-    "url": "https://catalogue.weed.apex.esa.int/collections/alphaearth_embeddings-V1"
+    "type": "aef_index",
+    "url": "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.parquet"
   }
 }
