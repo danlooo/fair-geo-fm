@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
 /* Same menu arrow as the benchmark chart's axis menus. */
 .embedding-map-select {
   top: 10px;
-  right: 10px;
+  left: 10px;
   padding-right: 22px;
   border-radius: 6px;
   background: var(--vp-c-bg)
