@@ -76,6 +76,43 @@
   opacity: 0.4;
 }
 
+/* On the home page the nav bar is transparent over the map: one rounded
+   backdrop from the menu links (Home ...) to the GitHub icon keeps them
+   readable, styled like the search button (height, radius, color). The items
+   sit side by side, so each gets the same background; the first and the last
+   visible one round the corners. Below 1280 px the appearance switch and the
+   social links move into the "..." menu (VPNavBarExtra). Only at the top of
+   the page: scrolled down, the nav bar is solid as on every other page. */
+.VPNavBar.home :is(.VPNavBarMenu, .VPNavBarAppearance, .VPNavBarSocialLinks, .VPNavBarExtra) {
+  align-items: center;
+  height: 40px;
+}
+
+.VPNavBar.home.top :is(.VPNavBarMenu, .VPNavBarAppearance, .VPNavBarSocialLinks, .VPNavBarExtra) {
+  background-color: var(--vp-c-bg-alt);
+}
+
+.VPNavBar.home .VPNavBarMenu {
+  padding-left: 4px;
+  border-radius: 8px 0 0 8px;
+}
+
+.VPNavBar.home :is(.VPNavBarSocialLinks, .VPNavBarExtra) {
+  padding-right: 4px;
+  border-radius: 0 8px 8px 0;
+}
+
+/* VPNavBarExtra is a block holding a 64 px tall flyout button. */
+.VPNavBar.home .VPNavBarExtra {
+  display: none;
+}
+
+@media (min-width: 768px) and (max-width: 1279px) {
+  .VPNavBar.home .VPNavBarExtra {
+    display: flex;
+  }
+}
+
 .home-map {
   display: block;
   width: 100%;
