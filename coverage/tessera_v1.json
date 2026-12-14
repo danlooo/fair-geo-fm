@@ -1,0 +1,20 @@
+{
+  "model": "tessera_v1",
+  "file": "tessera_v1.png",
+  "resolution": 0.5,
+  "years": [
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "source": {
+    "type": "tessera_manifest",
+    "url": "https://data.source.coop/tessera/tessera/npy/v1/manifest.parquet"
+  }
+}

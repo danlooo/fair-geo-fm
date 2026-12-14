@@ -1,0 +1,19 @@
+{
+  "model": "alphaearth",
+  "file": "alphaearth.png",
+  "resolution": 0.5,
+  "years": [
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024
+  ],
+  "source": {
+    "type": "stac_collection",
+    "url": "https://catalogue.weed.apex.esa.int/collections/alphaearth_embeddings-V1"
+  }
+}
