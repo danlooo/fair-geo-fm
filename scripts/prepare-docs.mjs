@@ -1957,6 +1957,7 @@ function benchmarkOverviewData(root, version, has, up = "../") {
       const group = `${bench.id}/${task.id ?? index}`;
       groups.push({
         id: group,
+        benchmark: bench.id,
         type: benchmarkType(bench),
         name: multiple
           ? `${bench.name ?? bench.id}: ${task.name ?? task.id}`
@@ -2034,6 +2035,18 @@ function modelBenchmarks(root, version, has, model) {
   const data = benchmarkOverviewData(root, version, has, "../../");
   return {
     has_points: data.points.some((point) => point.series === model),
+    data: escapeHtml(JSON.stringify(data)),
+  };
+}
+
+// Values for a benchmark page's chart: the overview chart, shown only when
+// the benchmark has a point to highlight. Links lead from
+// benchmarks/<id>/index.md to the version root.
+function benchmarkPageOverview(root, version, has, id) {
+  const data = benchmarkOverviewData(root, version, has, "../../");
+  const groups = new Set(data.groups.filter((group) => group.benchmark === id).map((group) => group.id));
+  return {
+    has_points: data.points.some((point) => groups.has(point.group)),
     data: escapeHtml(JSON.stringify(data)),
   };
 }
@@ -2149,6 +2162,7 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
       {
         benchmark: values,
         map: benchmarkMap(bench),
+        overview: benchmarkPageOverview(root, version, has, id),
         run: benchmarkRun(root, values),
         results: results(values),
         methods: methods(values),

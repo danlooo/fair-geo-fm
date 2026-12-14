@@ -22,6 +22,10 @@ reflectances shows what the raw data achieve.
 ## Results
 
 {{ run }}
+{% if overview.has_points %}
+
+<BenchmarkScatter data="{{ overview.data }}" highlight-benchmark="{{ benchmark.id }}" />
+{% endif %}
 
 {{ results }}
 

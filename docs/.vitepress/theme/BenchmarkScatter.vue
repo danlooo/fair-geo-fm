@@ -46,6 +46,7 @@
         <li
           v-for="(group, index) in groupsShown"
           :key="group.id"
+          :class="{ 'is-pinned': benchmarkOf(group) === pinned?.benchmark }"
           @mouseenter="highlight = { group: group.id }"
           @mouseleave="highlight = pinned"
           @focusin="highlight = { group: group.id }"
@@ -209,8 +210,10 @@
 
 <script setup>
 // Scatter plot of every source on every benchmark for the Benchmarks overview
-// (benchmarks/index.md.j2) and a model's page (models/model.md.j2), which
-// passes the model's id as `highlight` to keep its points in color by default.
+// (benchmarks/index.md.j2), a model's page (models/model.md.j2), which
+// passes the model's id as `highlight` to keep its points in color by default,
+// and a benchmark's page (benchmarks/benchmark.md.j2), which passes the
+// benchmark's id as `highlight-benchmark` to do the same for its points.
 // The legend's View section holds the menus: the task type (binary classification or regression), of which only the
 // benchmarks are shown, as their performance metrics differ, and the metric of
 // each axis, any performance metric of that type or usage metric. Color
@@ -218,7 +221,7 @@
 // benchmark (or benchmark task).
 // `data` is the JSON benchmarkOverviewData in scripts/prepare-docs.mjs writes:
 //   { series: [{ id, name, baseline, slot, link }],
-//     groups: [{ id, type, name }],
+//     groups: [{ id, benchmark, type, name }],
 //     types: [{ id, name }],
 //     points: [{ series, group, values: { <metric>: n }, sd: { <metric>: n }, link }] }
 // Groups without a type (older data) are binary classifications.
@@ -232,6 +235,7 @@ const props = defineProps({
   y: { type: String, default: "roc_auc" },
   type: { type: String, default: "binary_classification" },
   highlight: { type: String, default: "" },
+  highlightBenchmark: { type: String, default: "" },
 });
 
 // Performance metrics belong to one task type; usage metrics to all. `min`
@@ -288,19 +292,36 @@ const types = computed(() => {
     .filter((type) => present.has(type))
     .map((type) => ({ id: type, name: TYPE_NAMES[type] }));
 });
-// The highlighted model's points stay in color whenever no legend entry is
-// hovered, so the chart starts at a type in which it has points.
-const pinned = computed(() =>
-  props.highlight && data.value.points.some((point) => point.series === props.highlight)
-    ? { series: props.highlight }
-    : null,
-);
+const groupsById = computed(() => new Map(data.value.groups.map((group) => [group.id, group])));
+// The benchmark a group (benchmark task) belongs to; older data has no
+// `benchmark`, but its group ids start with the benchmark's id.
+const benchmarkOf = (group) => group?.benchmark ?? String(group?.id ?? "").split("/")[0];
+// The highlighted model's or benchmark's points stay in color whenever no
+// legend entry is hovered, so the chart starts at a type in which it has
+// points: { series: id } or { benchmark: id }.
+const pinned = computed(() => {
+  if (props.highlight && data.value.points.some((point) => point.series === props.highlight)) {
+    return { series: props.highlight };
+  }
+  if (
+    props.highlightBenchmark &&
+    data.value.points.some((point) => benchmarkOf(groupsById.value.get(point.group)) === props.highlightBenchmark)
+  ) {
+    return { benchmark: props.highlightBenchmark };
+  }
+  return null;
+});
 const typesOfPinned = computed(() => {
   if (!pinned.value) return types.value;
-  const groups = new Set(
-    data.value.points.filter((point) => point.series === pinned.value.series).map((point) => point.group),
+  const present = new Set(
+    data.value.groups
+      .filter((group) =>
+        pinned.value.series != null
+          ? data.value.points.some((point) => point.series === pinned.value.series && point.group === group.id)
+          : benchmarkOf(group) === pinned.value.benchmark,
+      )
+      .map((group) => group.type),
   );
-  const present = new Set(data.value.groups.filter((group) => groups.has(group.id)).map((group) => group.type));
   return types.value.filter((type) => present.has(type.id));
 });
 const typeKey = ref(
@@ -347,7 +368,7 @@ const seriesShown = computed(() => {
 const active = ref(null);
 // Hovering a legend entry keeps that model's or benchmark's points in color
 // and grays out every other point: { series: id } or { group: id }. Leaving it
-// returns to the pinned model, if any.
+// returns to the pinned model or benchmark, if any.
 const highlight = ref(pinned.value);
 
 // The plot area is square: as wide as the page column allows, up to MAX_SIDE,
@@ -486,6 +507,7 @@ const shown = computed(() =>
       link: point.link,
       series: point.series,
       group: point.group,
+      benchmark: benchmarkOf(group),
     };
   }),
 );
@@ -495,7 +517,12 @@ const ordered = computed(() => {
   const focus = highlight.value;
   const points = shown.value.map((point) => {
     const dimmed =
-      !!focus && (focus.series != null ? point.series !== focus.series : point.group !== focus.group);
+      !!focus &&
+      (focus.series != null
+        ? point.series !== focus.series
+        : focus.group != null
+          ? point.group !== focus.group
+          : point.benchmark !== focus.benchmark);
     return { ...point, dimmed, fill: dimmed ? "var(--bs-dimmed)" : point.color };
   });
   return focus ? [...points.filter((p) => p.dimmed), ...points.filter((p) => !p.dimmed)] : points;
@@ -633,7 +660,7 @@ html.dark .benchmark-scatter {
   margin: 0;
 }
 
-/* The model of the page the chart is on. */
+/* The model or benchmark of the page the chart is on. */
 .benchmark-scatter-legend li.is-pinned :is(a, span) {
   font-weight: 700;
 }
