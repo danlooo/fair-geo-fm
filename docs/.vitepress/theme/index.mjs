@@ -20,15 +20,18 @@ import BenchmarkMap from "./BenchmarkMap.vue";
 import BenchmarkSites from "./BenchmarkSites.vue";
 import EmbeddingMap from "./EmbeddingMap.vue";
 import CoverageMap from "./CoverageMap.vue";
+import HomeMap from "./HomeMap.vue";
 
 // Also installs the components for the `::: tabs` blocks enabled in config.mjs,
 // so a page can show e.g. the web-editor and Python variants of one example.
 export default {
   extends: DefaultTheme,
-  // doc-before renders above the page content, immediately above the h1.
+  // doc-before renders above the page content, immediately above the h1;
+  // home-hero-before puts the map behind the home page's hero.
   Layout: () =>
     h(DefaultTheme.Layout, null, {
       "doc-before": () => h(VersionBanner),
+      "home-hero-before": () => h(HomeMap),
     }),
   enhanceApp({ app, router, siteData }) {
     // throe error if a page has error
