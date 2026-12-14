@@ -226,7 +226,8 @@ export default defineVersionedConfig({
     ],
     footer: {
       message:
-        'Part of <a href="https://nfdi4earth.de" target="_blank" rel="noreferrer">NFDI4Earth</a>, funded by the <a href="https://gepris.dfg.de/gepris/projekt/460036893" target="_blank" rel="noreferrer">German Research Foundation</a>.',
+        `<img class="footer-logo" src="${base}nfdi4earth-logo.png" alt="" width="121" height="32">` +
+        '<span>Part of <a href="https://nfdi4earth.de" target="_blank" rel="noreferrer">NFDI4Earth</a>, funded by the <a href="https://gepris.dfg.de/gepris/projekt/460036893" target="_blank" rel="noreferrer">German Research Foundation</a>.</span>',
     },
   },
 });

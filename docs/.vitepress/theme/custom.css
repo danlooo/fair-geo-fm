@@ -101,6 +101,31 @@ h2 {
   }
 }
 
+/* Footer: grey, with the NFDI4Earth logo left of the message (both set in
+   config.mjs). The doubled class outranks the scoped default background. */
+.VPFooter.VPFooter {
+  background-color: var(--vp-c-bg-soft);
+}
+
+.VPFooter .message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px 16px;
+}
+
+/* Baseline alignment puts the image's bottom edge on the text baseline; the
+   wordmark's own baseline sits 5.7 px (17.7 %) above that edge, so move the
+   logo down by as much to line the two up. */
+.VPFooter .footer-logo {
+  position: relative;
+  top: 5.7px;
+  flex: none;
+  height: 32px;
+  width: auto;
+}
+
 .VPDoc {
   position: relative;
   isolation: isolate;

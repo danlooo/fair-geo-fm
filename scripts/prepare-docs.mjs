@@ -17,8 +17,9 @@
 //   docs/public/main/weights/  exported model archives (e.g. TerraMind ONNX)
 //   docs/public/main/models/  rendered process graphs for the default branch
 //   docs/public/logo.svg, false-color-fm.svg, alphaearth-false-color.png,
-//   openeo-graph.png, favicon.svg, favicon.ico, apple-touch-icon.png
-//                             site mark, home-page image and icons, copied
+//   openeo-graph.png, favicon.svg, favicon.ico, apple-touch-icon.png,
+//   nfdi4earth-logo.png        site mark, home-page image, icons and the
+//                             footer's NFDI4Earth logo, copied
 //                             from docs/.vitepress/theme/
 //   docs/public/previews/<model>.tif  first three principal components of
 //                             every model for the home page map, from the
@@ -673,6 +674,7 @@ function writeThemeAssets() {
     "favicon.svg",
     "favicon.ico",
     "apple-touch-icon.png",
+    "nfdi4earth-logo.png",
   ];
   for (const file of files) cpSync(join(themeDir, file), join(publicDir, file));
   console.log(`prepare-docs: wrote ${files.join(", ")}`);
