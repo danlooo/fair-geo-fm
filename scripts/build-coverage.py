@@ -34,11 +34,6 @@ from top to bottom in the order of ``<model>.json``'s ``years``.
     The GeoParquet manifest of the TESSERA tile mirror on Source Cooperative:
     one row per year and 0.1° tile (``year``, ``lon``, ``lat`` of its centre).
 
-``stac_collection``
-    A STAC API collection with one Item per tile and year (as the ESA APEX
-    AlphaEarth collection): a cell is covered when its centre lies inside the
-    footprint of an Item of that year.
-
 ``aef_index``
     The GeoParquet index of the AlphaEarth Cloud-Optimized GeoTIFFs on Source
     Cooperative: one row per file and year, with the file's pixel array as a
@@ -90,12 +85,6 @@ def download(url: str, destination: Path) -> Path:
     return destination
 
 
-def fetch_json(url: str) -> dict:
-    request = urllib.request.Request(url, headers={"Accept": "application/geo+json"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return json.load(response)
-
-
 def centres() -> tuple[np.ndarray, np.ndarray]:
     """Longitudes and latitudes of the 0.1° cell centres, rows from the north."""
     lons = -180 + FINE * (np.arange(WIDTH) + 0.5)
@@ -133,23 +122,6 @@ def mark_footprint(mask: np.ndarray, geometry, lons: np.ndarray, lats: np.ndarra
     grid_rows, grid_cols = np.meshgrid(rows, cols, indexing="ij")
     inside = shapely.contains_xy(geometry, lons[grid_cols], lats[grid_rows])
     mask[grid_rows[inside], grid_cols[inside]] = True
-
-
-def stac_collection(source: dict, years: list[int], work: Path) -> dict[int, np.ndarray]:
-    masks = {year: np.zeros((HEIGHT, WIDTH), dtype=bool) for year in years}
-    lons, lats = centres()
-    url = f"{source['url'].rstrip('/')}/items?limit=1000"
-    while url:
-        page = fetch_json(url)
-        for feature in page.get("features", []):
-            properties = feature.get("properties", {})
-            stamp = properties.get("start_datetime") or properties.get("datetime")
-            year = int(str(stamp)[:4])
-            if year not in masks:
-                continue
-            mark_footprint(masks[year], shapely.geometry.shape(feature["geometry"]), lons, lats)
-        url = next((link["href"] for link in page.get("links", []) if link.get("rel") == "next"), None)
-    return masks
 
 
 def aef_index(source: dict, years: list[int], work: Path) -> dict[int, np.ndarray]:
@@ -196,7 +168,6 @@ def olmoearth_windows(source: dict, years: list[int], work: Path) -> dict[int, n
 
 SOURCES = {
     "tessera_manifest": tessera_manifest,
-    "stac_collection": stac_collection,
     "aef_index": aef_index,
     "olmoearth_windows": olmoearth_windows,
 }
