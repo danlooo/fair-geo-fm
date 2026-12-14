@@ -1001,6 +1001,9 @@ def render_readme(
         # Models that compute embeddings from their inputs cover wherever
         # those have observations; the page says so instead of a map.
         coverage_note=config.get("type") == "weights" and not config.get("coverage"),
+        # The benchmark chart (BenchmarkScatter.vue) is a Vue component too,
+        # and its results live on the site only (scripts/prepare-docs.mjs).
+        benchmarks={"has_points": False, "data": ""},
         process_graph_url=process_graph_url(base_url, model),
         docs_url=f"{docs_base_url.rstrip('/')}/models/{model}/",
         release_version=advertised,

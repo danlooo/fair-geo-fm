@@ -57,6 +57,12 @@
 Embeddings are computed on demand, so they are available wherever and whenever the input sources have observations within the spatial and temporal extent.
 :::
 {% endif %}
+{% if benchmarks.has_points %}
+
+## Benchmarks
+
+<BenchmarkScatter data="{{ benchmarks.data }}" highlight="{{ model }}" />
+{% endif %}
 
 ## Usage
 

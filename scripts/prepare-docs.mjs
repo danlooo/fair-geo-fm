@@ -950,7 +950,7 @@ function rName(key) {
   return /^[A-Za-z.][A-Za-z0-9._]*$/.test(key) ? key : `\`${key}\``;
 }
 
-function renderModelTemplate(text, version, model, source, config, stac) {
+function renderModelTemplate(text, version, model, source, config, stac, benchmarks) {
   // config.json is the model's single source of truth; the page reads e.g.
   // config.name, config.description, config.parameters and config.links from
   // it instead of duplicating them. stac.json names the generated Item so the
@@ -1000,6 +1000,9 @@ function renderModelTemplate(text, version, model, source, config, stac) {
     // Models that compute embeddings from their inputs cover wherever those
     // have observations; the page says so instead of drawing a map.
     coverage_note: config?.type === "weights" && !config?.coverage,
+    // The benchmark overview chart with this model highlighted
+    // (modelBenchmarks).
+    benchmarks: benchmarks ?? { has_points: false, data: "" },
   };
   return renderTemplate(text, values, source);
 }
@@ -2024,6 +2027,17 @@ function benchmarkOverview(root, version, has, up = "../") {
   return { has_points: data.has_points, data: escapeHtml(JSON.stringify(data)) };
 }
 
+// Values for a model page's Benchmarks section: the overview chart, shown
+// only when the model has a point to highlight. Links lead from
+// models/<id>/index.md to the version root.
+function modelBenchmarks(root, version, has, model) {
+  const data = benchmarkOverviewData(root, version, has, "../../");
+  return {
+    has_points: data.points.some((point) => point.series === model),
+    data: escapeHtml(JSON.stringify(data)),
+  };
+}
+
 // The sentence describing a benchmark run (benchmarks/run.md.j2), or nothing
 // without one.
 function benchmarkRun(root, values) {
@@ -2348,7 +2362,9 @@ function writeTree(root, pages, destination, version) {
           const dir = join(root, "models", model);
           const config = modelConfig(dir);
           const stac = stacConfig(dir);
-          text = renderModelTemplate(text, version, model, from, config, stac);
+          const has = (page) => pages.has(page);
+          const benchmarks = modelBenchmarks(root, version, has, model);
+          text = renderModelTemplate(text, version, model, from, config, stac, benchmarks);
         }
       }
       writeFileSync(target, text);

@@ -28,10 +28,11 @@
         <li
           v-for="entry in seriesShown"
           :key="entry.id"
+          :class="{ 'is-pinned': entry.id === pinned?.series }"
           @mouseenter="highlight = { series: entry.id }"
-          @mouseleave="highlight = null"
+          @mouseleave="highlight = pinned"
           @focusin="highlight = { series: entry.id }"
-          @focusout="highlight = null"
+          @focusout="highlight = pinned"
         >
           <svg class="benchmark-scatter-key" viewBox="-6 -6 12 12" aria-hidden="true">
             <circle r="4.5" :fill="colorOf(entry)" />
@@ -46,9 +47,9 @@
           v-for="(group, index) in groupsShown"
           :key="group.id"
           @mouseenter="highlight = { group: group.id }"
-          @mouseleave="highlight = null"
+          @mouseleave="highlight = pinned"
           @focusin="highlight = { group: group.id }"
-          @focusout="highlight = null"
+          @focusout="highlight = pinned"
         >
           <svg class="benchmark-scatter-key" viewBox="-7 -7 14 14" aria-hidden="true">
             <path :d="shapePath(index, 5)" />
@@ -208,8 +209,9 @@
 
 <script setup>
 // Scatter plot of every source on every benchmark for the Benchmarks overview
-// (benchmarks/index.md.j2). The legend's View section holds the menus: the
-// task type (binary classification or regression), of which only the
+// (benchmarks/index.md.j2) and a model's page (models/model.md.j2), which
+// passes the model's id as `highlight` to keep its points in color by default.
+// The legend's View section holds the menus: the task type (binary classification or regression), of which only the
 // benchmarks are shown, as their performance metrics differ, and the metric of
 // each axis, any performance metric of that type or usage metric. Color
 // marks the source (fixed slot by model id, gray for the baseline), shape the
@@ -229,6 +231,7 @@ const props = defineProps({
   x: { type: String, default: "credits" },
   y: { type: String, default: "roc_auc" },
   type: { type: String, default: "binary_classification" },
+  highlight: { type: String, default: "" },
 });
 
 // Performance metrics belong to one task type; usage metrics to all. `min`
@@ -285,8 +288,25 @@ const types = computed(() => {
     .filter((type) => present.has(type))
     .map((type) => ({ id: type, name: TYPE_NAMES[type] }));
 });
+// The highlighted model's points stay in color whenever no legend entry is
+// hovered, so the chart starts at a type in which it has points.
+const pinned = computed(() =>
+  props.highlight && data.value.points.some((point) => point.series === props.highlight)
+    ? { series: props.highlight }
+    : null,
+);
+const typesOfPinned = computed(() => {
+  if (!pinned.value) return types.value;
+  const groups = new Set(
+    data.value.points.filter((point) => point.series === pinned.value.series).map((point) => point.group),
+  );
+  const present = new Set(data.value.groups.filter((group) => groups.has(group.id)).map((group) => group.type));
+  return types.value.filter((type) => present.has(type.id));
+});
 const typeKey = ref(
-  types.value.some((type) => type.id === props.type) ? props.type : (types.value[0]?.id ?? CLASSIFICATION),
+  typesOfPinned.value.some((type) => type.id === props.type)
+    ? props.type
+    : (typesOfPinned.value[0]?.id ?? types.value[0]?.id ?? CLASSIFICATION),
 );
 const metrics = computed(() =>
   METRICS.filter((metric) => !metric.type || metric.type === typeKey.value),
@@ -304,7 +324,7 @@ watch(
     xKey.value = known(xKey.value, "credits");
     yKey.value = known(yKey.value, DEFAULT_Y[type]);
     active.value = null;
-    highlight.value = null;
+    highlight.value = pinned.value;
   },
   { flush: "sync" },
 );
@@ -326,8 +346,9 @@ const seriesShown = computed(() => {
 
 const active = ref(null);
 // Hovering a legend entry keeps that model's or benchmark's points in color
-// and grays out every other point: { series: id } or { group: id }.
-const highlight = ref(null);
+// and grays out every other point: { series: id } or { group: id }. Leaving it
+// returns to the pinned model, if any.
+const highlight = ref(pinned.value);
 
 // The plot area is square: as wide as the page column allows, up to MAX_SIDE,
 // next to the legend (LEGEND px wide, GAP px apart, as in the CSS) unless that
@@ -610,6 +631,11 @@ html.dark .benchmark-scatter {
   line-height: 20px;
   gap: 6px;
   margin: 0;
+}
+
+/* The model of the page the chart is on. */
+.benchmark-scatter-legend li.is-pinned :is(a, span) {
+  font-weight: 700;
 }
 
 .benchmark-scatter-key {
