@@ -28,13 +28,16 @@ import MapBanner from "./MapBanner.vue";
 export default {
   extends: DefaultTheme,
   // doc-before renders above the page content, immediately above the h1;
-  // home-hero-before puts the map behind the home page's hero, doc-top a strip
-  // of it behind the top of the Guide, Models and Benchmarks pages.
+  // home-hero-before puts the map behind the home page's hero and a strip of
+  // it below the cards, above the footer (both are positioned in .VPHome, so
+  // the slot's place does not matter); doc-top and doc-bottom put a strip
+  // behind the top and the end (above the footer) of the other pages.
   Layout: () =>
     h(DefaultTheme.Layout, null, {
       "doc-before": () => h(VersionBanner),
-      "home-hero-before": () => h(HomeMap),
+      "home-hero-before": () => [h(HomeMap), h(MapBanner, { bottom: true })],
       "doc-top": () => h(MapBanner),
+      "doc-bottom": () => h(MapBanner, { bottom: true }),
     }),
   enhanceApp({ app, router, siteData }) {
     // throe error if a page has error

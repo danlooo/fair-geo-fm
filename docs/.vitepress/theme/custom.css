@@ -64,6 +64,19 @@ h2 {
   isolation: isolate;
 }
 
+/* The space below the cards is padding instead of VitePress's margin, so the
+   bottom map strip (MapBanner.vue) fills it. */
+.VPContent .VPHome.VPHome {
+  margin-bottom: 0;
+  padding-bottom: 96px;
+}
+
+@media (min-width: 768px) {
+  .VPContent .VPHome.VPHome {
+    padding-bottom: 128px;
+  }
+}
+
 /* On the home page the nav bar is transparent over the map: one rounded
    backdrop from the menu links (Home ...) to the GitHub icon keeps them
    readable, styled like the search button (height, radius, color). The items
