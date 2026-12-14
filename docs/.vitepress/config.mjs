@@ -214,7 +214,6 @@ export default defineVersionedConfig({
       { text: "Benchmarks", link: "/benchmarks/" },
       { component: "StacNavLink" },
       { component: "ZenodoNavLink" },
-      { text: "Contributing", link: "/contributing" },
       // Switches version while keeping the current page; falls back to the
       // version home only when that page does not exist there.
       { component: "VersionSwitcher" },
