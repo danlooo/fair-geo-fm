@@ -490,8 +490,11 @@ hand. Components in `docs/.vitepress/theme/` are registered globally in
 - `HomeMap.vue` is the fictional land-cover map behind the home page
   (`theme/home-map.svg`, drawn by `scripts/build-home-map.py`). Hovering a
   class colors it and names it. `MapBanner.vue` shows a grey strip of the same
-  map behind the top of every doc page.
-- `custom.css` styles these components. `config.mjs` adds the `model-page`
+  map behind the top of every doc page. Both take the map's colors from
+  `theme/landCover.css`.
+- A component keeps its own styles in its `<style>` block; `custom.css` holds
+  the brand palette, overrides of VitePress's own elements and the styles of
+  the Markdown blocks of the page templates. `config.mjs` adds the `model-page`
   class to model pages, which widens the content column for the graph viewer.
 
 ## Releases

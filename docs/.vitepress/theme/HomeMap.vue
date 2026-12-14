@@ -44,3 +44,36 @@ const labelStyle = computed(() => {
     {{ labels[hovered.landCover] }}
   </div>
 </template>
+
+<style scoped>
+/* Behind the hero, from the top of the home page; a mask fades out the
+   bottom edge. */
+.home-map-layer {
+  position: absolute;
+  inset: 0 0 auto 0;
+  /* The map's own aspect ratio (1440 x 640), so the mountains stay in view. */
+  height: max(640px, 44.44vw);
+  z-index: -1;
+  opacity: 0.75;
+  -webkit-mask-image: linear-gradient(to bottom, #000 85%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 85%, transparent 100%);
+}
+
+.dark .home-map-layer {
+  opacity: 0.4;
+}
+
+/* Label next to the pointer naming the hovered class. */
+.home-map-label {
+  position: absolute;
+  z-index: 20;
+  padding: 4px 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background-color: var(--vp-c-bg-elv);
+  box-shadow: var(--vp-shadow-2);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+</style>

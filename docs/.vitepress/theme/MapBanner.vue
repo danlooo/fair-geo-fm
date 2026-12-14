@@ -22,3 +22,25 @@ const svg = computed(() => mapSvg(crops[section.value] ?? otherCrop, 200));
 <template>
   <div class="map-banner land-cover" aria-hidden="true" v-html="svg" />
 </template>
+
+<style scoped>
+.map-banner {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 200px;
+  z-index: -1;
+  opacity: 0.6;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
+}
+
+.dark .map-banner {
+  opacity: 0.3;
+}
+
+/* All grey, the ocean too. */
+.map-banner :deep(.home-map) {
+  --lc-ocean: #cccccc;
+}
+</style>

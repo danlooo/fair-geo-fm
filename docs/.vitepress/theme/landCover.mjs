@@ -1,6 +1,7 @@
 // The land-cover classes of home-map.svg (scripts/build-home-map.py), shared
-// by HomeMap.vue and MapBanner.vue.
+// by HomeMap.vue and MapBanner.vue, with their colors (landCover.css).
 import svg from "./home-map.svg?raw";
+import "./landCover.css";
 
 export const labels = {
   ocean: "Water",

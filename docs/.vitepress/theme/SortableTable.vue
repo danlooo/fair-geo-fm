@@ -126,3 +126,41 @@ onMounted(() => {
   });
 });
 </script>
+
+<style scoped>
+/* Column headers become buttons with a sort indicator; aria-sort on the
+   header carries the state. The table and its buttons are slot content, built
+   by the script, so the rules reach them with :deep(). */
+.vp-doc .sortable-table :deep(.sortable-table-button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.vp-doc .sortable-table :deep(.sortable-table-button::after) {
+  content: "↕";
+  margin-left: 0.3em;
+  font-size: 0.85em;
+  opacity: 0.35;
+}
+
+.vp-doc .sortable-table :deep(th[aria-sort="ascending"] .sortable-table-button::after) {
+  content: "▲";
+  opacity: 0.8;
+}
+
+.vp-doc .sortable-table :deep(th[aria-sort="descending"] .sortable-table-button::after) {
+  content: "▼";
+  opacity: 0.8;
+}
+
+.vp-doc .sortable-table :deep(.sortable-table-button:focus-visible) {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+</style>

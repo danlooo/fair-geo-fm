@@ -322,4 +322,10 @@ onBeforeUnmount(() => {
     height: 24rem;
   }
 }
+
+/* In the home page's card (index.md.j2) the map fills the card. */
+.embedding-card .embedding-map {
+  flex: 1;
+  min-width: 0;
+}
 </style>

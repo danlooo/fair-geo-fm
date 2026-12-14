@@ -57,3 +57,27 @@ const target = computed(() => {
     <a :href="target">latest stable release</a> for production workflows.
   </div>
 </template>
+
+<style scoped>
+/**
+ * Notice above the h1 of every page that is not the current release, styled
+ * like a VitePress warning custom block: a preview banner on unreleased
+ * branches and an outdated banner on older releases.
+ */
+.version-banner {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-left: 4px solid var(--vp-c-warning-1);
+  border-radius: 4px;
+  background-color: var(--vp-c-warning-soft);
+  color: var(--vp-c-text-1);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.version-banner a {
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+  text-decoration: underline;
+}
+</style>

@@ -1,0 +1,52 @@
+/**
+ * Colors of the land-cover map (home-map.svg), shared by HomeMap.vue and
+ * MapBanner.vue, which inline the SVG into an element with the class
+ * `land-cover`. Everything but the ocean is grey; the active classes
+ * (is-<class>, see activeClasses in landCover.mjs) are shown in their
+ * OpenStreetMap-like color, and the ocean turns grey too while another class
+ * is active.
+ */
+.land-cover .home-map {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  --lc-ocean: #aad3df;
+  --lc-beach: #f4f4f4;
+  --lc-grass: #dcdcdc;
+  --lc-meadow: #e6e6e6;
+  --lc-field: #efefef;
+  --lc-wood: #cfcfcf;
+  --lc-city: #c6c6c6;
+  --lc-rock: #e9e9e9;
+}
+
+.land-cover.has-active .home-map { --lc-ocean: #cccccc; }
+.land-cover.is-ocean .home-map { --lc-ocean: #aad3df; }
+.land-cover.is-beach .home-map { --lc-beach: #fff1ba; }
+.land-cover.is-grass .home-map { --lc-grass: #cdebb0; }
+.land-cover.is-meadow .home-map { --lc-meadow: #d8eec0; }
+.land-cover.is-field .home-map { --lc-field: #f2e6a6; }
+.land-cover.is-wood .home-map { --lc-wood: #add19e; }
+.land-cover.is-city .home-map { --lc-city: #e8c1b8; }
+.land-cover.is-rock .home-map { --lc-rock: #e4d3c0; }
+
+.land-cover .lc {
+  transition: fill 0.25s, stroke 0.25s;
+}
+
+.land-cover .lc-ocean { fill: var(--lc-ocean); }
+.land-cover .lc-beach { fill: var(--lc-beach); }
+.land-cover .lc-grass { fill: var(--lc-grass); }
+.land-cover .lc-meadow { fill: var(--lc-meadow); }
+.land-cover .lc-field { fill: var(--lc-field); }
+.land-cover .lc-wood { fill: var(--lc-wood); }
+.land-cover .lc-city { fill: var(--lc-city); }
+.land-cover .lc-rock { fill: var(--lc-rock); }
+
+/* Grass hedges between the fields. */
+.land-cover :is(.lc-meadow, .lc-field, .lc-wood) {
+  stroke: var(--lc-grass);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}

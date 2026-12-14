@@ -29,52 +29,13 @@
 }
 
 /**
- * Notice above the h1 of every page that is not the current release, styled
- * like a VitePress warning custom block: a preview banner on unreleased
- * branches and an outdated banner on older releases.
- */
-.version-banner {
-  margin: 16px 0;
-  padding: 12px 16px;
-  border-left: 4px solid var(--vp-c-warning-1);
-  border-radius: 4px;
-  background-color: var(--vp-c-warning-soft);
-  color: var(--vp-c-text-1);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.version-banner a {
-  color: var(--vp-c-brand-1);
-  font-weight: 600;
-  text-decoration: underline;
-}
-
-/**
- * Fictional land-cover map behind the home page (home-map.svg, drawn by
- * scripts/build-home-map.py, inlined by HomeMap.vue). Everything but the ocean
- * is grey; hovering a land-cover class shows that class in its
- * OpenStreetMap-like color and its name. A mask fades out the bottom edge.
- * MapBanner.vue shows a grey strip of it on doc pages.
+ * The home page map (HomeMap.vue) and the strip of it on doc pages
+ * (MapBanner.vue) sit behind VitePress's own elements; these overrides make
+ * room for them. The components style themselves.
  */
 .VPHome {
   position: relative;
   isolation: isolate;
-}
-
-.home-map-layer {
-  position: absolute;
-  inset: 0 0 auto 0;
-  /* The map's own aspect ratio (1440 x 640), so the mountains stay in view. */
-  height: max(640px, 44.44vw);
-  z-index: -1;
-  opacity: 0.75;
-  -webkit-mask-image: linear-gradient(to bottom, #000 85%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 85%, transparent 100%);
-}
-
-.dark .home-map-layer {
-  opacity: 0.4;
 }
 
 /* On the home page the nav bar is transparent over the map: one rounded
@@ -114,96 +75,15 @@
   }
 }
 
-.land-cover .home-map {
-  display: block;
-  width: 100%;
-  height: 100%;
-
-  --lc-ocean: #aad3df;
-  --lc-beach: #f4f4f4;
-  --lc-grass: #dcdcdc;
-  --lc-meadow: #e6e6e6;
-  --lc-field: #efefef;
-  --lc-wood: #cfcfcf;
-  --lc-city: #c6c6c6;
-  --lc-rock: #e9e9e9;
-}
-
-/* The active classes (is-<class>, set by HomeMap.vue) are
-   shown in color; the ocean turns grey too while another class is active. */
-.land-cover.has-active .home-map { --lc-ocean: #cccccc; }
-.land-cover.is-ocean .home-map { --lc-ocean: #aad3df; }
-.land-cover.is-beach .home-map { --lc-beach: #fff1ba; }
-.land-cover.is-grass .home-map { --lc-grass: #cdebb0; }
-.land-cover.is-meadow .home-map { --lc-meadow: #d8eec0; }
-.land-cover.is-field .home-map { --lc-field: #f2e6a6; }
-.land-cover.is-wood .home-map { --lc-wood: #add19e; }
-.land-cover.is-city .home-map { --lc-city: #e8c1b8; }
-.land-cover.is-rock .home-map { --lc-rock: #e4d3c0; }
-
-/* Label next to the pointer naming the hovered class. */
-.home-map-label {
-  position: absolute;
-  z-index: 20;
-  padding: 4px 10px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-  background-color: var(--vp-c-bg-elv);
-  box-shadow: var(--vp-shadow-2);
-  font-size: 13px;
-  font-weight: 600;
-  pointer-events: none;
-}
-
-/* Grey strip of the map, the ocean too, behind the top of a doc page. */
 .VPDoc {
   position: relative;
   isolation: isolate;
-}
-
-.map-banner {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 200px;
-  z-index: -1;
-  opacity: 0.6;
-  pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
-}
-
-.dark .map-banner {
-  opacity: 0.3;
-}
-
-.map-banner .home-map {
-  --lc-ocean: #cccccc;
 }
 
 /* Doc pages start lower: the title sits below most of the strip, which gets
    more room. */
 .VPDoc .main {
   margin-top: 80px;
-}
-
-.land-cover .lc {
-  transition: fill 0.25s, stroke 0.25s;
-}
-
-.land-cover .lc-ocean { fill: var(--lc-ocean); }
-.land-cover .lc-beach { fill: var(--lc-beach); }
-.land-cover .lc-grass { fill: var(--lc-grass); }
-.land-cover .lc-meadow { fill: var(--lc-meadow); }
-.land-cover .lc-field { fill: var(--lc-field); }
-.land-cover .lc-wood { fill: var(--lc-wood); }
-.land-cover .lc-city { fill: var(--lc-city); }
-.land-cover .lc-rock { fill: var(--lc-rock); }
-
-/* Grass hedges between the fields. */
-.land-cover :is(.lc-meadow, .lc-field, .lc-wood) {
-  stroke: var(--lc-grass);
-  stroke-width: 3;
-  stroke-linejoin: round;
 }
 
 /* Let the pointer reach the map through the hero and the feature row,
@@ -250,12 +130,6 @@
 }
 
 .benchmark-card>div {
-  flex: 1;
-  min-width: 0;
-}
-
-/* The map fills the whole card. */
-.embedding-card .embedding-map {
   flex: 1;
   min-width: 0;
 }
@@ -364,103 +238,6 @@
   margin: 24px 0;
 }
 
-/**
- * Catalogue filter: chip groups rendered by ModelFilter.vue from the data-*
- * attributes prepare-docs.mjs puts on each card. Values within a group are OR,
- * groups are AND.
- */
-.model-filter {
-  margin: 24px 0 0;
-  padding: 16px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-  background-color: var(--vp-c-bg-soft);
-}
-
-.model-filter-groups {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 24px;
-}
-
-.model-filter-group {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.model-filter-group legend {
-  margin-bottom: 8px;
-  padding: 0;
-  color: var(--vp-c-text-2);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.model-filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 6px 6px 0;
-  padding: 4px 10px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 999px;
-  background-color: var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-  font-size: 0.85rem;
-  line-height: 1.4;
-  cursor: pointer;
-  transition: border-color 0.2s, background-color 0.2s, color 0.2s;
-}
-
-.model-filter-chip:hover {
-  border-color: var(--vp-c-brand-1);
-}
-
-.model-filter-chip.is-active {
-  border-color: var(--vp-c-brand-1);
-  background-color: var(--vp-c-brand-soft);
-  color: var(--vp-c-brand-1);
-}
-
-.model-filter-chip-count {
-  color: var(--vp-c-text-3);
-  font-size: 0.75rem;
-}
-
-.model-filter-chip.is-active .model-filter-chip-count {
-  color: inherit;
-  opacity: 0.8;
-}
-
-.model-filter-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--vp-c-divider);
-  color: var(--vp-c-text-2);
-  font-size: 0.85rem;
-}
-
-.model-filter-reset {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--vp-c-brand-1);
-  font-size: inherit;
-  cursor: pointer;
-}
-
-.model-filter-reset:hover {
-  text-decoration: underline;
-}
-
 /* .vp-doc .model-card-link sets display: block, which would outrank the UA
    [hidden] rule that ModelFilter.vue relies on to hide cards. */
 .vp-doc .model-card-link[hidden] {
@@ -546,40 +323,6 @@
   vertical-align: middle;
 }
 
-/* SortableTable.vue: column headers become buttons with a sort indicator;
-   aria-sort on the header carries the state. */
-.vp-doc .sortable-table .sortable-table-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: inherit;
-  cursor: pointer;
-}
-
-.vp-doc .sortable-table .sortable-table-button::after {
-  content: "↕";
-  margin-left: 0.3em;
-  font-size: 0.85em;
-  opacity: 0.35;
-}
-
-.vp-doc .sortable-table th[aria-sort="ascending"] .sortable-table-button::after {
-  content: "▲";
-  opacity: 0.8;
-}
-
-.vp-doc .sortable-table th[aria-sort="descending"] .sortable-table-button::after {
-  content: "▼";
-  opacity: 0.8;
-}
-
-.vp-doc .sortable-table .sortable-table-button:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
 /* A row of buttons under a page title (e.g. models/index.md.j2), like the
    process graph's toolbar. Its links sit in the page content, which VitePress
    underlines. */
