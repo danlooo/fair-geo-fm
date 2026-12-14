@@ -6,9 +6,9 @@
   "bands": 3,
   "dimensions": 128,
   "explained_variance": [
-    0.246808,
-    0.216002,
-    0.070826
+    0.246805,
+    0.216252,
+    0.070572
   ],
   "spatial_extent": {
     "west": 11.55,
@@ -20,9 +20,9 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-09T19:42:41Z",
-  "version": "v0.6",
-  "commit": "18b4d6feb36dd55b98e55b038a1eb960d3ae2d63",
-  "cdse_job_id": "j-2612091916314d548a562c2f79c06d0d",
-  "credits": 38
+  "date": "2026-12-14T15:20:08Z",
+  "version": "main",
+  "commit": "3e30b64ee1eb08593eaf1656d0283ff9b150f550",
+  "cdse_job_id": "j-26121414472341e9b3f147decd7a7a7f",
+  "credits": 39
 }
