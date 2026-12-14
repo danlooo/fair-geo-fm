@@ -151,6 +151,14 @@ h2 {
   isolation: isolate;
 }
 
+/* The "On this page" outline sits on a rounded card in the page background
+   color, so it stays readable over the map strip (MapBanner.vue). */
+.VPDocAsideOutline.has-outline {
+  padding: 8px 16px 12px;
+  border-radius: 8px;
+  background-color: var(--vp-c-bg);
+}
+
 /* Doc pages start lower: the title sits below most of the strip, which gets
    more room. */
 .VPDoc .main {
