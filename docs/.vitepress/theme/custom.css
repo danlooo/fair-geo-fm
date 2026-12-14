@@ -120,30 +120,17 @@ h2 {
   background-color: var(--vp-c-bg-soft);
 }
 
-.VPFooter .message {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: 8px 16px;
-}
-
-/* A flex link takes its baseline from the logo, without the line box (and
-   descender space) an inline link would add around it. */
-.VPFooter .footer-logo-link {
-  display: flex;
-  flex: none;
-}
-
-/* Baseline alignment puts the image's bottom edge on the text baseline; the
-   wordmark's own baseline sits 5.7 px (17.7 %) above that edge, so move the
-   logo down by as much to line the two up. */
+/* The logo sits inline in the message's line: an inline image stands on the
+   text baseline, which every browser places the same way (flex baseline
+   alignment differs). The wordmark's own baseline is 5.7 px (17.7 %) above
+   the image's bottom edge, so it is lowered by as much to line the two up.
+   VitePress makes images blocks by default. */
 .VPFooter .footer-logo {
-  position: relative;
-  top: 5.7px;
-  flex: none;
+  display: inline;
   height: 32px;
   width: auto;
+  margin-right: 16px;
+  vertical-align: -5.7px;
 }
 
 .VPDoc {
