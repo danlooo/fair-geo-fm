@@ -1,7 +1,7 @@
 {
     "name": "AlphaEarth",
-    "description": "Annual 64-band satellite embeddings from Google DeepMind, derived from Sentinel-1/2, Landsat 8/9, PALSAR-2, GEDI and GRACE imagery plus ancillary climate, topography, land-cover and text data. Loaded from a STAC catalogue at CloudFerro and decoded from signed 8-bit channels into values ranging from -1 to 1.",
-    "warning": "The provider is currently generating the embeddings. The STAC catalog does not have global coverage for all years yet.",
+    "description": "Annual 64-band satellite embeddings from Google DeepMind, derived from Sentinel-1/2, Landsat 8/9, PALSAR-2, GEDI and GRACE imagery plus ancillary climate, topography, land-cover and text data. Read on demand from the Cloud-Optimized GeoTIFFs on Source Cooperative, decoded from signed 8-bit channels into values ranging from -1 to 1 and sampled onto a UTM grid.",
+    "warning": "The Source Cooperative copy is not officially supported by Google. Tiles are read in blocks of about 55 MB, so even a small area downloads at least one block per tile it touches.",
     "type": "frozen embeddings",
     "architecture": "AlphaEarth Foundations",
     "input_sources": [
@@ -26,13 +26,13 @@
     ],
     "temporal_extent": [
         "2017-01-01",
-        "2024-12-31"
+        "2025-12-31"
     ],
     "spatial_resolution": "10 m",
     "temporal_resolution": "annual",
     "coverage": {
-        "type": "stac_collection",
-        "url": "https://catalogue.weed.apex.esa.int/collections/alphaearth_embeddings-V1"
+        "type": "aef_index",
+        "url": "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.parquet"
     },
     "dimensions": [
         64
@@ -58,7 +58,7 @@
             "name": "temporal_extent",
             "required": true,
             "default": "—",
-            "description": "Year to load embeddings for, e.g. one calendar year.",
+            "description": "Period whose annual embeddings to read. Only the start year is used; 2017 to 2025 are available.",
             "schema": {
                 "type": "array",
                 "subtype": "temporal-interval"
@@ -69,14 +69,49 @@
             ]
         },
         {
-            "name": "stac_url",
+            "name": "projection",
+            "required": true,
+            "default": "—",
+            "description": "EPSG code of the target UTM zone, e.g. `32632` for UTM 32N. Output pixels are 10 m in this CRS; each pixel is read from the tiles of the UTM zone its longitude falls in, so areas crossing a zone boundary are covered.",
+            "schema": {
+                "type": "integer",
+                "subtype": "epsg-code",
+                "minimum": 32601,
+                "maximum": 32760
+            },
+            "example": 32632
+        },
+        {
+            "name": "index_url",
             "required": false,
-            "default": "`https://catalogue.weed.apex.esa.int/collections/alphaearth_embeddings-V1`",
-            "default_value": "https://catalogue.weed.apex.esa.int/collections/alphaearth_embeddings-V1",
-            "description": "STAC collection URL providing the AlphaEarth embeddings.",
+            "default": "`https://data.source.coop/tge-labs/aef/v1/annual/aef_index.gpkg`",
+            "default_value": "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.gpkg",
+            "description": "HTTPS URL of the GeoPackage index of the AlphaEarth Cloud-Optimized GeoTIFFs. Override it to read from a mirror with the same layout.",
             "schema": {
                 "type": "string",
                 "format": "uri"
+            }
+        },
+        {
+            "name": "dummy_collection",
+            "required": false,
+            "default": "`COPERNICUS_30`",
+            "default_value": "COPERNICUS_30",
+            "description": "Collection used only to define the output grid and provide a temporal dimension for the UDF trigger; its pixel values are ignored. Override it when another backend names the static reference collection differently.",
+            "schema": {
+                "type": "string",
+                "subtype": "collection-id"
+            }
+        },
+        {
+            "name": "dummy_band",
+            "required": false,
+            "default": "`DEM`",
+            "default_value": "DEM",
+            "description": "Band of `dummy_collection` used only to define the output grid and trigger the UDF; its values are ignored. Override it when another backend names the band of the static reference collection differently.",
+            "schema": {
+                "type": "string",
+                "subtype": "band-name"
             }
         }
     ],
@@ -88,8 +123,8 @@
     },
     "links": [
         {
-            "title": "ESA APEX STAC collection",
-            "url": "https://catalogue.weed.apex.esa.int/collections/alphaearth_embeddings-V1"
+            "title": "AlphaEarth Cloud-Optimized GeoTIFFs on Source Cooperative",
+            "url": "https://source.coop/tge-labs/aef"
         },
         {
             "title": "Google Earth Engine dataset",

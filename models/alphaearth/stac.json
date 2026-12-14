@@ -78,7 +78,7 @@
         ]
     },
     "processing": {
-        "lineage": "Annual AlphaEarth Foundations embeddings are read from a STAC collection as Cloud-Optimized GeoTIFFs and decoded by the openEO user-defined process alphaearth_embeddings. Each signed 8-bit channel value v is converted with float_val = math.copysign((v / 127.5) ** 2, v)."
+        "lineage": "Annual AlphaEarth Foundations embeddings are read by the openEO user-defined process alphaearth_embeddings from the Cloud-Optimized GeoTIFFs mirrored on Source Cooperative, found through the mirror's GeoPackage index, sampled onto the requested 10 m UTM grid and decoded. Each signed 8-bit channel value v is converted with float_val = math.copysign((v / 127.5) ** 2, v)."
     },
     "publications": [
         {

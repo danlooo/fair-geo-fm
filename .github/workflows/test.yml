@@ -128,9 +128,8 @@ jobs:
   # Python and R examples extracted from the page rendered by
   # models/model.md.j2, so these jobs fail when a documented snippet breaks.
   #
-  # AlphaEarth is the representative model: it is built only from openEO
-  # processes (no UDF or runtime archive) and every model page is generated
-  # from the same template. Add models to the matrix if a model-specific
+  # AlphaEarth is the representative model: its UDF needs no runtime archive
+  # and every model page is generated from the same template. Add models to the matrix if a model-specific
   # example needs coverage too.
   #
   # The snippet examples resolve the process graph over the network, so they

@@ -30,7 +30,6 @@
     ]
   },
   "skip_models": {
-    "alphaearth": "the precomputed AlphaEarth embeddings in the APEX catalogue do not cover Japan",
     "tessera_v1": "the precomputed TESSERA v1 embeddings cover this area only for 2024, not for 2022, the year of the laser scanning"
   },
   "value_field": "ha材積",

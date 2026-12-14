@@ -77,8 +77,7 @@ CONCEPT_DOI = "10.5281/zenodo.24275707"
 # place and year, so the site shows one consistent region everywhere. The
 # values stay in each ``config.json`` (a model directory is self-contained and
 # its config is published verbatim), and this mapping is the single source the
-# build validates them against. 2024 is the latest year available for every
-# model around Jena: the APEx AlphaEarth catalogue has no 2025 item there.
+# build validates them against.
 SHARED_EXAMPLES: dict[str, object] = {
     "spatial_extent": {
         "west": 11.55,

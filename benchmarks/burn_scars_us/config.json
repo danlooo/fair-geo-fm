@@ -27,9 +27,6 @@
     ],
     "sample": "sample_247"
   },
-  "skip_models": {
-    "alphaearth": "the precomputed AlphaEarth embeddings in the APEX catalogue do not cover the United States"
-  },
   "grid_size_m": 90,
   "min_burned": 0.99,
   "max_unburned": 0.01,

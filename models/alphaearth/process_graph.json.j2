@@ -4,55 +4,73 @@
 {% if zenodo_url %}  "zenodo_url": "{{ zenodo_url }}",
 {% endif %}  "model": {{ config_json | indent(2) }},
   "parameters": {{ parameters_json }},
+  "default_job_options": {
+    "driver-memory": "3g",
+    "executor-memory": "3g",
+    "executor-memoryOverhead": "2g",
+    "python-memory": "5g"
+  },
   "process_graph": {
-    "loadstac1": {
-      "process_id": "load_stac",
+    "loadcollection1": {
+      "process_id": "load_collection",
       "arguments": {
-        "url": {
-          "from_parameter": "stac_url"
+        "bands": [
+          {
+            "from_parameter": "dummy_band"
+          }
+        ],
+        "id": {
+          "from_parameter": "dummy_collection"
         },
         "spatial_extent": {
           "from_parameter": "spatial_extent"
-        },
-        "temporal_extent": {
-          "from_parameter": "temporal_extent"
         }
       }
     },
-    "apply1": {
-      "process_id": "apply",
+    "resamplespatial1": {
+      "process_id": "resample_spatial",
       "arguments": {
         "data": {
-          "from_node": "loadstac1"
+          "from_node": "loadcollection1"
         },
+        "method": "near",
+        "projection": {
+          "from_parameter": "projection"
+        },
+        "resolution": 10
+      }
+    },
+    "applydimension1": {
+      "process_id": "apply_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "resamplespatial1"
+        },
+        "dimension": "t",
         "process": {
           "process_graph": {
-            "divide1": {
-              "process_id": "divide",
+            "runudf1": {
+              "process_id": "run_udf",
               "arguments": {
-                "x": {
-                  "from_parameter": "x"
+                "context": {
+                  "index_url": {
+                    "from_parameter": "index_url"
+                  },
+                  "spatial_extent": {
+                    "from_parameter": "spatial_extent"
+                  },
+                  "target_crs": {
+                    "from_parameter": "projection"
+                  },
+                  "temporal_extent": {
+                    "from_parameter": "temporal_extent"
+                  }
                 },
-                "y": 127.5
-              }
-            },
-            "absolute1": {
-              "process_id": "absolute",
-              "arguments": {
-                "x": {
-                  "from_node": "divide1"
-                }
-              }
-            },
-            "multiply1": {
-              "process_id": "multiply",
-              "arguments": {
-                "x": {
-                  "from_node": "divide1"
+                "data": {
+                  "from_parameter": "data"
                 },
-                "y": {
-                  "from_node": "absolute1"
-                }
+                "runtime": "Python",
+                "udf": {{ udf_json }}
               },
               "result": true
             }
@@ -64,7 +82,7 @@
       "process_id": "save_result",
       "arguments": {
         "data": {
-          "from_node": "apply1"
+          "from_node": "applydimension1"
         },
         "format": "NetCDF",
         "options": {}

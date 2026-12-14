@@ -39,6 +39,12 @@ from top to bottom in the order of ``<model>.json``'s ``years``.
     AlphaEarth collection): a cell is covered when its centre lies inside the
     footprint of an Item of that year.
 
+``aef_index``
+    The GeoParquet index of the AlphaEarth Cloud-Optimized GeoTIFFs on Source
+    Cooperative: one row per file and year, with the file's pixel array as a
+    WGS 84 polygon (``geom``). A cell is covered when its centre lies inside the
+    footprint of a file of that year.
+
 ``olmoearth_windows``
     The provenance ``windows/<year>.parquet`` tables of OlmoEarth: one row per
     2048 x 2048 pixel shard of the zone's Zarr group (``zone``, ``col``,
@@ -117,6 +123,18 @@ def tessera_manifest(source: dict, years: list[int], work: Path) -> dict[int, np
     return masks
 
 
+def mark_footprint(mask: np.ndarray, geometry, lons: np.ndarray, lats: np.ndarray) -> None:
+    """Mark the cells whose centre lies inside ``geometry`` (WGS 84)."""
+    west, south, east, north = geometry.bounds
+    cols = np.nonzero((lons >= west) & (lons <= east))[0]
+    rows = np.nonzero((lats >= south) & (lats <= north))[0]
+    if cols.size == 0 or rows.size == 0:
+        return
+    grid_rows, grid_cols = np.meshgrid(rows, cols, indexing="ij")
+    inside = shapely.contains_xy(geometry, lons[grid_cols], lats[grid_rows])
+    mask[grid_rows[inside], grid_cols[inside]] = True
+
+
 def stac_collection(source: dict, years: list[int], work: Path) -> dict[int, np.ndarray]:
     masks = {year: np.zeros((HEIGHT, WIDTH), dtype=bool) for year in years}
     lons, lats = centres()
@@ -129,16 +147,22 @@ def stac_collection(source: dict, years: list[int], work: Path) -> dict[int, np.
             year = int(str(stamp)[:4])
             if year not in masks:
                 continue
-            geometry = shapely.geometry.shape(feature["geometry"])
-            west, south, east, north = geometry.bounds
-            cols = np.nonzero((lons >= west) & (lons <= east))[0]
-            rows = np.nonzero((lats >= south) & (lats <= north))[0]
-            if cols.size == 0 or rows.size == 0:
-                continue
-            grid_rows, grid_cols = np.meshgrid(rows, cols, indexing="ij")
-            inside = shapely.contains_xy(geometry, lons[grid_cols], lats[grid_rows])
-            masks[year][grid_rows[inside], grid_cols[inside]] = True
+            mark_footprint(masks[year], shapely.geometry.shape(feature["geometry"]), lons, lats)
         url = next((link["href"] for link in page.get("links", []) if link.get("rel") == "next"), None)
+    return masks
+
+
+def aef_index(source: dict, years: list[int], work: Path) -> dict[int, np.ndarray]:
+    path = download(source["url"], work / "aef_index.parquet")
+    files = pd.read_parquet(path, columns=["year", "geom"])
+    path.unlink()
+    masks = {year: np.zeros((HEIGHT, WIDTH), dtype=bool) for year in years}
+    lons, lats = centres()
+    for year, geometries in files.groupby("year").geom:
+        if year not in masks:
+            continue
+        for geometry in shapely.from_wkb(geometries.to_numpy()):
+            mark_footprint(masks[year], geometry, lons, lats)
     return masks
 
 
@@ -173,6 +197,7 @@ def olmoearth_windows(source: dict, years: list[int], work: Path) -> dict[int, n
 SOURCES = {
     "tessera_manifest": tessera_manifest,
     "stac_collection": stac_collection,
+    "aef_index": aef_index,
     "olmoearth_windows": olmoearth_windows,
 }
 
