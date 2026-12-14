@@ -7,13 +7,39 @@ name: coverage
 # `embedding-coverage`, which scripts/prepare-docs.mjs serves under
 # /coverage/; the workflow then dispatches publish-staging to rebuild the site.
 #
-# Triggers: by hand from the Actions tab, and weekly, because the products'
-# tile indexes change without a release of this repository.
+# Triggers: by hand from the Actions tab, weekly, because the products' tile
+# indexes change without a release of this repository, and from
+# publish-staging.yml and publish-release.yml, so every deployment and release
+# has current maps. Those callers set `rebuild_site: false`: publish-staging
+# builds the site right after this run, and publish-release dispatches it once
+# the Zenodo record exists.
 #
 # The run fails unless every selected model produced its map, and, when
 # publishing, unless the branch then holds a map for every model with a
 # coverage source. A failed model keeps its previous map on the branch.
 on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref whose models are built (a commit or release tag)"
+        required: false
+        type: string
+        default: ""
+      models:
+        description: "Comma-separated model directories (empty = all with a coverage source)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit the coverage maps to the embedding-coverage branch"
+        required: false
+        type: boolean
+        default: true
+      rebuild_site:
+        description: "Dispatch publish-staging when the committed maps changed"
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       models:
@@ -22,7 +48,12 @@ on:
         type: string
         default: ""
       publish:
-        description: "Commit the coverage maps and rebuild the site"
+        description: "Commit the coverage maps to the embedding-coverage branch"
+        required: false
+        type: boolean
+        default: true
+      rebuild_site:
+        description: "Dispatch publish-staging when the committed maps changed"
         required: false
         type: boolean
         default: true
@@ -46,11 +77,14 @@ jobs:
     timeout-minutes: 60
     env:
       MODELS: ${{ inputs.models }}
-      # A scheduled run has no inputs; it publishes.
+      # A scheduled run has no inputs; it publishes and rebuilds the site.
       PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+      REBUILD_SITE: ${{ github.event_name == 'schedule' || inputs.rebuild_site }}
       BRANCH: embedding-coverage
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
 
       - uses: astral-sh/setup-uv@v10.3.3
 
@@ -198,9 +232,9 @@ jobs:
           echo "$BRANCH holds a coverage map for every model: $ALL"
 
       # Only when the maps changed, so the weekly run does not redeploy an
-      # unchanged site.
+      # unchanged site, and not for a caller that builds the site itself.
       - name: Rebuild the documentation site
-        if: always() && steps.commit.outputs.changed == 'true'
+        if: always() && steps.commit.outputs.changed == 'true' && env.REBUILD_SITE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

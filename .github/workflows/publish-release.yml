@@ -30,7 +30,8 @@ name: publish-release
 #
 # After the smoke test, a published release also runs benchmark.yml for the
 # tag, which gates the Zenodo upload: every benchmark must pass with every
-# model. previews.yml for the home page map follows and does not gate it.
+# model. previews.yml for the home page map follows and does not gate it, nor
+# does coverage.yml, which builds the model pages' coverage maps from the tag.
 # Their results land on the Benchmarks and home pages. A dispatched re-run
 # skips the benchmark, so it can release a tag whose benchmark failed for a
 # reason unrelated to the release (e.g. a transient CDSE error).
@@ -138,6 +139,21 @@ jobs:
     secrets:
       OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
       OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+
+  coverage:
+    name: build coverage maps
+    # The model pages' coverage maps for the released models. Needs no CDSE
+    # account, so it runs right away; never blocks the Zenodo upload. A dry
+    # run builds the maps without committing them.
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/coverage.yml
+    with:
+      ref: ${{ github.event.release.tag_name || inputs.tag }}
+      publish: ${{ github.event_name == 'release' || !inputs.dry_run }}
+      # The zenodo job below rebuilds the site once the record exists.
+      rebuild_site: false
 
   zenodo:
     name: upload release to Zenodo

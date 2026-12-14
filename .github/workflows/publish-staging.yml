@@ -23,6 +23,11 @@ name: publish-staging
 #   https://danlooo.github.io/fair-geo-fm/main/runtimes/<runtime>.zip
 #   https://danlooo.github.io/fair-geo-fm/main/weights/<archive>.zip
 #
+# Before the site is built, coverage.yml rebuilds the coverage maps of the
+# frozen embedding products on the embedding-coverage branch, which the model
+# pages show. A failed map keeps its previous version and does not block the
+# deployment.
+#
 # Released, citable versions are uploaded to Zenodo by publish-release.yml after
 # a maintainer creates a GitHub release. `workflow_dispatch` republishes the
 # site by hand; publish-release also dispatches it after the Zenodo upload so a
@@ -88,9 +93,26 @@ jobs:
             exit 1
           fi
 
-  documentation:
+  coverage:
+    name: build coverage maps
     needs: verify-build
     if: needs.verify-build.outputs.ok == 'true'
+    permissions:
+      # Push to the embedding-coverage branch.
+      contents: write
+      actions: write
+    uses: ./.github/workflows/coverage.yml
+    with:
+      ref: ${{ needs.verify-build.outputs.sha }}
+      publish: true
+      # The documentation job below builds the site with the new maps.
+      rebuild_site: false
+
+  documentation:
+    # After the coverage maps, so the checkout below fetches them, whether or
+    # not every map could be built.
+    needs: [verify-build, coverage]
+    if: ${{ !cancelled() && needs.verify-build.outputs.ok == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
