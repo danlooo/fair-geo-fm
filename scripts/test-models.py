@@ -238,13 +238,37 @@ def substitute_parameters(node, values: dict):
     return node
 
 
+def poll_status(job, attempts: int = 6, delay: float = 30.0) -> str:
+    """The job's status, retrying transient server errors.
+
+    CDSE sometimes answers ``GET /jobs/{id}`` with a 5xx while its job
+    database is unavailable ("For transient errors it might be enough to
+    retry"), which once failed every job of a benchmark at the same moment.
+    ``RATE_LIMIT_RETRY`` leaves out 500 because it also covers POSTs, where
+    a retry could start a second job; polling is safe to repeat.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            return job.status()
+        except (openeo.rest.OpenEoApiError, requests.exceptions.RequestException) as error:
+            status_code = getattr(error, "http_status_code", None)
+            if attempt == attempts or (status_code is not None and status_code < 500):
+                raise
+            pause = delay * 2 ** (attempt - 1)
+            print(
+                f"  job {job.job_id}: status poll {attempt}/{attempts} failed: "
+                f"{error}; retrying in {pause:.0f}s"
+            )
+            time.sleep(pause)
+
+
 def wait_for_job(job, timeout_seconds: float, poll_interval: float) -> None:
     """Start a job and wait until it reaches a terminal state."""
     started = time.monotonic()
     job.start()
     last_status = None
     while True:
-        status = job.status()
+        status = poll_status(job)
         if status != last_status:
             elapsed = int(time.monotonic() - started)
             print(f"  job {job.job_id}: {status} after {elapsed}s")

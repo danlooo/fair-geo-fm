@@ -46,6 +46,13 @@
         },
         "temporal_extent": {
           "from_parameter": "temporal_extent"
+        },
+        {# 128 px tiles instead of the default 256: the UDF gets a whole year
+           of S2 and S1 for every pixel of a tile, decoded into Python
+           floats, which ran out of 12g of python-memory on crops_fr.
+           A CDSE (geopyspark) feature flag, ignored elsewhere. #}
+        "featureflags": {
+          "tilesize": 128
         }
       }
     },
@@ -79,6 +86,13 @@
         },
         "temporal_extent": {
           "from_parameter": "temporal_extent"
+        },
+        {# 128 px tiles instead of the default 256: the UDF gets a whole year
+           of S2 and S1 for every pixel of a tile, decoded into Python
+           floats, which ran out of 12g of python-memory on crops_fr.
+           A CDSE (geopyspark) feature flag, ignored elsewhere. #}
+        "featureflags": {
+          "tilesize": 128
         }
       }
     },
@@ -230,6 +244,13 @@
         },
         "temporal_extent": {
           "from_parameter": "temporal_extent"
+        },
+        {# 128 px tiles instead of the default 256: the UDF gets a whole year
+           of S2 and S1 for every pixel of a tile, decoded into Python
+           floats, which ran out of 12g of python-memory on crops_fr.
+           A CDSE (geopyspark) feature flag, ignored elsewhere. #}
+        "featureflags": {
+          "tilesize": 128
         }
       }
     },
