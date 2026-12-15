@@ -1,0 +1,322 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261215T185240Z_main_forest_volume_fi",
+    "date": "2026-12-15T18:52:40Z",
+    "trigger": "manual",
+    "ref": "main",
+    "commit": "82823b45739b58e951d53bcbe74ce795ed6360a8",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/49584965240",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "forest_volume_fi",
+    "name": "Forest growing stock in central Finland",
+    "description": "Estimate the stem volume of boreal forest in 80 m blocks in a 4 x 4 km area of central Finland. Like BioMassters, whose biomass reference comes from the same airborne laser scanning inventory of the Finnish Forest Centre but has no coordinates, the labels come from that inventory: its open 16 m grid, inventoried in 2024, averaged over the blocks.",
+    "type": "regression",
+    "spatial_extent": {
+      "west": 24.461,
+      "south": 62.482,
+      "east": 24.539,
+      "north": 62.518
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "type": "metsakeskus",
+      "title": "Forest resource grid data (hila), Finnish Forest Centre",
+      "publisher": "Finnish Forest Centre (Suomen mets\u00e4keskus)",
+      "license": "CC BY 4.0",
+      "url": "https://www.metsakeskus.fi/sites/default/files/document/tietotuotekuvaus-hila-aineisto.pdf",
+      "wfs": "https://avoin.metsakeskus.fi/rajapinnat/v2/gridcell/ows",
+      "layer": "v2:gridcell"
+    },
+    "skip_models": {},
+    "samples": "80 m forest blocks",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20
+  },
+  "classifier": "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and L2 (ridge) linear regression (alpha from an inner cross-validation), trained on 20% of each fold's training parcels, drawn per quantile bin of the target; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 131.0,
+  "duration_seconds": 2441,
+  "tasks": [
+    {
+      "id": "volume",
+      "name": "Stem volume",
+      "description": "Estimate the stem volume of all trees per hectare of each block, the mean over its 25 grid cells. Blocks with any cell outside the forest inventory (fields, water, built-up land) are left out.",
+      "unit": "m\u00b3/ha",
+      "parcels": 1966,
+      "target_mean": 125.7473,
+      "target_sd": 74.3916,
+      "blocks": 25,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "rmse": 28.9084,
+            "r2": 0.8489,
+            "spearman": 0.9354,
+            "pearson": 0.9217
+          },
+          "sd": {
+            "rmse": 0.8026,
+            "r2": 0.0084,
+            "spearman": 0.0031,
+            "pearson": 0.0045
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "rmse": 21.3611,
+            "r2": 0.9174,
+            "spearman": 0.9647,
+            "pearson": 0.958
+          },
+          "sd": {
+            "rmse": 0.9239,
+            "r2": 0.0072,
+            "spearman": 0.0009,
+            "pearson": 0.0038
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "rmse": 64.3136,
+            "r2": 0.2522,
+            "spearman": 0.4852,
+            "pearson": 0.5072
+          },
+          "sd": {
+            "rmse": 1.4093,
+            "r2": 0.0332,
+            "spearman": 0.0264,
+            "pearson": 0.0314
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "rmse": 51.4526,
+            "r2": 0.5215,
+            "spearman": 0.7255,
+            "pearson": 0.7241
+          },
+          "sd": {
+            "rmse": 0.8583,
+            "r2": 0.016,
+            "spearman": 0.0089,
+            "pearson": 0.0105
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "rmse": 30.3479,
+            "r2": 0.8333,
+            "spearman": 0.9315,
+            "pearson": 0.9132
+          },
+          "sd": {
+            "rmse": 1.1258,
+            "r2": 0.0124,
+            "spearman": 0.0033,
+            "pearson": 0.0067
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "rmse": 27.8519,
+            "r2": 0.8597,
+            "spearman": 0.9391,
+            "pearson": 0.9275
+          },
+          "sd": {
+            "rmse": 0.9541,
+            "r2": 0.0096,
+            "spearman": 0.0023,
+            "pearson": 0.0051
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Baseline Sentinel 2",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "rmse": 42.0731,
+            "r2": 0.6801,
+            "spearman": 0.8503,
+            "pearson": 0.8265
+          },
+          "sd": {
+            "rmse": 0.6627,
+            "r2": 0.0101,
+            "spearman": 0.0045,
+            "pearson": 0.0055
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612151812074cc6822c6d59f4ac83f9",
+      "credits": 4.0,
+      "cpu": 96.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 614400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 175.0,
+      "job_time": 180.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612151812114460a66a73106c1ddb81",
+      "credits": 6.0,
+      "cpu": 276.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 6881280.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 175.0,
+      "job_time": 180.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121518122143be8720f9e041a0119f",
+      "credits": 27.0,
+      "cpu": 2226.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 80793600.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 777.0,
+      "job_time": 783.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612151812224724b0e6fec598ffb073",
+      "credits": 51.0,
+      "cpu": 5070.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 155381760.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 2159.0,
+      "job_time": 2174.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-26121518122541bc88f7a09174315d7d",
+      "credits": 8.0,
+      "cpu": 495.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 13824000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 338.0,
+      "job_time": 343.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612151812314085a58672d687683b76",
+      "credits": 27.0,
+      "cpu": 2886.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 77875200.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1508.0,
+      "job_time": 1514.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Baseline Sentinel 2",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "cdse_job_id": "j-2612151812384fc38aadd10b9b2b4165",
+      "credits": 8.0,
+      "cpu": 684.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 16542720.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 2356.0,
+      "job_time": 2361.0
+    }
+  ]
+}
