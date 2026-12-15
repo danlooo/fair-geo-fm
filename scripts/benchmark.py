@@ -56,6 +56,13 @@ for a regression, RMSE, R², Spearman's ρ and Pearson's r. All sources are
 scored on the same parcels. ``results.json`` also records the credits, CPU, memory,
 processing time and wall time each CDSE job used.
 
+The CDSE jobs of the last ``--keep-runs`` runs (default 3) of every source on
+the benchmark stay on the account, titled ``ci_benchmark_<benchmark>_<source>``,
+so their full metadata (e.g. ``usage.max_executor_memory`` and
+``usage.memory_requested``, which ``results.json`` does not record) and logs
+stay available for later analyses. After the jobs of a run are done, older
+jobs with those titles are deleted.
+
 Authentication works as in ``test-models.py`` (OIDC client credentials):
 
     OPENEO_AUTH_CLIENT_ID
@@ -274,11 +281,45 @@ def classification_job(connection, source: Source, bench: dict, classifier: dict
     return connection.datacube_from_flat_graph(flat), options
 
 
+def job_title(bench: dict, source_id: str) -> str:
+    """The title of a source's CDSE job on a benchmark; ``prune_jobs`` keeps
+    the newest jobs per title."""
+    return f"ci_benchmark_{bench['id']}_{source_id}"
+
+
+def prune_jobs(connection, titles: set[str], keep: int) -> None:
+    """Delete all but the ``keep`` newest jobs of each title.
+
+    Only jobs in a terminal state are deleted, and only jobs with one of
+    ``titles``: other benchmarks and the model tests share the account.
+    Failures are reported but never fail the benchmark.
+    """
+    try:
+        jobs = connection.list_jobs(limit=1000)
+    except Exception as error:  # noqa: BLE001 - housekeeping must not fail the run
+        print(f"could not list jobs to prune: {error}")
+        return
+    by_title: dict[str, list[dict]] = {}
+    for job in jobs:
+        if job.get("title") in titles:
+            by_title.setdefault(job["title"], []).append(job)
+    for title, group in sorted(by_title.items()):
+        group.sort(key=lambda job: job.get("created") or "", reverse=True)
+        for job in group[keep:]:
+            if job.get("status") not in test_models.TERMINAL_STATUSES:
+                continue
+            try:
+                connection.job(job["id"]).delete()
+                print(f"deleted job {job['id']} ({title}, created {job.get('created')})")
+            except Exception as error:  # noqa: BLE001
+                print(f"could not delete job {job['id']}: {error}")
+
+
 def create_job(connection, source: Source, bench: dict, classifier: dict, args):
     cube, options = classification_job(connection, source, bench, classifier, args)
     wait_for_archives(source, options)
     return cube.create_job(
-        title=f"ci_benchmark_{source.id}",
+        title=job_title(bench, source.id),
         description=f"Benchmark of {source.id} on {bench['id']}",
         job_options=options,
     )
@@ -295,7 +336,6 @@ def run_source(source: Source, bench: dict, classifier: dict, args) -> Outcome:
 
     job = None
     submitted = time.monotonic()
-    succeeded = False
     try:
         connection = test_models.connect(args.backend)
         job = create_job(connection, source, bench, classifier, args)
@@ -309,7 +349,6 @@ def run_source(source: Source, bench: dict, classifier: dict, args) -> Outcome:
             raise RuntimeError(f"expected one NetCDF result, got {files}")
         netcdf[0].replace(raster)
         outcome.raster = raster
-        succeeded = True
         print(f"[{source.id}] downloaded {raster} after {time.monotonic() - submitted:.0f}s")
     except Exception as error:  # noqa: BLE001 - report per source, run the rest
         outcome.error = f"{type(error).__name__}: {error}"
@@ -320,13 +359,6 @@ def run_source(source: Source, bench: dict, classifier: dict, args) -> Outcome:
             outcome.statistics = test_models.job_statistics(
                 job, "benchmark", source.id, wall_time=time.monotonic() - submitted
             )
-            if args.keep_jobs or not succeeded:
-                print(f"[{source.id}] keeping job {job.job_id}")
-            else:
-                try:
-                    job.delete()
-                except Exception as error:  # noqa: BLE001
-                    print(f"[{source.id}] could not delete job {job.job_id}: {error}")
     return outcome
 
 
@@ -642,7 +674,14 @@ def main() -> None:
         help="pause between job submissions to avoid rate limiting (default: 5)",
     )
     parser.add_argument(
-        "--keep-jobs", action="store_true", help="do not delete the CDSE jobs"
+        "--keep-runs",
+        type=int,
+        default=3,
+        help="CDSE jobs to keep per source on this benchmark, the newest; "
+        "older ones are deleted after the run (default: 3)",
+    )
+    parser.add_argument(
+        "--keep-jobs", action="store_true", help="do not delete any CDSE jobs"
     )
     args = parser.parse_args()
 
@@ -688,6 +727,17 @@ def main() -> None:
                 time.sleep(args.stagger_seconds)
         outcomes = [future.result() for future in futures]
     print(f"all jobs done after {time.monotonic() - started:.0f}s")
+
+    if needs_jobs and not args.keep_jobs:
+        # Every source, not only those of this run (--model).
+        titles = {
+            job_title(bench, source.id)
+            for source in discover_sources(None, baseline=True)
+        }
+        try:
+            prune_jobs(test_models.connect(args.backend), titles, max(args.keep_runs, 1))
+        except Exception as error:  # noqa: BLE001 - housekeeping must not fail the run
+            print(f"could not prune old jobs: {error}")
 
     # Each result holds, per task, the probability (or prediction) map and one
     # band per label draw with every parcel's out-of-fold prediction, all

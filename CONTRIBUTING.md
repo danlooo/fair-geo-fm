@@ -748,6 +748,13 @@ results and shrink `spatial_extent` if a run costs more.
   restricts the models, and `--reuse` re-scores the downloaded results without
   using credits. The UDF can also be called locally on an `xarray` cube with
   scikit-learn installed, as `apply_neighborhood` would call it.
+- The CDSE jobs stay on the account, titled
+  `ci_benchmark_<benchmark id>_<source>`: after a run, `benchmark.py` deletes
+  all but the newest three per title (`--keep-runs`; `--keep-jobs` deletes
+  none). Their metadata keeps what `results.json` leaves out, such as
+  `usage.max_executor_memory` (peak memory of the busiest executor) and
+  `usage.memory_requested`, and their logs, for later analyses of memory and
+  credits.
 
 #### The classifier process
 
