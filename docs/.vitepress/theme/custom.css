@@ -387,3 +387,11 @@ h2 {
 .page-toolbar a.VPButton {
   text-decoration: none;
 }
+/* VitePress draws the down chevron of the nav dropdowns (Guide, version
+   switcher) as a right chevron rotated by 90 degrees; some browsers then show
+   the edge of the rotated mask as a thin vertical bar next to it. Draw a down
+   chevron directly instead. */
+.vpi-chevron-down {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  transform: none;
+}
