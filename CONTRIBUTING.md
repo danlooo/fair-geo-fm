@@ -216,6 +216,23 @@ by external standards keep their published spelling even when that differs
 > in this repository carries `id`, `version`, `model`, `default_job_options`
 > and `process_graph`, plus `zenodo_url` on a released graph, and nothing else.
 
+## Job options
+
+Size a model's `default_job_options` for creating its embeddings: they are the
+product of this repository, and the benchmarks are only an orientation.
+
+- Memory is most of a job's credits on CDSE. Each worker reserves
+  `executor-memory` + `executor-memoryOverhead` + `python-memory` for as long
+  as it runs, whether it uses the memory or not, and `python-memory` also
+  limits the address space of every UDF Python process. Reserve what creating
+  the embeddings needs, plus headroom; `usage.max_executor_memory` of a job
+  shows the peak.
+- The options apply to the whole batch job. A benchmark runs the classifier in
+  the same job, so it may need, and reserve, more than the embeddings do: raise
+  that in the benchmark, never in the model. Users with a heavy downstream task
+  can run it as a second batch job that reads the embeddings with `load_stac`
+  and has its own options.
+
 ## Publication metadata
 
 Each `config.json` carries a `publication` object:
