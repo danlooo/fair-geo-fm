@@ -81,6 +81,13 @@ DEFAULT_ONNX_FILENAME = "tessera_v2_encoder.onnx"
 # =============================================================================
 BIN_EDGES = np.array(list(range(8, 257, 8)), dtype=np.int64)  # [8, 16, 24, ..., 256]
 
+# Pixels per ONNX Runtime call. Its activations grow linearly with this times
+# the sequence length, and its memory pool keeps the peak after the call:
+# about 7.8 GB at 1024 pixels with a year of S1 (240 dates), 2.5 GB at 256,
+# which is also slightly faster per pixel. This, not the tile, set the memory
+# of a worker, and memory is most of a job's credits on CDSE.
+BATCH_PIXELS = 256
+
 
 @functools.lru_cache(maxsize=1)
 def _load_session(onnx_path: str) -> ort.InferenceSession:
@@ -151,7 +158,7 @@ def encode_pixels(
     s1_desc_bands: Optional[np.ndarray] = None,
     s1_desc_doys: Optional[np.ndarray] = None,
     s2_masks: Optional[np.ndarray] = None,
-    batch_pixels: int = 1024,
+    batch_pixels: int = BATCH_PIXELS,
     standardize: bool = True,
 ) -> np.ndarray:
     """Encode B independent pixels' time series into 128-d embeddings.
@@ -278,7 +285,7 @@ def encode_tile(
     s1_asc_doys: Optional[np.ndarray] = None,
     s1_desc_bands: Optional[np.ndarray] = None,
     s1_desc_doys: Optional[np.ndarray] = None,
-    batch_pixels: int = 1024,
+    batch_pixels: int = BATCH_PIXELS,
     standardize: bool = True,
 ) -> np.ndarray:
     """Encode one tile into an (H, W, 128) embedding map.

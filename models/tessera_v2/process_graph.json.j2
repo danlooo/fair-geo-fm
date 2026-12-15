@@ -8,7 +8,11 @@
     "driver-memory": "3g",
     "executor-memory": "3g",
     "executor-memoryOverhead": "3g",
-    "python-memory": "12g",
+    {# A 128 px tile with ONNX batches of 256 pixels (see udf.py) peaks at
+       about 3 GB of address space, which is what python-memory limits; 6g
+       leaves room for longer S1 sequences. A worker reserves executor-memory
+       + executor-memoryOverhead + python-memory, billed for its lifetime. #}
+    "python-memory": "6g",
     "soft-errors": 0.1,
     "udf-dependency-archives": [
       "{{ runtime_url }}",
@@ -47,10 +51,11 @@
         "temporal_extent": {
           "from_parameter": "temporal_extent"
         },
-        {# 128 px tiles instead of the default 256: the UDF gets a whole year
-           of S2 and S1 for every pixel of a tile, decoded into Python
-           floats, which ran out of 12g of python-memory on crops_fr.
-           A CDSE (geopyspark) feature flag, ignored elsewhere. #}
+        {# 128 px tiles: the UDF gets a whole year of S2 and S1 for every
+           pixel of a tile. Without the flag (or with 256) it got 512 px tiles,
+           3.6 GiB of floats on crops_fr, which ran out of even 18g of
+           python-memory, and Spark's retries tripled the credits before the
+           job failed. A CDSE (geopyspark) feature flag, ignored elsewhere. #}
         "featureflags": {
           "tilesize": 128
         }
@@ -87,10 +92,11 @@
         "temporal_extent": {
           "from_parameter": "temporal_extent"
         },
-        {# 128 px tiles instead of the default 256: the UDF gets a whole year
-           of S2 and S1 for every pixel of a tile, decoded into Python
-           floats, which ran out of 12g of python-memory on crops_fr.
-           A CDSE (geopyspark) feature flag, ignored elsewhere. #}
+        {# 128 px tiles: the UDF gets a whole year of S2 and S1 for every
+           pixel of a tile. Without the flag (or with 256) it got 512 px tiles,
+           3.6 GiB of floats on crops_fr, which ran out of even 18g of
+           python-memory, and Spark's retries tripled the credits before the
+           job failed. A CDSE (geopyspark) feature flag, ignored elsewhere. #}
         "featureflags": {
           "tilesize": 128
         }
@@ -245,10 +251,11 @@
         "temporal_extent": {
           "from_parameter": "temporal_extent"
         },
-        {# 128 px tiles instead of the default 256: the UDF gets a whole year
-           of S2 and S1 for every pixel of a tile, decoded into Python
-           floats, which ran out of 12g of python-memory on crops_fr.
-           A CDSE (geopyspark) feature flag, ignored elsewhere. #}
+        {# 128 px tiles: the UDF gets a whole year of S2 and S1 for every
+           pixel of a tile. Without the flag (or with 256) it got 512 px tiles,
+           3.6 GiB of floats on crops_fr, which ran out of even 18g of
+           python-memory, and Spark's retries tripled the credits before the
+           job failed. A CDSE (geopyspark) feature flag, ignored elsewhere. #}
         "featureflags": {
           "tilesize": 128
         }
