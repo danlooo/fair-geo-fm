@@ -67,7 +67,7 @@ function editLinkFor(page) {
   const source =
     rest === "contributing.md"
       ? "CONTRIBUTING.md"
-      : rest === "models/index.md" || rest === "guide/index.md"
+      : rest === "models/index.md" || rest === "guide/optimization.md"
         ? `${rest}.j2`
         : rest === "benchmarks/index.md"
           ? "benchmarks/index.md.j2"
@@ -108,7 +108,7 @@ export default defineVersionedConfig({
     ["link", { rel: "apple-touch-icon", sizes: "180x180", href: `${base}apple-touch-icon.png` }],
   ],
   // Direct .html URLs keep the version switcher working on a full page load;
-  // clean URLs would make it link to /<version>/guide/index.
+  // clean URLs would make it link to /<version>/guide/get-started.
   cleanUrls: false,
   title: "fair-geo-fm",
   description: "Geospatial foundation models ready to use in openEO.",
@@ -209,7 +209,14 @@ export default defineVersionedConfig({
     zenodoRecords,
     nav: [
       { text: "Home", link: "/" },
-      { text: "Guide", link: "/guide/" },
+      {
+        text: "Guide",
+        items: [
+          { text: "Get started", link: "/guide/get-started" },
+          { text: "Background", link: "/guide/background" },
+          { text: "Optimization", link: "/guide/optimization" },
+        ],
+      },
       { text: "Models", link: "/models/" },
       { text: "Benchmarks", link: "/benchmarks/" },
       { component: "StacNavLink" },

@@ -1944,7 +1944,7 @@ function usageHours(value, unit, perHour) {
 // order by model id, so a model keeps its color whichever models have results.
 // Links are relative to the page, so they keep the version prefix without the
 // versioning plugin's Markdown rewriting: `up` leads from the page to the
-// version root ("../" from benchmarks/index.md or guide/index.md, "./" from
+// version root ("../" from benchmarks/index.md or a guide page, "./" from
 // the home page).
 function benchmarkOverviewData(root, version, has, up = "../") {
   const series = new Map();
