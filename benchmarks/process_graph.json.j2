@@ -24,7 +24,12 @@
     }
   },
   "default_job_options": {
-    "python-memory": "4g",
+    {# The UDF reads the whole area in one window: 768 MiB per 512x512 tile
+       for Prithvi's 768 bands, next to the model's ONNX session kept in the
+       reused Python worker; 8g ran out. A job running a model and this
+       process takes this value, not the model's, which is sized for creating
+       the embeddings only (see merge_job_options). #}
+    "python-memory": "12g",
     "udf-dependency-archives": [
       "{{ runtime_url }}"
     ]

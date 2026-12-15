@@ -377,10 +377,12 @@ def attach(embeddings: dict, classifier: dict, *, save: dict | None = None) -> d
 
 def merge_job_options(model_options: dict | None, classifier_options: dict) -> dict:
     """The job options of a model followed by the classifier, as the
-    benchmark submits them: the model's options win, except that the
-    ``udf-dependency-archives`` of both are kept, the model's first."""
+    benchmark submits them: the classifier's options win, because a model's
+    are sized for creating its embeddings and the classifier sets what it
+    needs on top (its ``python-memory``), and the ``udf-dependency-archives``
+    of both are kept, the model's first."""
     model_options = dict(model_options or {})
-    merged = {**classifier_options, **model_options}
+    merged = {**model_options, **classifier_options}
     merged["udf-dependency-archives"] = [
         *model_options.get("udf-dependency-archives", []),
         *classifier_options.get("udf-dependency-archives", []),

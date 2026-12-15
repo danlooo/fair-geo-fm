@@ -806,8 +806,10 @@ process, which the viewer offers as a download.
 - CDSE merges the `default_job_options` of namespaced processes but keeps one
   value per option, so the model's `udf-dependency-archives` list and the
   classifier's are not combined. Every tab passes the combined list
-  explicitly, exactly the options `benchmark.py` submits
-  (`merge_job_options` in `scripts/benchmark_classifier.py`).
+  explicitly, and the classifier's `python-memory`, which wins over the
+  model's (sized for creating the embeddings, see [Job options](#job-options)):
+  exactly the options `benchmark.py` submits (`merge_job_options` in
+  `scripts/benchmark_classifier.py`).
 - Synchronous processing does not load `udf-dependency-archives`, so the R tab
   runs a batch job instead of the model page's `compute_result`.
 - `prepare-docs.mjs` derives each model's archive list from its `config.json`

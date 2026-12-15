@@ -873,10 +873,15 @@ def test_client(
     # The Web editor POSTs its process-graph JSON as a job. The node's
     # ``namespace`` URL is resolved by the back-end through the
     # remote-process-definition extension. The benchmark example also tells
-    # users to set udf-dependency-archives in the job's advanced parameters.
+    # users to set python-memory (as the Python tab passes it) and
+    # udf-dependency-archives in the job's advanced parameters.
     if benchmark:
         graph = json.loads(code[0])
-        job_options = {"udf-dependency-archives": json.loads(code[1])}
+        python_tab = benchmark_examples(process_dir, base_url, benchmark)["python"]
+        job_options = {
+            "python-memory": re.search(r'"python-memory": "(\w+)"', python_tab).group(1),
+            "udf-dependency-archives": json.loads(code[1]),
+        }
         kind = "benchmark"
     else:
         graph = json.loads(code)

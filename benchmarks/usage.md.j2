@@ -8,7 +8,7 @@
 1. Replace the content with the json code below
 1. Click on the <span class="dummy-button"><i class="fas fa-project-diagram" aria-hidden="true"></i> Visual Model</span> tab
 1. Modify the workflow according to your needs
-1. In the **Jobs** panel click <span class="dummy-button">Create Batch Job</span>, expand <span class="dummy-button">Advanced Parameters</span> and set `udf-dependency-archives` to the list below the json code
+1. In the **Jobs** panel click <span class="dummy-button">Create Batch Job</span>, expand <span class="dummy-button">Advanced Parameters</span>, set `python-memory` to `12g` and `udf-dependency-archives` to the list below the json code
 1. Start the job and download its NetCDF result
 
 ```json
@@ -70,11 +70,13 @@ embeddings = connection.datacube_from_process(
     data=embeddings,
 )
 
-# The back-end keeps only one udf-dependency-archives list of the two
-# processes, so pass the model's archives and the {{ probe }}'s runtime together.
+# The back-end keeps only one value per job option of the two processes, so
+# pass the model's archives and the {{ probe }}'s runtime together, and the
+# {{ probe }}'s Python memory, which is larger than the model's.
 job = {{ result_name }}.create_job(
     out_format="NETCDF",
     job_options={
+        "python-memory": "12g",
         "udf-dependency-archives": [
 {% for archive in dependency_archives %}            "{{ archive }}",
 {% endfor %}        ],
@@ -134,10 +136,11 @@ definition$process_graph <- nodes
 graph <- parse_graph(definition, parameters = parameters)
 
 # Synchronous processing does not load UDF dependency archives, so run a
-# batch job with the job options of both processes, keeping both archive lists.
+# batch job with the job options of both processes: the {{ probe }}'s win
+# (its Python memory is larger), and both archive lists are kept.
 job_options <- modifyList(
-  {{ probe }}$default_job_options,
-  as.list(definition$default_job_options)
+  as.list(definition$default_job_options),
+  {{ probe }}$default_job_options
 )
 job_options[["udf-dependency-archives"]] <- c(
   definition$default_job_options[["udf-dependency-archives"]],
