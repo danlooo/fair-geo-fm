@@ -59,8 +59,8 @@ const svg = computed(() => {
   opacity: 0.3;
 }
 
-/* All grey, the ocean too. */
+/* All grey, the water too. */
 .map-banner :deep(.home-map) {
-  --lc-ocean: #cccccc;
+  --lc-water: #cccccc;
 }
 </style>

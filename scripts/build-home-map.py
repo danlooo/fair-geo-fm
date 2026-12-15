@@ -10,8 +10,8 @@
 A flat, label-free map, 1440 x 640: ocean in the north, then a beach,
 grassland with fields, a river and a city, and mountains in the south. No
 streets, no labels. Every land-cover class is one ``<path>`` with the class
-``lc-<name>``; the colors live in ``custom.css``, which shows everything but
-the ocean in grey and colors the active classes (HomeMap.vue and
+``lc-<name>``; the colors live in ``landCover.css``, which shows everything but
+the water in grey and colors the active classes (HomeMap.vue and
 MapBanner.vue inline the file). The result is ``docs/.vitepress/theme/home-map.svg``. The seed is
 fixed, so the output is reproducible.
 """
@@ -128,7 +128,7 @@ def build(seed):
     )
 
     # Painting order, background first. Wood (woodland cells and the forest
-    # band below the tree line) and ocean (sea and river) take two paths.
+    # band below the tree line) and water (sea and river) take two paths.
     layers = [
         ("grass", [ring(band(x, top, bottom))]),
         ("meadow", cells["meadow"]),
@@ -138,9 +138,9 @@ def build(seed):
         ("wood", [ring(band(x, mountain, bottom))]),
         ("rock", [ring(band(x, tree_line, bottom))]),
         ("beach", [ring(band(x, top, beach))]),
-        ("ocean", [ring(band(x, top, coast))]),
+        ("water", [ring(band(x, top, coast))]),
         # Separate path: overlapping subpaths of one path would cancel out.
-        ("ocean", [ring(river_outline)]),
+        ("water", [ring(river_outline)]),
     ]
     body = "\n".join(
         f'  <path class="lc lc-{name}" d="{"".join(rings)}"/>' for name, rings in layers if rings

@@ -4,7 +4,7 @@ import svg from "./home-map.svg?raw";
 import "./landCover.css";
 
 export const labels = {
-  ocean: "Water",
+  water: "Water",
   beach: "Beach",
   grass: "Grassland",
   meadow: "Meadow",
@@ -22,7 +22,7 @@ export function mapSvg(top, height) {
 }
 
 // Classes on the map's wrapper: `is-<class>` colors a class, `has-active`
-// turns the ocean grey (custom.css).
+// turns the water grey (landCover.css).
 export function activeClasses(active) {
   return [
     ...active.map((landCover) => `is-${landCover}`),
