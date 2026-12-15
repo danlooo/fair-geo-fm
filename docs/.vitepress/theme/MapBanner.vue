@@ -1,7 +1,6 @@
 <script setup>
 // A grey strip of the home page's land-cover map behind the top of every doc
-// page, and with `bottom` behind its end, above the footer (on the home page
-// too); the Guide, Models and Benchmarks sections each show their own part of
+// page, and with `bottom` behind the footer (Footer.vue, on every page); the Guide, Models and Benchmarks sections each show their own part of
 // the map, other pages the fields.
 import { computed } from "vue";
 import { useData } from "vitepress";
@@ -47,7 +46,7 @@ const svg = computed(() => {
   mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
 }
 
-/* Fades upwards from the footer. */
+/* Fades upwards from the footer's text. */
 .map-banner.bottom {
   inset: auto 0 0 0;
   -webkit-mask-image: linear-gradient(to top, #000 30%, transparent 100%);

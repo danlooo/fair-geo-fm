@@ -69,26 +69,13 @@ h2 {
 }
 
 /**
- * The home page map (HomeMap.vue) and the strip of it on doc pages
+ * The home page map (HomeMap.vue) and the strip of it at the top of doc pages
  * (MapBanner.vue) sit behind VitePress's own elements; these overrides make
  * room for them. The components style themselves.
  */
 .VPHome {
   position: relative;
   isolation: isolate;
-}
-
-/* The space below the cards is padding instead of VitePress's margin, so the
-   bottom map strip (MapBanner.vue) fills it. */
-.VPContent .VPHome.VPHome {
-  margin-bottom: 0;
-  padding-bottom: 96px;
-}
-
-@media (min-width: 768px) {
-  .VPContent .VPHome.VPHome {
-    padding-bottom: 128px;
-  }
 }
 
 /* On the home page the nav bar is transparent over the map: one rounded
@@ -126,33 +113,6 @@ h2 {
   .VPNavBar.home .VPNavBarExtra {
     display: flex;
   }
-}
-
-/* Footer: the grey of the map's cities (landCover.css), with the NFDI4Earth
-   logo left of the message (both set in config.mjs). The doubled class
-   outranks the scoped default background and top border. */
-.VPFooter.VPFooter {
-  background-color: var(--lc-city);
-  border-top: none;
-}
-
-/* Footer text in the main text color (dark grey, light in dark mode) instead
-   of the paler secondary one. */
-.VPFooter.VPFooter :is(.message, .copyright) {
-  color: var(--vp-c-text-1);
-}
-
-/* The logo sits inline in the message's line: an inline image stands on the
-   text baseline, which every browser places the same way (flex baseline
-   alignment differs). The wordmark's own baseline is 5.7 px (17.7 %) above
-   the image's bottom edge, so it is lowered by as much to line the two up.
-   VitePress makes images blocks by default. */
-.VPFooter .footer-logo {
-  display: inline;
-  height: 32px;
-  width: auto;
-  margin-right: 16px;
-  vertical-align: -5.7px;
 }
 
 .VPDoc {

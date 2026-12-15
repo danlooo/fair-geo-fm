@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { defineVersionedConfig } from "@viteplus/versions";
 import { tabsMarkdownPlugin } from "vitepress-plugin-tabs";
@@ -119,6 +120,15 @@ export default defineVersionedConfig({
   // loads. The site is served under `base`, so map those root requests onto
   // the real files; otherwise dev logs a 404 for an icon the site does have.
   vite: {
+    // The footer carries a strip of the land-cover map (theme/Footer.vue).
+    resolve: {
+      alias: [
+        {
+          find: /^.*\/VPFooter\.vue$/,
+          replacement: fileURLToPath(new URL("./theme/Footer.vue", import.meta.url)),
+        },
+      ],
+    },
     plugins: [
       {
         name: "fair-geo-fm-root-icon-fallback",
