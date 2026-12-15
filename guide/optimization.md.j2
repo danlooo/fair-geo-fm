@@ -99,3 +99,176 @@ download_results(job, folder = "embeddings")
 ```
 
 :::
+
+## Reduce costs
+
+Job options apply to the whole job. If the analysis after the embeddings needs
+less memory than the model, or you want to reuse the embeddings in other
+projects over the next days, compute them in a job of their own and run the
+analysis in a second job that loads them with `load_result`. The second job
+does not call the model's process, so the back-end's smaller default job
+options apply. Save the embeddings as GeoTIFF, the format `load_result` reads
+on CDSE. CDSE keeps job results for
+[90 days](https://dataspace.copernicus.eu/news/2025-5-6-important-change-retention-period-openeo-job-results),
+so download embeddings you need longer. Each job costs
+[credits](https://documentation.dataspace.copernicus.eu/APIs/openEO/credit_usage.html)
+for its CPU, memory and storage.
+
+::: tabs
+
+== Web editor
+
+1. Run the embeddings as a batch job: in the **Jobs** panel click <span class="dummy-button">Create Batch Job</span> with this process graph.
+1. Once it has finished, copy its id from the **Jobs** panel.
+1. Replace `<job id>` in the analysis below with it and run that as a second batch job.
+
+```json
+{
+  "process_graph": {
+    "tessera_v1_embeddings1": {
+      "process_id": "tessera_v1_embeddings",
+      "namespace": "https://danlooo.github.io/fair-geo-fm/main/models/tessera_v1/process_graph.json",
+      "arguments": {
+        "spatial_extent": {
+          "west": 11.55,
+          "south": 50.88,
+          "east": 11.65,
+          "north": 50.96
+        },
+        "temporal_extent": ["2024-01-01", "2025-01-01"],
+        "projection": 32632
+      }
+    },
+    "save1": {
+      "process_id": "save_result",
+      "arguments": {
+        "data": { "from_node": "tessera_v1_embeddings1" },
+        "format": "GTiff"
+      },
+      "result": true
+    }
+  }
+}
+```
+
+Second job, also days later with the job id: the analysis.
+
+```json
+{
+  "process_graph": {
+    "load1": {
+      "process_id": "load_result",
+      "arguments": { "id": "<job id>" }
+    },
+    "reduce1": {
+      "process_id": "reduce_dimension",
+      "arguments": {
+        "data": { "from_node": "load1" },
+        "dimension": "bands",
+        "reducer": {
+          "process_graph": {
+            "mean1": {
+              "process_id": "mean",
+              "arguments": { "data": { "from_parameter": "data" } },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "save1": {
+      "process_id": "save_result",
+      "arguments": {
+        "data": { "from_node": "reduce1" },
+        "format": "NETCDF"
+      },
+      "result": true
+    }
+  }
+}
+```
+
+== Python
+
+```python
+import openeo
+
+connection = openeo.connect("https://openeo.dataspace.copernicus.eu")
+connection.authenticate_oidc()
+
+embeddings = connection.datacube_from_process(
+    "tessera_v1_embeddings",
+    namespace=(
+        "https://danlooo.github.io/fair-geo-fm/main/"
+        "models/tessera_v1/process_graph.json"
+    ),
+    spatial_extent={
+        "west": 11.55, "south": 50.88, "east": 11.65, "north": 50.96
+    },
+    temporal_extent=["2024-01-01", "2025-01-01"],
+    projection=32632,
+)
+
+# First job: the embeddings, with the model's job options.
+job = embeddings.create_job(out_format="GTiff")
+job.start_and_wait()
+print(f"embeddings job: {job.job_id}")
+
+# Second job, also days later with the printed id: the analysis.
+cube = connection.load_result(job.job_id)
+analysis = cube.reduce_dimension(dimension="bands", reducer="mean")
+analysis.execute_batch("analysis.nc", out_format="NETCDF")
+```
+
+== R
+
+```r
+library(openeo)
+
+connect(host = "https://openeo.dataspace.copernicus.eu")
+login()
+p <- processes()
+
+# See Get started: bind the model's parameters locally.
+definition <- jsonlite::fromJSON(
+  paste0(
+    "https://danlooo.github.io/fair-geo-fm/main/",
+    "models/tessera_v1/process_graph.json"
+  ),
+  simplifyVector = FALSE
+)
+parameters <- lapply(definition$parameters, `[[`, "default")
+names(parameters) <- vapply(definition$parameters, `[[`, "", "name")
+parameters$spatial_extent <- list(
+  west = 11.55, south = 50.88, east = 11.65, north = 50.96
+)
+parameters$temporal_extent <- list("2024-01-01", "2025-01-01")
+parameters$projection <- 32632L
+definition$parameters <- NULL
+graph <- parse_graph(definition, parameters = parameters)
+
+run_job <- function(result) {
+  job <- create_job(graph = result)
+  start_job(job)
+  while (status(job) %in% c("created", "queued", "running")) Sys.sleep(30)
+  if (status(job) != "finished") stop("job ", job$id, " ", status(job))
+  job
+}
+
+# First job: the embeddings, with the model's job options.
+embeddings <- p$save_result(data = graph$getFinalNode(), format = "GTiff")
+job <- run_job(embeddings)
+message("embeddings job: ", job$id)
+
+# Second job, also days later with the printed id: the analysis.
+cube <- p$load_result(id = job$id)
+analysis <- p$reduce_dimension(
+  data = cube,
+  dimension = "bands",
+  reducer = function(data, context) p$mean(data)
+)
+analysis_job <- run_job(p$save_result(data = analysis, format = "NETCDF"))
+download_results(analysis_job, folder = "analysis")
+```
+
+:::

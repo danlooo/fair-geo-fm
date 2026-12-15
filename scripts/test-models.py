@@ -59,6 +59,13 @@ benchmark task: ``<task>_probability`` with probabilities between 0 and 1, or
 for a regression ``<task>_prediction`` with finite values. The benchmark itself already runs
 every model in CI (``benchmark.yml``), so one model is enough here.
 
+``--guide`` (with ``--client``) tests the guide's "Reduce costs" examples
+instead (``guide/optimization.md.j2``): a job that saves TESSERA v1 embeddings
+as GeoTIFF, then a second job that loads them with ``load_result`` and reduces
+the bands. The Web editor tab has two process graphs; the second one's
+``<job id>`` is replaced with the first job's id, as users are told to do. The
+analysis must be a NetCDF result with finite values.
+
 Only the interactive login is adapted for the non-interactive CI run: the
 Python snippet's ``authenticate_oidc()`` picks up the client-credentials flow
 from ``OPENEO_AUTH_METHOD``, and the R snippet's bare ``login()`` is replaced
@@ -92,6 +99,9 @@ Usage:
         --client web --client python --client r
 
     uv run scripts/test-models.py --model tessera_v1 --benchmark \\
+        --client web --client python --client r
+
+    uv run scripts/test-models.py --guide \\
         --client web --client python --client r
 """
 
@@ -826,6 +836,154 @@ def verify_classification(result: Path, benchmark_id: str) -> None:
             print(f"  {band}: {finite.size} pixels, {finite.min():.3f} to {finite.max():.3f}")
 
 
+# The guide section whose examples ``--guide`` tests, and the placeholder its
+# second Web editor graph tells users to replace with the first job's id.
+GUIDE_PAGE = REPO_ROOT / "guide" / "optimization.md.j2"
+GUIDE_SECTION = "## Reduce costs"
+GUIDE_JOB_ID_PLACEHOLDER = "<job id>"
+
+
+def guide_examples() -> dict[str, str | list]:
+    """The guide's "Reduce costs" examples for every client, as published.
+
+    The section is plain Markdown in a template page, so it is read from the
+    source file. The Web editor tab has two ``json`` blocks (the embeddings
+    job and the analysis job), so ``web`` maps to both, in that order.
+    """
+    page = GUIDE_PAGE.read_text(encoding="utf-8")
+    if GUIDE_SECTION not in page:
+        raise RuntimeError(f"{GUIDE_PAGE.name}: no '{GUIDE_SECTION}' section")
+    section = page.split(GUIDE_SECTION, 1)[1].split("\n## ", 1)[0]
+    fences = re.findall(r"```(\w+)\n(.*?)```", section, re.DOTALL)
+    examples: dict[str, str | list] = {}
+    for client, language in CLIENTS.items():
+        blocks = [code for fence, code in fences if fence == language]
+        expected = 2 if client == "web" else 1
+        if len(blocks) != expected:
+            raise RuntimeError(
+                f"{GUIDE_PAGE.name}: expected {expected} '{language}' code "
+                f"block(s) in '{GUIDE_SECTION}', found {len(blocks)}"
+            )
+        examples[client] = blocks if client == "web" else blocks[0]
+    if GUIDE_JOB_ID_PLACEHOLDER not in examples["web"][1]:
+        raise RuntimeError(
+            f"{GUIDE_PAGE.name}: the second Web editor graph has no "
+            f"'{GUIDE_JOB_ID_PLACEHOLDER}' to replace"
+        )
+    return examples
+
+
+def verify_analysis(result: Path) -> None:
+    """A NetCDF result with a spatial variable holding finite values."""
+    with xr.open_dataset(result) as dataset:
+        print(f"  result: {result} dims={dict(dataset.sizes)}")
+        for name, variable in dataset.data_vars.items():
+            if variable.dtype.kind not in "fiu":
+                continue
+            if sum(dim in variable.dims for dim in SPATIAL_DIMENSIONS) < 2:
+                continue
+            if np.isfinite(np.asarray(variable.values)).any():
+                print(f"  verified {name} in {result}")
+                return
+    raise RuntimeError(f"{result.name}: no spatial variable with finite values")
+
+
+def run_guide_web_job(
+    connection,
+    graph: dict,
+    label: str,
+    *,
+    timeout_seconds: float,
+    poll_interval: float,
+    stats_file: Path | None,
+):
+    """Create, run and describe one of the guide's Web editor jobs."""
+    job = connection.create_job(
+        graph,
+        title=f"ci_guide_web_{label}",
+        description=f"Test of the guide's Reduce costs Web editor example ({label})",
+    )
+    print(f"  created {label} job {job.job_id}")
+    submitted = time.monotonic()
+    try:
+        wait_for_job(job, timeout_seconds, poll_interval)
+    finally:
+        append_statistics(
+            stats_file,
+            [job_statistics(job, "guide", f"web_{label}", wall_time=time.monotonic() - submitted)],
+        )
+    return job
+
+
+def test_guide(
+    connection,
+    client: str,
+    *,
+    timeout_seconds: float,
+    poll_interval: float,
+    download_dir: Path,
+    keep_jobs: bool,
+    download_attempts: int = 4,
+    stats_file: Path | None = None,
+) -> Path:
+    """Run one client's "Reduce costs" example and verify the analysis."""
+    code = guide_examples()[client]
+    if client != "web":
+        result = run_snippet(
+            client,
+            code,
+            connection=connection,
+            stats_file=stats_file,
+            download_dir=download_dir,
+            timeout_seconds=timeout_seconds,
+        )
+        verify_analysis(result)
+        return result
+
+    jobs = []
+    succeeded = False
+    try:
+        embeddings = run_guide_web_job(
+            connection,
+            json.loads(code[0]),
+            "embeddings",
+            timeout_seconds=timeout_seconds,
+            poll_interval=poll_interval,
+            stats_file=stats_file,
+        )
+        jobs.append(embeddings)
+        analysis_graph = json.loads(
+            code[1].replace(GUIDE_JOB_ID_PLACEHOLDER, embeddings.job_id)
+        )
+        analysis = run_guide_web_job(
+            connection,
+            analysis_graph,
+            "analysis",
+            timeout_seconds=timeout_seconds,
+            poll_interval=poll_interval,
+            stats_file=stats_file,
+        )
+        jobs.append(analysis)
+        download_dir.mkdir(parents=True, exist_ok=True)
+        files = download_results(analysis, download_dir, attempts=download_attempts)
+        netcdf = [path for path in files if path.suffix.lower() in {".nc", ".nc4"}]
+        if len(netcdf) != 1:
+            raise RuntimeError(f"expected one NetCDF result, got {files}")
+        verify_analysis(netcdf[0])
+        succeeded = True
+        return netcdf[0]
+    finally:
+        for job in jobs:
+            if keep_jobs or not succeeded:
+                reason = "requested" if keep_jobs else "failure"
+                print(f"  keeping job {job.job_id} ({reason})")
+                continue
+            try:
+                job.delete()
+            except Exception as error:  # noqa: BLE001 - cleanup must not mask the result
+                print(f"  could not delete job {job.job_id}: {error}")
+
+
 def test_client(
     connection,
     process_dir: Path,
@@ -994,6 +1152,14 @@ def main() -> None:
         help="with --benchmark: test only this benchmark; may be repeated",
     )
     parser.add_argument(
+        "--guide",
+        action="store_true",
+        help=(
+            "with --client: test the guide's Reduce costs examples (embeddings "
+            "saved by one job, analysed by a second one) instead of a model's"
+        ),
+    )
+    parser.add_argument(
         "--timeout-minutes",
         type=float,
         default=120,
@@ -1032,6 +1198,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.benchmark and not args.clients:
         parser.error("--benchmark tests documented examples; pass at least one --client")
+    if args.guide and not args.clients:
+        parser.error("--guide tests documented examples; pass at least one --client")
+    if args.guide and (args.benchmark or args.models):
+        parser.error("--guide tests the guide's examples; drop --benchmark and --model")
 
     models = discover_models(REPO_ROOT, args.models)
     connection = connect(args.backend)
@@ -1065,6 +1235,25 @@ def main() -> None:
     benchmarks: list[str | None] = [None]
     if args.benchmark:
         benchmarks = args.benchmark_ids or benchmark_classifier.benchmark_ids()
+
+    # The guide's examples name their model themselves, so they run once per
+    # client instead of once per model.
+    if args.guide:
+        models = []
+        for client in args.clients:
+            run(
+                f"guide/{client}",
+                lambda client=client: test_guide(
+                    connection,
+                    client,
+                    timeout_seconds=timeout_seconds,
+                    poll_interval=args.poll_interval,
+                    download_dir=download_root / "guide" / client,
+                    keep_jobs=args.keep_jobs,
+                    download_attempts=args.download_retries,
+                    stats_file=args.stats_file,
+                ),
+            )
 
     for process_dir in models:
         if args.clients:
