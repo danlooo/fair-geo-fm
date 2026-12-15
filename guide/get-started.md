@@ -133,3 +133,9 @@ compute_result(
 ```
 
 :::
+
+## Next steps
+
+- [Browse models](/models/) and swap `tessera_v1` for another one.
+- [Choose a model](./optimization.md#choosing-a-model) by score and cost, and [scale](./optimization.md#scaling) jobs to larger areas.
+- Read the [background](./background.md) on geospatial foundation models and FAIR metadata.
