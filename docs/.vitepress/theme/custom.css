@@ -128,10 +128,18 @@ h2 {
   }
 }
 
-/* Footer: grey, with the NFDI4Earth logo left of the message (both set in
-   config.mjs). The doubled class outranks the scoped default background. */
+/* Footer: the grey of the map's cities (landCover.css), with the NFDI4Earth
+   logo left of the message (both set in config.mjs). The doubled class
+   outranks the scoped default background and top border. */
 .VPFooter.VPFooter {
-  background-color: var(--vp-c-bg-soft);
+  background-color: var(--lc-city);
+  border-top: none;
+}
+
+/* Footer text in the main text color (dark grey, light in dark mode) instead
+   of the paler secondary one. */
+.VPFooter.VPFooter :is(.message, .copyright) {
+  color: var(--vp-c-text-1);
 }
 
 /* The logo sits inline in the message's line: an inline image stands on the

@@ -42,7 +42,6 @@ const svg = computed(() => {
   inset: 0 0 auto 0;
   height: 200px;
   z-index: -1;
-  opacity: 0.6;
   pointer-events: none;
   -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 30%, transparent 100%);
@@ -55,12 +54,8 @@ const svg = computed(() => {
   mask-image: linear-gradient(to top, #000 30%, transparent 100%);
 }
 
-.dark .map-banner {
-  opacity: 0.3;
-}
-
 /* All grey, the water too. */
 .map-banner :deep(.home-map) {
-  --lc-water: #cccccc;
+  --lc-water: var(--lc-water-grey);
 }
 </style>

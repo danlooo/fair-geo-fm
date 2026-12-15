@@ -54,13 +54,8 @@ const labelStyle = computed(() => {
   /* The map's own aspect ratio (1440 x 640), so the mountains stay in view. */
   height: max(640px, 44.44vw);
   z-index: -1;
-  opacity: 0.75;
   -webkit-mask-image: linear-gradient(to bottom, #000 85%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 85%, transparent 100%);
-}
-
-.dark .home-map-layer {
-  opacity: 0.4;
 }
 
 /* Label next to the pointer naming the hovered class. */
