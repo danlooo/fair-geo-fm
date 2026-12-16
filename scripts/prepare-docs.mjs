@@ -493,6 +493,7 @@ function writeThemeAssets() {
     "false-color-fm.svg",
     "alphaearth-false-color.png",
     "openeo-graph.png",
+    "jena-artificial-turf.png",
     "favicon.svg",
     "favicon.ico",
     "apple-touch-icon.png",

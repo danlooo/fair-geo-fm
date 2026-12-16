@@ -16,6 +16,29 @@ Both are usable as openEO processes from the Web Editor, Python or R.
 Please note that embeddings are learned representations, not ground truth; validate results
 before decisions.
 
+## Why use geospatial foundation models?
+
+Turning a color photo into grayscale keeps most of its content in a third of
+the space. Embeddings do the same for Earth observation, only smarter: instead
+of a fixed weighted sum, the model learns non-linear relations from data. It
+condenses many bands from several satellites, optical and radar, into a few
+values per pixel.
+
+There is no need to engineer formulas like NDVI for every possible target,
+such as land cover, crop types, forest or sealed surfaces: one embedding
+serves them all, with a simple classifier on top.
+
+Time and space are compressed independently: clouds and seasons are
+summarized over the year, while spatial detail is kept, e.g. 10 m per pixel
+in TESSERA.
+
+In Jena, artificial turf and natural grass look alike in grayscale and RGB,
+but not in embeddings:
+
+![Sports fields in Jena: artificial turf and natural grass, classified from Sentinel-2 grayscale, RGB and AlphaEarth embeddings](/jena-artificial-turf.png)
+
+<small>Jena 2024. Contains modified Copernicus Sentinel data; AlphaEarth Foundations; © OpenStreetMap contributors.</small>
+
 ## FAIR principles
 
 Models are described by [STAC](https://stacspec.org) Items so they can be

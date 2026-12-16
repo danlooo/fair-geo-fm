@@ -116,6 +116,11 @@ npm run dev    # previews-output/ is used while there is no embedding-previews b
 # there is no embedding-coverage branch
 uv run scripts/build-coverage.py --output-dir coverage-output
 
+# Render the Background guide's artificial turf figure (public data only:
+# OpenStreetMap, Earth Search Sentinel-2, AlphaEarth on source.coop; downloads
+# cached in turf-figure-output/) into docs/.vitepress/theme/
+uv run scripts/render-turf-figure.py
+
 # Rebuild a benchmark's labels after changing benchmarks/<id>/config.json
 # (label_source.type picks the builder: brp or rpg crop parcels, 3dbag grid
 # cells, treesatai forest patches, dynamic_earthnet or burn_scars grid cells,
@@ -159,7 +164,7 @@ without them, validate with the `--check` commands above.
 | `models/*/stac.json` | `runtimes/*/dependencies.zip` |
 | `models/model.md.j2`, `models/index.md.j2` | `models/*/index.md` (rendered) |
 | `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/.vitepress/site-root/`, `docs/.vitepress/version.json` |
-| `benchmarks/*/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/*/process_graph.json`, `benchmark-output/`, `previews-output/`, `coverage-output/`, the `benchmark-results`, `embedding-previews` and `embedding-coverage` branches (written by CI) |
+| `benchmarks/*/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/*/process_graph.json`, `benchmark-output/`, `previews-output/`, `coverage-output/`, `turf-figure-output/`, the `benchmark-results`, `embedding-previews` and `embedding-coverage` branches (written by CI) |
 | `runtimes/*/requirements.txt` | `checksums.sha256` |
 | `scripts/export-*-onnx.py`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |
 

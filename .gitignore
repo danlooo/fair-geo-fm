@@ -47,3 +47,6 @@ docs/.vitepress/site-root/
 # Coverage maps written by scripts/build-coverage.py (published by
 # .github/workflows/coverage.yml to the embedding-coverage branch).
 coverage-output/
+
+# Downloads cached by scripts/render-turf-figure.py.
+turf-figure-output/
