@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12"
-# dependencies = []
+# dependencies = ["openeo"]
 # ///
 """Run the code shown on every tutorial page (``guide/tutorials/<id>/``).
 
@@ -28,6 +28,11 @@ with ``<TutorialFigure src="figure_<n>.png" alt="..." />``; ``.github/workflows/
 publishes them on the ``tutorial-figures`` branch, which
 ``scripts/prepare-docs.mjs`` serves next to the page. A failed tutorial keeps
 no figures.
+
+When a CDSE batch job of a run fails, every log entry of the job is printed
+(the client shows only error entries, often none), and the run is repeated up
+to ``--attempts`` times in all: CDSE fails jobs now and then before they
+start, with nothing in their logs.
 
 Needs OPENEO_AUTH_CLIENT_ID and OPENEO_AUTH_CLIENT_SECRET (see
 CONTRIBUTING.md). Every run submits batch jobs on CDSE.
@@ -56,6 +61,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TUTORIALS = REPO_ROOT / "guide" / "tutorials"
 
 BLOCK = re.compile(r"^```(\w+)\n(.*?)^```", re.S | re.M)
+FAILED_JOB = re.compile(r"Batch job '(j-[\w-]+)' didn't finish successfully")
+BACKEND = "https://openeo.dataspace.copernicus.eu"
 VARIABLE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 STAGING_URL = "https://danlooo.github.io/fair-geo-fm/main"
 INCLUDE = re.compile(r"^<<< \./([\w./-]+?)(?:\{\w+\})?$", re.M)
@@ -152,6 +159,7 @@ def run_session(
     requirements: list[str],
     dry_run: bool,
     figures: Path | None,
+    attempts: int = 1,
 ) -> None:
     if figures is not None:
         session = SAVE_FIGURES + session
@@ -172,7 +180,61 @@ def run_session(
     }
     if figures is not None:
         environment["TUTORIAL_FIGURES"] = str(figures)
-    subprocess.run(command, cwd=folder, env=environment, check=True)
+    for attempt in range(1, attempts + 1):
+        saved = set(figures.glob("*.png")) if figures is not None else set()
+        output = run_and_echo(command, folder, environment)
+        if output is None:
+            return
+        failed_jobs = FAILED_JOB.findall(output)
+        for job_id in failed_jobs:
+            print_job_logs(job_id)
+        if figures is not None:
+            for figure in set(figures.glob("*.png")) - saved:
+                figure.unlink()
+        if not failed_jobs or attempt == attempts:
+            raise subprocess.CalledProcessError(1, command)
+        print(f"CDSE job {', '.join(failed_jobs)} failed; running again ({attempt + 1}/{attempts})", flush=True)
+
+
+def run_and_echo(command: list[str], folder: Path, environment: dict) -> str | None:
+    """Run the session, echoing its output; None if it succeeded, else the output."""
+    lines = []
+    with subprocess.Popen(
+        command,
+        cwd=folder,
+        env=environment,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    ) as process:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            lines.append(line)
+    return None if process.returncode == 0 else "".join(lines)
+
+
+def print_job_logs(job_id: str) -> None:
+    """Every log entry of a failed CDSE job, with the session's credentials."""
+    import openeo
+
+    try:
+        connection = openeo.connect(BACKEND)
+        connection.authenticate_oidc_client_credentials(
+            client_id=os.environ["OPENEO_AUTH_CLIENT_ID"],
+            client_secret=os.environ["OPENEO_AUTH_CLIENT_SECRET"],
+            provider_id=os.environ.get("OPENEO_AUTH_PROVIDER_ID") or None,
+        )
+        job = connection.job(job_id)
+        try:
+            entries = job.logs(audience="all")
+        except Exception:  # noqa: BLE001 - not every back-end knows audience
+            entries = job.logs()
+    except Exception as error:  # noqa: BLE001 - logs are diagnostic only
+        print(f"could not fetch the logs of {job_id}: {error}", flush=True)
+        return
+    print(f"--- logs of {job_id} ({len(entries)} entries)", flush=True)
+    for entry in entries:
+        print(f"{entry.get('level', '')} {entry.get('message', '')}", flush=True)
 
 
 def test(
@@ -180,6 +242,7 @@ def test(
     values: dict[str, str],
     dry_run: bool = False,
     output_dir: Path | None = None,
+    attempts: int = 1,
 ) -> None:
     text = page(tutorial, values)
     requirements = packages(text)
@@ -221,11 +284,11 @@ def test(
             (folder / name).write_text(source, encoding="utf-8")
         try:
             print(f"[{tutorial}] running the page's code", flush=True)
-            run_session(folder, code, requirements, dry_run, figures)
+            run_session(folder, code, requirements, dry_run, figures, attempts)
             for name, variant in variants:
                 print(f"[{tutorial}] running again with the variant of {name}", flush=True)
                 (folder / name).write_text(apply_variant(files[name], variant), encoding="utf-8")
-                run_session(folder, code, requirements, dry_run, figures)
+                run_session(folder, code, requirements, dry_run, figures, attempts)
         except BaseException:
             if figures is not None:
                 shutil.rmtree(figures, ignore_errors=True)
@@ -260,6 +323,12 @@ def main() -> None:
         help="save the figures plt.show() displays to <output-dir>/<tutorial>/figure_<n>.png",
     )
     parser.add_argument(
+        "--attempts",
+        type=int,
+        default=2,
+        help="runs in all when a CDSE batch job fails (default: 2)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="print the files and code each run would use, without running them",
@@ -272,7 +341,7 @@ def main() -> None:
     for tutorial in args.tutorials or tutorial_ids():
         try:
             values = {"files_url": args.files_url.rstrip("/"), "site_url": args.site_url.rstrip("/")}
-            test(tutorial, values, args.dry_run, args.output_dir)
+            test(tutorial, values, args.dry_run, args.output_dir, args.attempts)
         except (subprocess.CalledProcessError, SystemExit) as error:
             print(f"[{tutorial}] FAILED: {error}", file=sys.stderr)
             failed.append(tutorial)

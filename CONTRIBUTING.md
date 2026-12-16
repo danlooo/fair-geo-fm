@@ -583,7 +583,9 @@ reader runs from top to bottom. To add one:
    submitting anything.
 
 The `tutorials` workflow runs every tutorial this way, by hand or from
-`publish-release`, where a failing tutorial blocks the Zenodo upload. It
+`publish-release`, where a failing tutorial blocks the Zenodo upload. When
+a CDSE job fails, it prints all of the job's logs and runs the tutorial once
+more (`--attempts`), since CDSE fails jobs now and then before they start. It
 commits the figures to the orphan `tutorial-figures` branch, which
 `prepare-docs.mjs` copies next to each page as `figures/figure_<n>.png`.
 

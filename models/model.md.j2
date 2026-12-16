@@ -11,9 +11,7 @@
 {% if config.tags %}
 
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem;">
-{% for tag in config.tags %}
-  <Badge text="{{ tag }}" type="info" style="font-size: inherit; line-height: inherit;" />
-{% endfor %}
+  {% for tag in config.tags %}<Badge text="{{ tag }}" type="info" style="font-size: inherit; line-height: inherit;" /> {% endfor %}
 </div>
 {% endif %}
 
