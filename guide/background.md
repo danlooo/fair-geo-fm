@@ -61,10 +61,21 @@ No model is best for every task; compare them in the
 
 ## FAIR principles
 
-Models are described by [STAC](https://stacspec.org) Items so they can be
-discovered and processed without reading this site.
-Each release is archived on [Zenodo](https://doi.org/10.5281/zenodo.24275707)
-under a DOI, which keeps it citable and independent of this website.
+**Findable:** every model is described by a [STAC](https://stacspec.org)
+Item with the machine learning model, processing and scientific extensions, so
+it can be discovered and processed without reading this site. A `CITATION.cff`
+per model feeds the [NFDI4Earth](https://nfdi4earth.de) Knowledge Hub.
+
+**Accessible:** each release is archived on
+[Zenodo](https://doi.org/10.5281/zenodo.24275707) under a DOI, which keeps it
+citable and independent of this website.
+
+**Interoperable:** every model is a single openEO process, usable from the Web
+Editor, Python or R on any back-end that supports its runtime.
+
+**Reusable:** process graphs, runtimes and weights are pinned to fixed
+versions, so a published release always runs the same model, and each model
+states its license and the paper to cite.
 
 ## Learn more
 
