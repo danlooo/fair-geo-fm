@@ -14,6 +14,7 @@ import ProcessGraph from "./ProcessGraph.vue";
 import ModelFilter from "./ModelFilter.vue";
 import SortableTable from "./SortableTable.vue";
 import BenchmarkScatter from "./BenchmarkScatter.vue";
+import BenchmarkBars from "./BenchmarkBars.vue";
 import BenchmarkMap from "./BenchmarkMap.vue";
 import BenchmarkSites from "./BenchmarkSites.vue";
 import EmbeddingMap from "./EmbeddingMap.vue";
@@ -51,6 +52,7 @@ export default {
     app.component("ModelFilter", ModelFilter);
     app.component("SortableTable", SortableTable);
     app.component("BenchmarkScatter", BenchmarkScatter);
+    app.component("BenchmarkBars", BenchmarkBars);
     app.component("BenchmarkMap", BenchmarkMap);
     app.component("BenchmarkSites", BenchmarkSites);
     app.component("EmbeddingMap", EmbeddingMap);

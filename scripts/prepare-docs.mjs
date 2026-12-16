@@ -280,6 +280,7 @@ function renderModelsIndex(text, source, version) {
       ),
       // For a VPButton, which adds the base like a Markdown link.
       benchmarks_url: "/benchmarks/",
+      choosing_url: "/guide/optimization#choosing-a-model",
     },
     source,
   );
@@ -1062,6 +1063,51 @@ function embeddingPreviews(root) {
   return {
     has_models: models.length > 0,
     data: escapeHtml(JSON.stringify({ models })),
+  };
+}
+
+// A size CDSE reports (e.g. usage.max_executor_memory) in GB, or null.
+function usageGigabytes(entry) {
+  const factor = { b: 1024 ** -3, kb: 1024 ** -2, mb: 1 / 1024, gb: 1, tb: 1024 };
+  const unit = factor[String(entry?.unit ?? "").toLowerCase()];
+  return isNumber(entry?.value) && unit ? entry.value * unit : null;
+}
+
+// The Optimization guide's bar chart (BenchmarkBars.vue): the resources each
+// preview job (scripts/render-previews.py) took, i.e. what creating one
+// model's embeddings of the example area and year costs. Previews written
+// before render-previews.py recorded the usage have only their credits.
+function previewUsage(root, has, up) {
+  const bars = allEmbeddingPreviews
+    .filter(
+      ({ meta }) =>
+        meta.kind === "baseline" || existsSync(join(root, "models", meta.model, "config.json")),
+    )
+    .map(({ meta }) => {
+      const usage = meta.usage ?? {};
+      const duration = usage.duration;
+      const values = {
+        credits: meta.credits,
+        cpu: usageHours(usage.cpu?.value, usage.cpu?.unit, "cpu"),
+        memory: usageHours(usage.memory?.value, usage.memory?.unit, "memory"),
+        peak_memory: usageGigabytes(usage.max_executor_memory),
+        duration:
+          isNumber(duration?.value) && String(duration.unit ?? "").toLowerCase() === "seconds"
+            ? duration.value / 60
+            : null,
+      };
+      return {
+        id: meta.model,
+        name: meta.name,
+        baseline: meta.kind === "baseline",
+        link: has(`models/${meta.model}/index.md`) ? `${up}models/${meta.model}/` : null,
+        values: Object.fromEntries(Object.entries(values).filter(([, value]) => isNumber(value))),
+      };
+    })
+    .filter((bar) => Object.keys(bar.values).length > 0);
+  return {
+    has_bars: bars.length > 0,
+    data: escapeHtml(JSON.stringify({ bars })),
   };
 }
 
@@ -2068,6 +2114,7 @@ function writeTree(root, pages, destination, version) {
             {
               overview: benchmarkOverview(root, version, has, up),
               previews: embeddingPreviews(root),
+              usage: previewUsage(root, has, up),
             },
             from,
           );

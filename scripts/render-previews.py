@@ -23,8 +23,8 @@ first three components are kept, with the fraction of the variance each
 explains. The Sentinel-2 baseline (``s2_baseline``, "Baseline Sentinel 2" as
 on the Benchmarks page) is a true-color composite instead: the cloud-masked
 median of B04, B03 and B02 over the same area and year. Each source writes
-``<id>.tif`` and ``<id>.json`` (name, kind, extents, explained variance, job)
-to ``--output-dir``.
+``<id>.tif`` and ``<id>.json`` (name, kind, extents, explained variance, job
+and its ``usage``) to ``--output-dir``.
 
 Every job, failed ones included, also writes ``usage/<id>.json``: its status,
 the job options it ran with, and the resources CDSE reports in
@@ -36,7 +36,8 @@ them in the run's summary and in ``usage.csv``.
 
 ``.github/workflows/previews.yml`` commits these files to the orphan
 ``embedding-previews`` branch, like the benchmark results, and
-``scripts/prepare-docs.mjs`` serves them under ``/previews/``.
+``scripts/prepare-docs.mjs`` serves them under ``/previews/`` and shows the
+usage in ``<id>.json`` in the Optimization guide (BenchmarkBars.vue).
 
 Authentication works as in ``test-models.py`` (OIDC client credentials):
 
@@ -241,6 +242,24 @@ def verify(path: Path) -> None:
         print(f"  {path}: {dataset.width}x{dataset.height} {dataset.crs} {dataset.dtypes[0]}")
 
 
+def job_usage(data: dict) -> dict:
+    """The ``usage`` of a job description, each entry with CDSE's value and unit."""
+    return {
+        key: {"value": value.get("value"), "unit": value.get("unit")}
+        for key, value in (data.get("usage") or {}).items()
+        if isinstance(value, dict)
+    }
+
+
+def described_usage(job) -> dict:
+    """The job's usage (``job_usage``), or nothing if CDSE cannot describe it."""
+    try:
+        return job_usage(job.describe())
+    except Exception as error:  # noqa: BLE001 - usage must not fail a preview
+        print(f"could not read the usage of job {job.job_id}: {error}")
+        return {}
+
+
 def write_usage(job, source: Source, options: dict | None, args) -> None:
     """Write the job's status, job options and CDSE usage to ``usage/<id>.json``.
 
@@ -249,11 +268,7 @@ def write_usage(job, source: Source, options: dict | None, args) -> None:
     """
     try:
         data = job.describe()
-        usage = {
-            key: {"value": value.get("value"), "unit": value.get("unit")}
-            for key, value in (data.get("usage") or {}).items()
-            if isinstance(value, dict)
-        }
+        usage = job_usage(data)
         record = {
             "model": source.id,
             "kind": source.kind,
@@ -327,6 +342,7 @@ def run_source(source: Source, args) -> bool:
             "commit": git_commit(),
             "cdse_job_id": job.job_id,
             "credits": statistics.get("used_credits") or None,
+            "usage": described_usage(job),
         }
         (args.output_dir / f"{model}.json").write_text(
             json.dumps(metadata, indent=2) + "\n", encoding="utf-8"

@@ -15,6 +15,12 @@ the menus at the axes.
 No benchmark results to compare yet.
 :::
 {% endif %}
+{% if usage.has_bars %}
+
+Creating the embeddings of the [home page](/) map, the example area over one year, took:
+
+<BenchmarkBars data="{{ usage.data }}" />
+{% endif %}
 
 ## Scaling
 
