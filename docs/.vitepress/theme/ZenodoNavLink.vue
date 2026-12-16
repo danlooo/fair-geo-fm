@@ -1,8 +1,7 @@
 <script setup>
-// Navbar link to the Zenodo record of the version being viewed. A released tag
-// opens its own record; main and unresolved refs open the concept DOI, which
-// resolves to the latest release. zenodo-records.json is written by
-// prepare-docs.mjs; a missing entry falls back to the concept DOI.
+// Navbar link to the Zenodo record of this version: a release opens its own
+// record, main the concept DOI, which resolves to the latest release. The URL
+// (zenodoRecord in config.mjs) is written by prepare-docs.mjs.
 import { computed, inject } from "vue";
 import { useData } from "vitepress";
 
@@ -11,15 +10,12 @@ defineProps({
   screenMenu: { type: Boolean, default: false },
 });
 
-const { page, theme } = useData();
+const { theme } = useData();
 const closeScreen = inject("close-screen", () => {});
 
-const version = computed(() => page.value.relativePath.split("/")[0]);
-const href = computed(() => {
-  const records = theme.value.zenodoRecords || {};
-  const fallback = "https://doi.org/10.5281/zenodo.24275707";
-  return records[version.value] || records.main || fallback;
-});
+const href = computed(
+  () => theme.value.zenodoRecord || "https://doi.org/10.5281/zenodo.24275707",
+);
 </script>
 
 <template>

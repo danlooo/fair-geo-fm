@@ -34,15 +34,13 @@ node_modules/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
 
-# Versioned content is generated from the repository and git refs by
-# scripts/prepare-docs.mjs. current-version.json hands the resolved current
-# version to the VitePress config.
+# The version being built is generated from the working tree by
+# scripts/prepare-docs.mjs; version.json hands its name and links to the
+# VitePress config, and site-root/ holds the files every version shares.
 docs/src/
-docs/archive/
 docs/public/
-docs/.vitepress/current-version.json
-docs/.vitepress/stac-bases.json
-docs/.vitepress/zenodo-records.json
+docs/.vitepress/version.json
+docs/.vitepress/site-root/
 
 .claude/
 

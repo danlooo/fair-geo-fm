@@ -23,10 +23,10 @@ name: publish-release
 # the record's own runtime URL; the DOI remains the citable identifier. The
 # record is published last.
 #
-# Once the record exists, the workflow dispatches `publish-staging` to rebuild the
-# documentation site. Tag pages resolve their tag to this version record, and
-# the deployment triggered by the tag push ran before the record existed, so
-# without this rebuild they would keep linking to the staging URLs.
+# Once the record exists, the `site` job builds the release's documentation
+# pages, which link this version record, attaches them to the GitHub release as
+# site.tar.gz and dispatches `publish-staging`, which publishes them unchanged
+# from then on.
 #
 # After the smoke test, a published release also runs benchmark.yml for the
 # tag, which gates the Zenodo upload: every benchmark must pass with every
@@ -285,14 +285,77 @@ jobs:
           gh release upload "$VERSION" "$RUNNER_TEMP"/citation/*.cff \
             --repo "$GITHUB_REPOSITORY" --clobber
 
-      - name: Rebuild the documentation site
-        # The docs build resolves a released tag to its Zenodo version record,
-        # which only exists after the upload above. The deployment triggered by
-        # the tag push ran too early and kept the staging fallback, so rebuild
-        # Pages now that the new version record and DOI are available.
-        if: >-
-          github.event_name == 'release' ||
-          (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+  site:
+    name: freeze the release's documentation
+    # The release's pages are built once, here, and never again: they link the
+    # release's Zenodo record and DOI, which only exist once the upload above
+    # is published, and show the benchmark run that gated it. The build is
+    # attached to the GitHub release as site.tar.gz, which publish-staging
+    # unpacks unchanged on every deployment. A dispatched re-run replaces it.
+    needs: zenodo
+    if: >-
+      ${{ !cancelled() && needs.zenodo.result == 'success'
+      && (github.event_name == 'release' || !inputs.dry_run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # Attach site.tar.gz to the release and dispatch publish-staging.
+      contents: write
+      actions: write
+    env:
+      VERSION: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          # The pages read the benchmark results, previews and coverage
+          # branches.
+          fetch-depth: 0
+
+      - name: Check the release builds its own site
+        # Releases from before per-version builds were frozen once by
+        # freeze-legacy-docs.yml; their own scripts build the old single site.
+        id: supported
+        run: |
+          if [ -f scripts/assemble-site.mjs ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$VERSION predates per-version documentation builds; its site comes from freeze-legacy-docs.yml"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        if: steps.supported.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.supported.outputs.ok == 'true'
+        run: npm ci
+
+      - name: Build the release's site
+        # Links the record published above; waits for Zenodo's search to list
+        # it, and fails rather than freeze staging links or the concept DOI.
+        if: steps.supported.outputs.ok == 'true'
+        env:
+          DOCS_VERSION: ${{ env.VERSION }}
+          DOCS_ZENODO_WAIT: "900"
+        run: npm run build
+
+      - name: Attach the site to the release
+        if: steps.supported.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tar -czf "$RUNNER_TEMP/site.tar.gz" -C docs/.vitepress/dist "$VERSION"
+          gh release upload "$VERSION" "$RUNNER_TEMP/site.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Publish the documentation site
+        # The deployment triggered by the tag push ran before the release had
+        # a frozen site; deploy again so the release goes live.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

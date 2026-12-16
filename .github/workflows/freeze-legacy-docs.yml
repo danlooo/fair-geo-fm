@@ -1,0 +1,133 @@
+name: freeze-legacy-docs
+
+# One-off: freeze the documentation of the releases published before
+# per-version builds, so publish-staging.yml can serve them like every later
+# release (site.tar.gz on the GitHub release). Run it once before the first
+# deployment with per-version builds; that deployment refuses to publish a
+# site without any frozen release. Then delete this workflow and
+# scripts/legacy-docs/.
+#
+# Old tags cannot be rebuilt from their own scripts: every version was always
+# rendered by the default branch's scripts/prepare-docs.mjs, which reads today's
+# benchmark results. So this runs the former single build (@viteplus/versions)
+# one last time at `builder_ref`, the last commit with it, exactly as
+# publish-staging did, with scripts/legacy-docs/ on top: a navbar per version
+# that only links the pages the version has, and the version switcher and
+# banner that read versions.json at runtime. scripts/legacy-docs/freeze.mjs
+# cuts the output into one archive per release and checks that every page
+# links the same Zenodo records and DOIs as the live site.
+#
+# Tags are not moved and nothing is written to Zenodo: the archives are only
+# added to the existing GitHub releases. Without `upload` the run builds,
+# verifies and keeps the archives as a workflow artifact for inspection.
+on:
+  workflow_dispatch:
+    inputs:
+      builder_ref:
+        description: "Commit with the former single documentation build"
+        required: true
+        default: 82823b45739b58e951d53bcbe74ce795ed6360a8
+        type: string
+      versions:
+        description: "Releases to freeze (the last one is the newest)"
+        required: true
+        default: "v0.1 v0.2 v0.3 v0.4 v0.5 v0.6"
+        type: string
+      upload:
+        description: "Attach site.tar.gz to each release (otherwise only build and verify)"
+        required: false
+        default: false
+        type: boolean
+      replace:
+        description: "Replace a site.tar.gz a release already has"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      # Attach the archives to the releases.
+      contents: write
+    env:
+      VERSIONS: ${{ inputs.versions }}
+    steps:
+      - name: Check out this kit
+        uses: actions/checkout@v7
+        with:
+          path: kit
+
+      - name: Check out the former build
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.builder_ref }}
+          path: site
+          # Every tag and the data branches, as publish-staging read them.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install dependencies
+        working-directory: site
+        run: npm ci
+
+      - name: Put the kit in place
+        run: |
+          set -euo pipefail
+          cp kit/scripts/legacy-docs/config.mjs site/docs/.vitepress/config.mjs
+          cp kit/scripts/legacy-docs/theme-index.mjs site/docs/.vitepress/theme/index.mjs
+          cp kit/scripts/legacy-docs/versions.mjs site/docs/.vitepress/theme/versions.mjs
+          cp kit/docs/.vitepress/theme/VersionSwitcher.vue \
+             kit/docs/.vitepress/theme/VersionBanner.vue \
+             site/docs/.vitepress/theme/
+
+      - name: Build every version
+        # As publish-staging did: the newest of the frozen releases is the
+        # current version, read from its tag. A Zenodo lookup or process graph
+        # download that falls back to the staging files would freeze the wrong
+        # links, so it fails the run.
+        working-directory: site
+        run: |
+          set -euo pipefail
+          newest="${VERSIONS##* }"
+          export DOCS_CURRENT_VERSION="$newest"
+          export DOCS_CURRENT_REF="refs/tags/$newest"
+          npm run build 2>&1 | tee "$RUNNER_TEMP/build.log"
+          if grep -E "could not resolve Zenodo releases|could not download the release|no process graph available|no classifier process available" "$RUNNER_TEMP/build.log"; then
+            echo "the build fell back to staging files; not freezing it" >&2
+            exit 1
+          fi
+
+      - name: Cut and verify the archives
+        run: |
+          node kit/scripts/legacy-docs/freeze.mjs site/docs/.vitepress/dist frozen \
+            --only "$VERSIONS" \
+            --verify https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frozen-legacy-docs
+          path: frozen/*/site.tar.gz
+          retention-days: 30
+
+      - name: Attach the archives to the releases
+        if: inputs.upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          set -euo pipefail
+          for version in $VERSIONS; do
+            args=(--repo "$GITHUB_REPOSITORY")
+            if [ "$REPLACE" = "true" ]; then args+=(--clobber); fi
+            gh release upload "$version" "frozen/$version/site.tar.gz" "${args[@]}"
+          done

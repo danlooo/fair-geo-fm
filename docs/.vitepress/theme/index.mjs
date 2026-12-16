@@ -1,7 +1,5 @@
 import { h } from "vue";
 import DefaultTheme, { VPButton } from "vitepress/theme";
-import VersionSwitcher from "@viteplus/versions/components/version-switcher.component.vue";
-import { installVersionFallback } from "@viteplus/versions/fallback";
 import { enhanceAppWithTabs } from "vitepress-plugin-tabs/client";
 import "@fontsource-variable/open-sans";
 import "@fontsource-variable/open-sans/wght-italic.css";
@@ -22,6 +20,7 @@ import EmbeddingMap from "./EmbeddingMap.vue";
 import CoverageMap from "./CoverageMap.vue";
 import HomeMap from "./HomeMap.vue";
 import MapBanner from "./MapBanner.vue";
+import VersionSwitcher from "./VersionSwitcher.vue";
 
 // Also installs the components for the `::: tabs` blocks enabled in config.mjs,
 // so a page can show e.g. the web-editor and Python variants of one example.
@@ -58,6 +57,16 @@ export default {
     app.component("CoverageMap", CoverageMap);
     // Toolbar buttons in page templates (e.g. models/index.md.j2).
     app.component("VPButton", VPButton);
-    installVersionFallback(router, siteData);
+    // Every version is a separate build (config.mjs), and this build's router
+    // only knows its own pages. Load a page of another version, or of the
+    // site root, from the server instead.
+    router.onBeforeRouteChange = (to) => {
+      if (typeof window === "undefined") return;
+      const url = new URL(to, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname.startsWith(siteData.value.base)) return;
+      window.location.assign(url.href);
+      return false;
+    };
   },
 };

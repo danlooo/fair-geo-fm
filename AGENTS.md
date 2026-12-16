@@ -26,7 +26,7 @@ the published catalog. Publishes to two targets with the same layout:
 | [runtimes/](runtimes/) | One directory per interpreter/stack (`py311-onnx/`, `py311-sklearn/`, `py311-zstd/`) containing `requirements.txt` plus optional `platform.txt` / `no-deps.txt` / `sandbox.txt` markers. |
 | `weights/` | Exported model archives (e.g. the TerraMind ONNX encoder), built by CI and published with the release. Git-ignored. |
 | [scripts/](scripts/) | Build, validate and publish tooling. PEP 723 inline dependencies; run with `uv run`. |
-| [docs/](docs/) | VitePress site. `docs/.vitepress/` (config, theme) is hand-maintained; `docs/src/`, `docs/public/`, `docs/archive/` are generated. |
+| [docs/](docs/) | VitePress site, one build per version (`main` on every deployment, each release once, frozen as `site.tar.gz` on its GitHub release), combined by `scripts/assemble-site.mjs`. `docs/.vitepress/` (config, theme) is hand-maintained; `docs/src/`, `docs/public/`, `docs/.vitepress/site-root/` are generated. |
 | [stac/](stac/) | Generated STAC catalog. Git-ignored, never committed. |
 | [benchmarks/](benchmarks/) | One directory per benchmark, `benchmarks/<id>/`, with everything specific to it: area and tasks (`config.json`, without an `id`: the directory name is the benchmark id), its committed labels (`labels.geojson`, built by `scripts/build-benchmark-labels.py`) and the rendered classifier process (`process_graph.json`, git-ignored). A benchmark's `type` is `binary_classification` or `regression`. Shared by all benchmarks: the UDF that runs the linear probe (logistic or ridge regression, by type) inside each openEO job (`udf.py`, with the `py311-sklearn` runtime), the classifier process template (`process_graph.json.j2`, rendered to and published as `benchmarks/<id>/process_graph.json`, used by both the benchmark and the page's usage examples), the site templates: overview with one results section per benchmark (`index.md.j2`, section body `results.md.j2`), the benchmark's page `/benchmarks/<id>/` (`benchmark.md.j2`), and one page per model `/benchmarks/<id>/<model>/` (`model.md.j2`) with the model's results and the "Run the classifier" tabs (`usage.md.j2`); only the benchmark's page includes the methods (`methods.md.j2`). Results live on the orphan `benchmark-results` branch. The Sentinel-2 baseline ("Baseline Sentinel 2" on the site) has a page like a model's, `/models/s2_baseline/`, from `baseline.md`. |
 | [.github/workflows/](.github/workflows/) | `build` (validation), `test` (runs the model, model page, benchmark page and guide examples on CDSE), `benchmark` (scores embeddings on CDSE), `previews` (renders the home page map's GeoTIFFs on CDSE with `scripts/render-previews.py` to the orphan `embedding-previews` branch, by hand or from `publish-release`; fails when a model has no preview), `coverage` (builds every frozen embedding product's coverage map with `scripts/build-coverage.py` to the orphan `embedding-coverage` branch, by hand, weekly, and from `publish-staging` and `publish-release`; shown on the model page with a year slider by `CoverageMap.vue`), `publish-staging`, `publish-release`. |
@@ -142,8 +142,8 @@ OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
 
 # Preview / build the documentation site
 npm ci
-npm run dev      # prepares versioned pages, then vitepress dev
-npm run build
+npm run dev      # renders the working tree as main, then vitepress dev
+npm run build    # into docs/.vitepress/dist/main; DOCS_VERSION=vX.Y builds a release
 ```
 
 `test-models.py` needs the OIDC client credentials described in
@@ -158,7 +158,7 @@ without them, validate with the `--check` commands above.
 | `models/*/config.json` | anything under `stac/` |
 | `models/*/stac.json` | `runtimes/*/dependencies.zip` |
 | `models/model.md.j2`, `models/index.md.j2` | `models/*/index.md` (rendered) |
-| `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/archive/`, `docs/.vitepress/{current-version,stac-bases,zenodo-records}.json` |
+| `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/.vitepress/site-root/`, `docs/.vitepress/version.json` |
 | `benchmarks/*/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/*/process_graph.json`, `benchmark-output/`, `previews-output/`, `coverage-output/`, the `benchmark-results`, `embedding-previews` and `embedding-coverage` branches (written by CI) |
 | `runtimes/*/requirements.txt` | `checksums.sha256` |
 | `scripts/export-*-onnx.py`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |

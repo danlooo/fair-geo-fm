@@ -1,69 +1,40 @@
 <script setup>
-// Shown above the h1 on every page that is not the current release, linking
-// to the same page in the newest release. An older v* tag is outdated; a
-// branch (the default branch and other unreleased refs) is a preview of the
-// next release. The home page uses VitePress's home layout, which does not
+// Shown above the h1 on every page that is not the latest release, linking to
+// the same page there (or its home page). An older release is outdated; main
+// is a preview of the next release. The latest release comes from
+// versions.json at runtime (versions.mjs), so a frozen release learns that it
+// became outdated. The home page uses VitePress's home layout, which does not
 // render the doc slots, so the banner never appears there.
 import { computed } from "vue";
-import { useData } from "vitepress";
+import { isRelease, useVersions } from "./versions.mjs";
 
-const { page, site, theme } = useData();
+const { siteRoot, version, latest, pageUrl, open } = useVersions();
 
-const versioning = computed(() => theme.value.versioning || {});
-// A version folder is a release when it is a v* tag, e.g. v0.1.2.
-const currentVersion = computed(() => page.value.relativePath.split("/")[0]);
-const isRelease = computed(() => /^v\d+(?:\.\d+)*$/.test(currentVersion.value));
-const latestVersion = computed(() => versioning.value.latestVersion || "");
-// The current release needs no notice. An older release is outdated, and a
-// branch is a preview of the next release.
 const isOutdated = computed(
-  () =>
-    isRelease.value &&
-    latestVersion.value !== "" &&
-    currentVersion.value !== latestVersion.value,
+  () => isRelease(version.value) && latest.value !== "" && version.value !== latest.value,
 );
-const isPreview = computed(
-  () => !isRelease.value && latestVersion.value !== "",
-);
+const isPreview = computed(() => !isRelease(version.value));
+// Before the latest release is known, the site root redirects to it.
+const target = computed(() => (latest.value ? pageUrl(latest.value) : siteRoot.value));
 
-// Directory pages keep their trailing slash; other pages are .html files
-// because the site does not use clean URLs.
-function releaseRoute(rest) {
-  if (rest === "index.md") return "";
-  if (rest.endsWith("/index.md")) return rest.slice(0, -"index.md".length);
-  return rest.replace(/\.md$/, ".html");
+function follow(event) {
+  if (latest.value) open(latest.value, event);
 }
-
-const target = computed(() => {
-  if (!isOutdated.value && !isPreview.value) return "";
-  const rest = page.value.relativePath.slice(currentVersion.value.length + 1);
-  // A page that only exists on this ref has no counterpart in the latest
-  // release; send the reader to the release's home page instead of a 404.
-  const routes = versioning.value.routes?.[latestVersion.value] || [];
-  const released = routes.includes(`${latestVersion.value}/${rest}`);
-  return `${site.value.base}${latestVersion.value}/${releaseRoute(
-    released ? rest : "index.md",
-  )}`;
-});
 </script>
 
 <template>
-  <div v-if="isOutdated" class="version-banner version-banner-outdated">
+  <div v-if="isOutdated" class="version-banner">
     This is an outdated version. See the
-    <a :href="target">latest stable release</a> for the current documentation.
+    <a :href="target" @click="follow">latest stable release</a> for the current documentation.
   </div>
-  <div v-else-if="isPreview" class="version-banner version-banner-preview">
+  <div v-else-if="isPreview" class="version-banner">
     This is a preview version. See the
-    <a :href="target">latest stable release</a> for production workflows.
+    <a :href="target" @click="follow">latest stable release</a> for production workflows.
   </div>
 </template>
 
 <style scoped>
-/**
- * Notice above the h1 of every page that is not the current release, styled
- * like a VitePress warning custom block: a preview banner on unreleased
- * branches and an outdated banner on older releases.
- */
+/* Styled like a VitePress warning custom block. */
 .version-banner {
   margin: 0 0 16px;
   padding: 12px 16px;

@@ -26,8 +26,10 @@
 // baseline's true colors share one stretch over all three bands), and the raster is
 // warped from its CRS to Web Mercator, the projection of the map.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { withBase } from "vitepress";
+import { useData } from "vitepress";
 import "leaflet/dist/leaflet.css";
+
+const { theme } = useData();
 
 const props = defineProps({
   data: { type: String, required: true },
@@ -202,7 +204,7 @@ async function show() {
   if (!map || !current) return;
   status.value = "Loading…";
   try {
-    if (!images.has(current.id)) images.set(current.id, render(withBase(current.url), current.kind === "baseline"));
+    if (!images.has(current.id)) images.set(current.id, render(`${theme.value.siteRoot}${current.url}`, current.kind === "baseline"));
     const { url, bounds, inner } = await images.get(current.id);
     if (current !== model.value) return;
     overlay?.remove();

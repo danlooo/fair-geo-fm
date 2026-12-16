@@ -296,11 +296,10 @@ Zenodo's API route (`/api/records/<record-id>/files/stac/.../content`): the
 plain `/records/<record-id>/files/...` route sends no
 `Access-Control-Allow-Origin` header, so STAC Browser cannot fetch it from the
 documentation site. The staging catalog keeps relative links, since GitHub Pages
-serves them with CORS. The documentation site's navbar STAC link is
-version-aware: `prepare-docs.mjs` writes
-`docs/.vitepress/stac-bases.json`, mapping each version to the catalog URL a
-browser can fetch (the Zenodo API route for a released tag, the staging
-`/main/stac/catalog.json` otherwise), and `config.mjs` exposes it to
+serves them with CORS. The documentation site's navbar STAC link opens
+the catalog of the version being viewed: `prepare-docs.mjs` writes its URL to
+`docs/.vitepress/version.json` (the Zenodo API route for a release, the staging
+`/main/stac/catalog.json` for main), and `config.mjs` exposes it to
 `StacNavLink.vue`. Because the Item is generated per release, do not edit a
 generated Item to correct metadata; change `stac.json` instead.
 Items describe models, not embedding products: a frozen-embedding Collection
@@ -437,10 +436,34 @@ the harvester needs on top of it (`repository-code`, and `type`, `title` and
 ## Documentation site
 
 The documentation is a VitePress site under `docs/`.
-`scripts/prepare-docs.mjs` generates the versioned pages; the theme —
+`scripts/prepare-docs.mjs` generates the pages; the theme —
 `docs/.vitepress/config.mjs`, `theme/` and `theme/custom.css` — is maintained by
 hand. Components in `docs/.vitepress/theme/` are registered globally in
 `theme/index.mjs`, so a page uses them as plain tags without an import.
+
+Every version of the site is its own VitePress build, served under
+`/fair-geo-fm/<version>/`, and keeps its own pages, navigation and theme:
+
+- `main` is built from the default branch on every deployment
+  (`publish-staging`).
+- A release is built **once**, by `publish-release` after its Zenodo record is
+  published, from the released tag, and attached to its GitHub release as
+  `site.tar.gz`. Every deployment unpacks it unchanged, so nothing in the
+  current code has to render, or stay compatible with, an older version. Never
+  move a released tag: the Zenodo record archives the tagged source.
+- `scripts/assemble-site.mjs` adds what belongs to no version: `versions.json`
+  (the latest release and the menu order), the redirects from the site root and
+  from unversioned page URLs to the latest release, the root `404.html`, the
+  merged `sitemap.xml`, and the files every version reads from the site root
+  (`/previews/`, `/coverage/`, written by `prepare-docs.mjs` to
+  `docs/.vitepress/site-root/`).
+
+`npm run build` renders and builds the working tree as `main`; set
+`DOCS_VERSION=vX.Y` to build it as a release, and
+`DOCS_ALLOW_MISSING_RECORD=1` to preview a release that has no Zenodo record.
+The releases from before per-version builds (v0.1 to v0.6) were frozen once
+from the former single build by `freeze-legacy-docs.yml` with
+`scripts/legacy-docs/`.
 
 - `ProcessGraph.vue` renders an openEO process graph with the
   `<openeo-model-builder>` web component and is used by `models/model.md.j2` as
@@ -452,33 +475,31 @@ hand. Components in `docs/.vitepress/theme/` are registered globally in
   from `docs/public/vendor/openeo/openeo.min.js`, which `prepare-docs.mjs`
   copies out of `node_modules`. `config.mjs` marks every `openeo-*` tag as a
   custom element so Vue leaves it to the browser. The graph is fetched next to
-  the page, not against the document base, because the site is served under a
-  base path and one folder per version. A graph is a git-ignored build output,
-  so `prepare-docs.mjs` materializes `process_graph.json` next to every version:
-  the release's own copy from its Zenodo record for a tag, the staging `/main`
-  graph for branches and unresolved releases. The toolbar opens the fetched
+  the page. A graph is a git-ignored build output, so `prepare-docs.mjs`
+  materializes `process_graph.json` next to the page: a release's own copy from
+  its Zenodo record (the build fails without it), the staging graph on main. The toolbar opens the fetched
   `process_graph.json` in a new tab and enlarges the same builder instance in a
   dialog instead of mounting a second one. ModelBuilder appends a Font Awesome
   CDN stylesheet to its shadow root; the component replaces it with the
   vendored copy under `docs/public/vendor/fontawesome/`, so the page makes no
   third-party request.
 - `StacNavLink.vue` is the navbar `STAC` entry. It opens the generated catalog
-  of the version being viewed in the external STAC browser, reading
-  `theme.stacBases` from `docs/.vitepress/stac-bases.json` (written by
-  `prepare-docs.mjs`) and falling back to the staging `/main/stac/catalog.json`
-  for a version without an entry. The values are complete catalog URLs,
-  because a Zenodo release must use the API's CORS-enabled `/content` route.
-- `VersionBanner.vue` renders the notice above the `h1` of every page that is
-  not the current release: an outdated-version banner for an older `v*` tag and
-  a preview banner for a branch. It links to the same page in the latest
-  release, or to that release's home page when the page does not exist there.
-  `index.mjs` mounts it in VitePress's `doc-before` slot, which the home layout
-  does not render, so the banner never appears on the home page.
-- `VersionSwitcher` from `@viteplus/versions` is registered with them. The
-  plugin's own nav dropdown is disabled (`versionSwitcher: false`) because it
-  links each version's home page; this component keeps the current page and
-  swaps only the version segment. `installVersionFallback` handles refs that
-  have no site.
+  of the version in the external STAC browser, reading `theme.stacCatalog`
+  (from `docs/.vitepress/version.json`, written by `prepare-docs.mjs`). The
+  value is a complete catalog URL, because a Zenodo release must use the API's
+  CORS-enabled `/content` route. `ZenodoNavLink.vue` likewise links
+  `theme.zenodoRecord`.
+- `VersionSwitcher.vue` (navbar) and `VersionBanner.vue` (above the `h1` of
+  every page that is not the latest release: outdated on an older release,
+  preview on main) read `versions.json` from the site root at runtime through
+  `theme/versions.mjs`, so a frozen release still lists, and links to, the
+  releases published after it. Both open the same page in the other version,
+  or its home page when a `HEAD` request finds no such page there. `index.mjs`
+  mounts the banner in VitePress's `doc-before` slot, which the home layout
+  does not render, so it never appears on the home page.
+- Another version is another build, which the router of this one does not
+  know: `index.mjs` loads every link outside the build's base, e.g. from
+  `/main/` to `/v0.6/`, from the server instead of routing it in the page.
 - `::: tabs` / `== Tab` blocks come from `vitepress-plugin-tabs`, enabled in
   both `config.mjs` (Markdown plugin) and `index.mjs`
   (`enhanceAppWithTabs`). Use them when a page shows alternative ways to do one
@@ -500,8 +521,8 @@ hand. Components in `docs/.vitepress/theme/` are registered globally in
   workflow (run by hand, and by `publish-release` after the benchmark of a
   release) fails unless every model has its GeoTIFF, and commits `previews/<model>.{tif,json}` to the orphan
   `embedding-previews` branch, like the benchmark results, and
-  `prepare-docs.mjs` serves them under `/previews/` (or from
-  `DOCS_EMBEDDING_PREVIEWS_DIR`). The component reads them with `geotiff`,
+  `prepare-docs.mjs` serves them under `/fair-geo-fm/previews/`, shared by all
+  versions (or from `DOCS_EMBEDDING_PREVIEWS_DIR`). The component reads them with `geotiff`,
   stretches each band to its 2nd–98th percentile and warps the raster to Web
   Mercator with `proj4`. Without previews the map's card is left out.
 - `HomeMap.vue` is the fictional land-cover map behind the home page
@@ -550,7 +571,9 @@ benchmarks the models.
   archives named by `weights_archive` (currently the TerraMind ONNX encoder),
   caches them, and uploads them as the `model-weights` artifact; `publish-release`
   rebuilds the same archives from the released tag before uploading.
-- `publish-staging` deploys the documentation site to GitHub Pages. It is triggered by a
+- `publish-staging` deploys the documentation site to GitHub Pages: it builds
+  `main`, unpacks every release's frozen `site.tar.gz` and assembles the site
+  (see [Documentation site](#documentation-site)). It is triggered by a
   completed `build` run, refuses to publish unless that run was a successful
   push build, and takes the runtime archives from the build's artifact. It
   publishes the default branch's current head, so when a later push has moved
@@ -575,8 +598,9 @@ benchmarks the models.
   model whose example does not run blocks the upload. It can also be started
   by hand with `workflow_dispatch`; see
   [openEO credentials](#openeo-credentials-for-the-test-workflow).
-- `publish-release` uploads a release to Zenodo (below). It is triggered by a
-  published GitHub release.
+- `publish-release` uploads a release to Zenodo (below), then builds the
+  release's documentation once and attaches it to the GitHub release as
+  `site.tar.gz`. It is triggered by a published GitHub release.
 - `benchmark` scores every model's embeddings on one labeled task (see
   [Benchmarks](#benchmarks)). It runs by hand with `workflow_dispatch` and,
   for a published release, from `publish-release` after the smoke test; there

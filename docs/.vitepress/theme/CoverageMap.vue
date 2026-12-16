@@ -38,8 +38,10 @@
 // OpenStreetMap; cells without coverage stay transparent. Leaflet needs a
 // browser, so the map is created on mount.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { withBase } from "vitepress";
+import { useData } from "vitepress";
 import "leaflet/dist/leaflet.css";
+
+const { theme } = useData();
 
 const props = defineProps({
   model: { type: String, required: true },
@@ -180,7 +182,8 @@ onMounted(async () => {
   map.on("resize", fit);
   status.value = "Loading…";
   try {
-    const url = new URL(withBase(`/coverage/${props.model}.json`), window.location.href).href;
+    // Shared by every version at the site root, not below this version.
+    const url = new URL(`${theme.value.siteRoot}coverage/${props.model}.json`, window.location.href).href;
     const response = await fetch(url);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();

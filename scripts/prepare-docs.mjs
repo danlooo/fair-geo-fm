@@ -1,75 +1,63 @@
 #!/usr/bin/env node
-// Materialize the VitePress source tree for @viteplus/versions.
+// Materialize the VitePress sources of one version of the site.
+//
+// Every version is its own VitePress build (docs/.vitepress/config.mjs): main
+// on every deployment, and each release once, when it is published, after
+// which its output is never rebuilt. So this script only ever renders the
+// working tree, as the version named by DOCS_VERSION (default main); CI checks
+// out the commit or tag to build. scripts/assemble-site.mjs then combines the
+// builds into the site.
 //
 // The canonical pages stay where they belong in the repository (index.md.j2,
 // guide/, models/model.md.j2, benchmarks/index.md.j2, CONTRIBUTING.md). The
 // Benchmarks page is filled from the `benchmark-results` branch (see
-// loadBenchmarkRuns), the home page map from the `embedding-previews`
-// branch (see loadEmbeddingPreviews) and the model pages' coverage maps from
-// the `embedding-coverage` branch (see loadEmbeddingCoverage). The versioning plugin
-// expects one folder per version, so this script copies those pages into
+// loadBenchmarkRuns), the home page map from the `embedding-previews` branch
+// (see loadEmbeddingPreviews) and the model pages' coverage maps from the
+// `embedding-coverage` branch (see loadEmbeddingCoverage). Written:
 //
-//   docs/src/                 the current version (the newest v* tag)
-//   docs/archive/<ref>/       every other branch and v* tag
-//   docs/public/<ref>/        non-markdown process files served next to pages
-//   docs/public/main/runtimes/  built runtime archives for the default branch,
-//                             overwritten on every deployment
-//   docs/public/main/weights/  exported model archives (e.g. TerraMind ONNX)
-//   docs/public/main/models/  rendered process graphs for the default branch
-//   docs/public/logo.svg, false-color-fm.svg, alphaearth-false-color.png,
-//   openeo-graph.png, favicon.svg, favicon.ico, apple-touch-icon.png,
-//   nfdi4earth-logo.png        site mark, home-page image, icons and the
-//                             footer's NFDI4Earth logo, copied
-//                             from docs/.vitepress/theme/
-//   docs/public/previews/<model>.tif  first three principal components of
-//                             every model for the home page map, from the
-//                             embedding-previews branch
-//   docs/public/coverage/<model>.{json,png}  spatiotemporal coverage of every
-//                             frozen embedding product for its model page's
-//                             map, from the embedding-coverage branch
-//   docs/public/vendor/openeo/  openEO ModelBuilder web component, copied from
-//                             node_modules to render the graphs on model pages
-//   docs/public/vendor/fontawesome/  icons for the model builder's toolbar
+//   docs/src/                 the pages
+//   docs/public/              files served next to the pages, below the
+//                             version's base: model and benchmark files, the
+//                             site mark, images and icons (copied from
+//                             docs/.vitepress/theme/), the openEO ModelBuilder
+//                             web component and Font Awesome (docs/public/vendor/)
+//   docs/public/models/<model>/process_graph.json
+//                             main: the staging graphs; a release: its own
+//                             graphs, from its Zenodo record
+//   docs/public/{runtimes,weights,stac}/  main only: the staging archives and
+//                             catalog, overwritten on every deployment
+//   docs/.vitepress/site-root/  files every version reads from the site root:
+//                             previews/<model>.tif (home page map) and
+//                             coverage/<model>.{json,png} (model pages)
+//   docs/.vitepress/version.json  the version and its STAC catalog and Zenodo
+//                             record, for the VitePress config
 //
-// Model pages of released tags link to that tag's Zenodo version record (its
-// files, not the concept DOI); main and other branches link to the staging
-// /main/ process graphs, which this script serves.
-//
-// The current version is the newest v* tag, so the site root redirects to that
-// tag's URL (e.g. /v0.1/). Set DOCS_CURRENT_VERSION to override the name; the
-// chosen name is also written to docs/.vitepress/current-version.json for the
-// VitePress config. Set DOCS_CURRENT_REF to read the pages from a ref instead
-// of the working tree (CI sets both); without it, local builds use the working
-// tree so previewing edits works.
-//
-// Run `node scripts/prepare-docs.mjs` for the current version only, and
-// `node scripts/prepare-docs.mjs --archives` to also archive refs. Archives
-// are read from git, so the checkout must contain all branches and tags
-// (`actions/checkout` with fetch-depth: 0).
+// A release's pages link to its Zenodo version record, so a release is built
+// after its record is published. Its build fails rather than fall back to the
+// staging URLs or the concept DOI, which it would then publish for good. Set
+// DOCS_ZENODO_WAIT to the seconds to wait for the record to become searchable,
+// and DOCS_ALLOW_MISSING_RECORD=1 to preview a release without one.
 
 import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
 const repoRoot = resolve(process.cwd());
 const docsRoot = join(repoRoot, "docs");
 const sourcesDir = join(docsRoot, "src");
-const archiveDir = join(docsRoot, "archive");
-// VitePress copies docs/public as-is to the site root, so per-version process
-// files end up next to their pages.
+// VitePress copies docs/public as-is below the version's base, so model and
+// benchmark files end up next to their pages.
 const publicDir = join(docsRoot, "public");
+const siteRootDir = join(docsRoot, ".vitepress", "site-root");
 const themeDir = join(docsRoot, ".vitepress", "theme");
-const withArchives = process.argv.includes("--archives");
 
 function git(args) {
   return execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" }).trim();
@@ -87,17 +75,15 @@ function newestTag() {
   }
 }
 
-// Before the first release the default branch is the current version.
-const currentVersion =
-  process.env.DOCS_CURRENT_VERSION || newestTag() || "main";
-const currentRef = process.env.DOCS_CURRENT_REF || "";
+function isReleaseVersion(version) {
+  return /^v\d+(?:\.\d+)*$/.test(version ?? "");
+}
 
-// The VitePress config is a separate process, so hand it the chosen name.
-mkdirSync(join(docsRoot, ".vitepress"), { recursive: true });
-writeFileSync(
-  join(docsRoot, ".vitepress", "current-version.json"),
-  `${JSON.stringify({ version: currentVersion })}\n`,
-);
+// The version being built: main, or a release tag.
+const siteVersion = process.env.DOCS_VERSION || "main";
+if (siteVersion !== "main" && !isReleaseVersion(siteVersion)) {
+  throw new Error(`prepare-docs: DOCS_VERSION must be main or a v* tag, not ${siteVersion}`);
+}
 
 function warn(message) {
   console.warn(`prepare-docs: ${message}`);
@@ -109,30 +95,6 @@ function hasRef(ref) {
     return true;
   } catch {
     return false;
-  }
-}
-
-// Run fn against a temporary worktree of ref, then remove it. Cloning into a
-// worktree keeps the checkout (and its git index) untouched, so refs can be
-// read without switching the working tree.
-function withWorktree(ref, fn) {
-  const tempRoot = mkdtempSync(join(tmpdir(), "fair-geo-fm-docs-"));
-  const worktree = join(tempRoot, "repo");
-  try {
-    git(["worktree", "add", "--detach", "--force", worktree, ref]);
-    return fn(worktree);
-  } finally {
-    try {
-      git(["worktree", "remove", "--force", worktree]);
-    } catch {
-      rmSync(worktree, { recursive: true, force: true });
-    }
-    rmSync(tempRoot, { recursive: true, force: true });
-    try {
-      git(["worktree", "prune"]);
-    } catch {
-      // Nothing to prune.
-    }
   }
 }
 
@@ -149,10 +111,6 @@ function filesBelow(dir, base = dir) {
     }
   }
   return files;
-}
-
-function markdownFiles(dir) {
-  return filesBelow(dir).filter((file) => file.endsWith(".md"));
 }
 
 // Model pages are rendered from the shared models/model.md.j2 with the release
@@ -320,9 +278,8 @@ function renderModelsIndex(text, source, version) {
           "collections/fair-geo-fm-models/collection.json",
         ),
       ),
-      // For a VPButton, which adds the site base but, unlike a Markdown link,
-      // not the version prefix.
-      benchmarks_url: `/${version}/benchmarks/`,
+      // For a VPButton, which adds the base like a Markdown link.
+      benchmarks_url: "/benchmarks/",
     },
     source,
   );
@@ -338,7 +295,7 @@ function siteAssets(root) {
   const assets = new Map();
   // Each benchmark's committed labels, next to its page for the map
   // (BenchmarkMap.vue).
-  for (const bench of benchmarkConfigsIn(root)) {
+  for (const bench of benchmarkConfigs(root)) {
     if (!bench.id || !bench.labels) continue;
     const labels = join(root, "benchmarks", bench.id, bench.labels);
     if (existsSync(labels)) assets.set(join("benchmarks", bench.id, "labels.geojson"), labels);
@@ -360,9 +317,8 @@ function siteAssets(root) {
 //
 // They are build outputs (runtimes/<name>/requirements.txt zipped into
 // <name>/dependencies.zip by scripts/create-python-dependency-archive.py) and
-// are git-ignored, so they are never present in a ref worktree. CI downloads
-// the build job's dependency-archives artifact into the checkout before running
-// this script; read them from there.
+// are git-ignored. CI downloads the build job's dependency-archives artifact
+// into the checkout before running this script; read them from there.
 function runtimeAssets() {
   const assets = new Map();
   const runtimes = join(repoRoot, "runtimes");
@@ -377,29 +333,9 @@ function runtimeAssets() {
   return assets;
 }
 
-// Serve the archives at a fixed /main/ path, independent of the documentation
-// version, replacing them on every deployment: released versions are archived
-// elsewhere (Zenodo), so Pages only ever carries the latest default-branch
-// build. e.g. /fair-geo-fm/main/runtimes/py311-onnx.zip.
-function writeRuntimeAssets() {
-  const assets = runtimeAssets();
-  if (assets.size === 0) return;
-  // Copy rather than writeTree: docs/public/main may already hold the archived
-  // main branch's pages and model files, which writeTree would remove.
-  for (const [to, from] of assets) {
-    const target = join(publicDir, "main", to);
-    mkdirSync(dirname(target), { recursive: true });
-    cpSync(from, target);
-  }
-  console.log(
-    `prepare-docs: wrote ${assets.size} runtime archive(s) under docs/public/main`,
-  );
-}
-
 // Model archives published under weights/ (e.g. the TerraMind ONNX encoder).
-// They are exported by the build workflow and downloaded into the checkout, so
-// they are git-ignored like the runtime archives and never appear in a ref
-// worktree. Serve them at the fixed /main/ path next to the runtimes.
+// Exported by the build workflow and downloaded into the checkout, so they are
+// git-ignored like the runtime archives.
 function weightAssets() {
   const assets = new Map();
   const weights = join(repoRoot, "weights");
@@ -411,185 +347,71 @@ function weightAssets() {
   return assets;
 }
 
-function writeWeightAssets() {
-  const assets = weightAssets();
-  if (assets.size === 0) return;
-  for (const [to, from] of assets) {
-    const target = join(publicDir, "main", to);
+// Staging files of main, overwritten on every deployment: the runtime and
+// model archives, e.g. /fair-geo-fm/main/runtimes/py311-onnx.zip, and the
+// rendered process graphs, classifier processes, CITATION files and STAC
+// catalog. All are git-ignored build outputs that publish-staging renders or
+// downloads into the checkout. Releases publish theirs on Zenodo.
+function writeStagingFiles() {
+  const files = new Map([...runtimeAssets(), ...weightAssets()]);
+  const models = join(repoRoot, "models");
+  for (const entry of existsSync(models) ? readdirSync(models, { withFileTypes: true }) : []) {
+    if (!entry.isDirectory()) continue;
+    for (const name of ["process_graph.json", "CITATION.cff"]) {
+      const file = join(models, entry.name, name);
+      if (existsSync(file)) files.set(join("models", entry.name, name), file);
+    }
+  }
+  // Each benchmark's classifier process (scripts/build-benchmark-classifier.py),
+  // which the benchmark pages' usage examples reference (published_path in
+  // scripts/benchmark_classifier.py).
+  for (const bench of benchmarkConfigs(repoRoot)) {
+    const file = join(repoRoot, classifierPath(bench.id));
+    if (existsSync(file)) files.set(classifierPath(bench.id), file);
+  }
+  for (const [to, from] of files) {
+    const target = join(publicDir, to);
     mkdirSync(dirname(target), { recursive: true });
     cpSync(from, target);
   }
+  const stac = join(repoRoot, "stac");
+  if (existsSync(stac)) cpSync(stac, join(publicDir, "stac"), { recursive: true });
   console.log(
-    `prepare-docs: wrote ${assets.size} model archive(s) under docs/public/main`,
+    `prepare-docs: wrote ${files.size} staging file(s)` +
+      (existsSync(stac) ? " and the staging STAC catalog" : ""),
   );
 }
 
-// Rendered process graphs are git-ignored build outputs, so ref worktrees
-// never contain them. The publish-staging workflow renders the default branch's graphs
-// in the checkout; serve them at the fixed /main/ path that model pages link
-// to. Copy rather than writeTree, for the same reason as writeRuntimeAssets.
-function writeStagingProcessGraphs() {
-  const models = join(repoRoot, "models");
-  if (!existsSync(models)) return;
-  let count = 0;
-  for (const entry of readdirSync(models, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const graph = join(models, entry.name, "process_graph.json");
-    if (!existsSync(graph)) continue;
-    const target = join(
-      publicDir,
-      "main",
-      "models",
-      entry.name,
-      "process_graph.json",
-    );
-    mkdirSync(dirname(target), { recursive: true });
-    cpSync(graph, target);
-    count += 1;
+// A release's pages render the process graphs of its Zenodo record, the same
+// files its usage examples advertise: every model's graph and every
+// benchmark's classifier process, served next to the pages.
+async function writeReleaseProcessGraphs() {
+  const release = zenodoReleases.get(siteVersion);
+  if (!release) return;
+  const files = [];
+  for (const model of benchmarkModelIds(repoRoot)) {
+    files.push(`models/${model}/process_graph.json`);
   }
-  // Each benchmark's classifier process (scripts/build-benchmark-classifier.py),
-  // which the benchmark pages' usage examples reference; built and published
-  // at the same path (published_path in scripts/benchmark_classifier.py).
-  for (const bench of benchmarkConfigsIn(repoRoot)) {
-    const classifier = join(repoRoot, classifierPath(bench.id));
-    if (!existsSync(classifier)) continue;
-    const target = join(publicDir, "main", classifierPath(bench.id));
-    mkdirSync(dirname(target), { recursive: true });
-    cpSync(classifier, target);
-    count += 1;
-  }
-  if (count > 0) {
-    console.log(
-      `prepare-docs: wrote ${count} staging process graph(s) under docs/public/main`,
-    );
-  }
-}
-
-// Model pages fetch process_graph.json relative to the page, but the graph is a
-// git-ignored build output, so a ref worktree never contains one and only the
-// default branch is rendered above. Serve the file next to every version,
-// otherwise a released tag's page requests a graph that was never published
-// (e.g. /v0.2/models/tessera_v2/process_graph.json -> 404). A release has its
-// own immutable graph in its Zenodo record, the same URL its usage examples
-// advertise; branches and unresolved releases fall back to the staging graph.
-async function writeVersionProcessGraphs() {
-  const versions = readdirSync(publicDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name !== "main")
-    .map((entry) => entry.name);
-
-  let downloaded = 0;
-  let copied = 0;
-  let missing = 0;
-
-  for (const version of versions) {
-    const versionModels = join(publicDir, version, "models");
-    if (!existsSync(versionModels)) continue;
-    for (const entry of readdirSync(versionModels, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const model = entry.name;
-      const dir = join(versionModels, model);
-      // Only models with a page: the copy carries its config.json next to the
-      // generated page's process_graph.json.
-      if (!existsSync(join(dir, "config.json"))) continue;
-      const target = join(dir, "process_graph.json");
-      if (existsSync(target)) continue;
-
-      const release = zenodoReleases.get(version);
-      if (release) {
-        try {
-          const url = `${release.filesBase}/models/${model}/process_graph.json`;
-          const response = await fetch(url, {
-            headers: {
-              "User-Agent":
-                "fair-geo-fm-docs/1.0 (+https://danlooo.github.io/fair-geo-fm/)",
-            },
-            signal: AbortSignal.timeout(15000),
-          });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const text = await response.text();
-          // A malformed download would only replace the 404 with a page that
-          // cannot render, so validate before writing.
-          JSON.parse(text);
-          writeFileSync(target, text);
-          downloaded += 1;
-          continue;
-        } catch (error) {
-          warn(
-            `${version}/${model}: could not download the release process graph ` +
-              `(${error.message}); using the staging graph`,
-          );
-        }
-      }
-
-      const staging = join(
-        publicDir,
-        "main",
-        "models",
-        model,
-        "process_graph.json",
-      );
-      if (existsSync(staging)) {
-        cpSync(staging, target);
-        copied += 1;
-      } else {
-        warn(
-          `${version}/${model}: no process graph available; its page will not ` +
-            "render one",
-        );
-        missing += 1;
-      }
+  for (const bench of benchmarkConfigs(repoRoot)) files.push(classifierPath(bench.id));
+  for (const file of files) {
+    const url = `${release.filesBase}/${file}`;
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": "fair-geo-fm-docs/1.0 (+https://danlooo.github.io/fair-geo-fm/)",
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) {
+      throw new Error(`prepare-docs: ${url}: HTTP ${response.status}`);
     }
-  }
-
-  // The benchmark pages render the classifier process next to themselves, like
-  // a model page renders its graph: a release's own copy from Zenodo,
-  // otherwise the staging copy. main already has it (writeStagingProcessGraphs).
-  const classifiers = versions.flatMap((version) =>
-    [...(benchmarkGraphModels.get(version)?.keys() ?? [])].map((id) => [version, id]),
-  );
-  for (const [version, id] of classifiers) {
-    const target = join(publicDir, version, classifierPath(id));
-    if (existsSync(target)) continue;
+    const text = await response.text();
+    // A malformed download would publish a page that cannot render its graph.
+    JSON.parse(text);
+    const target = join(publicDir, file);
     mkdirSync(dirname(target), { recursive: true });
-    const release = zenodoReleases.get(version);
-    if (release) {
-      try {
-        const url = `${release.filesBase}/${classifierPath(id)}`;
-        const response = await fetch(url, {
-          headers: {
-            "User-Agent":
-              "fair-geo-fm-docs/1.0 (+https://danlooo.github.io/fair-geo-fm/)",
-          },
-          signal: AbortSignal.timeout(15000),
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const text = await response.text();
-        JSON.parse(text);
-        writeFileSync(target, text);
-        downloaded += 1;
-        continue;
-      } catch (error) {
-        warn(
-          `${version}/benchmarks/${id}: could not download the release classifier ` +
-            `(${error.message}); using the staging copy`,
-        );
-      }
-    }
-    const staging = join(publicDir, "main", classifierPath(id));
-    if (existsSync(staging)) {
-      cpSync(staging, target);
-      copied += 1;
-    } else {
-      warn(`${version}/benchmarks/${id}: no classifier process available; its graphs will not render`);
-      missing += 1;
-    }
+    writeFileSync(target, text);
   }
-
-  console.log(
-    `prepare-docs: wrote ${downloaded} release and ${copied} staging process ` +
-      `graph(s) next to versioned model pages` +
-      (missing > 0 ? `; ${missing} missing` : ""),
-  );
+  console.log(`prepare-docs: wrote ${files.length} process graph(s) from the Zenodo record`);
 }
 
 // Model pages render their process graph with the openEO ModelBuilder web
@@ -680,93 +502,11 @@ function writeThemeAssets() {
   console.log(`prepare-docs: wrote ${files.join(", ")}`);
 }
 
-// The STAC catalog is generated by scripts/build-stac.py into ``stac/`` (a
-// git-ignored build output), so ref worktrees never contain one. Like the
-// process graphs, the staging catalog is served at the fixed /main/ path and
-// replaced on every deployment; released catalogs live in the Zenodo record.
-// Rendered CITATION.cff files (scripts/build-citation.py) are git-ignored like
-// the process graphs, so serve the checkout's copies at the fixed /main/ path:
-// /main/models/<model>/CITATION.cff. Releases publish theirs on Zenodo and as
-// GitHub release assets instead.
-function writeStagingCitations() {
-  const models = join(repoRoot, "models");
-  if (!existsSync(models)) return;
-  let count = 0;
-  for (const entry of readdirSync(models, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const source = join(models, entry.name, "CITATION.cff");
-    if (!existsSync(source)) continue;
-    const target = join(publicDir, "main", "models", entry.name, "CITATION.cff");
-    mkdirSync(dirname(target), { recursive: true });
-    cpSync(source, target);
-    count += 1;
-  }
-  if (count > 0) {
-    console.log(
-      `prepare-docs: wrote ${count} staging CITATION.cff file(s) under docs/public/main`,
-    );
-  }
-}
-
-function writeStagingStac() {
-  const source = join(repoRoot, "stac");
-  if (!existsSync(source)) return;
-  const target = join(publicDir, "main", "stac");
-  mkdirSync(dirname(target), { recursive: true });
-  rmSync(target, { recursive: true, force: true });
-  cpSync(source, target, { recursive: true });
-  console.log("prepare-docs: wrote the staging STAC catalog under docs/public/main/stac");
-}
-
-// Public origin of the documentation site. VitePress serves every version
-// under /fair-geo-fm/<version>/, while process graphs are only rebuilt under
-// /main/ on every deployment.
+// Public origin of the documentation site. Every version is served under
+// <siteBaseUrl>/<version>/.
 const siteBaseUrl = (
   process.env.DOCS_SITE_BASE_URL || "https://danlooo.github.io/fair-geo-fm"
 ).replace(/\/+$/, "");
-
-// Unversioned URLs open the newest release, just like the site root: the
-// versioning plugin redirects only "/" and locale roots, so write a tiny page
-// for every route the current version publishes, e.g.
-// /fair-geo-fm/models/tessera_v2/ -> /fair-geo-fm/<currentVersion>/models/tessera_v2/.
-// VitePress copies docs/public to the site root, so these work on the deployed
-// site and in local preview.
-function redirectPage(target) {
-  const href = target.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
-  return `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <title>Redirecting to the latest release</title>
-    <link rel="canonical" href="${href}">
-    <script>location.replace(${JSON.stringify(target)} + location.search + location.hash)</script>
-    <meta http-equiv="refresh" content="0; url=${href}">
-  </head>
-  <body>
-    <p>Redirecting to the <a href="${href}">latest release</a>.</p>
-  </body>
-</html>
-`;
-}
-
-function writeUnversionedRedirects() {
-  const basePath = new URL(siteBaseUrl).pathname.replace(/\/+$/, "");
-  let count = 0;
-  for (const page of markdownFiles(sourcesDir)) {
-    if (page === "index.md") continue;
-    const route = page.endsWith("/index.md")
-      ? page.slice(0, -"index.md".length)
-      : page.replace(/\.md$/, ".html");
-    const target = `${basePath}/${currentVersion}/${route}`;
-    const file = route.endsWith("/")
-      ? join(publicDir, route, "index.html")
-      : join(publicDir, route);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, redirectPage(target));
-    count += 1;
-  }
-  console.log(`prepare-docs: wrote ${count} unversioned redirect(s)`);
-}
 
 // Released tags are archived on Zenodo as versions of one concept record.
 // Kept in sync with CONCEPT_DOI in scripts/process_graphs.py and
@@ -782,63 +522,86 @@ const zenodoSiteUrl = zenodoApiUrl.replace(/\/api$/, "");
 // Tag -> public file base of its Zenodo version, e.g.
 // v0.1.0 -> https://zenodo.org/records/24275708/files, plus the API file base
 // used for CORS-enabled STAC links and that version's DOI for the model page
-// header. One unauthenticated request; a failure degrades to
-// the staging /main base and the concept DOI instead of breaking the docs
-// build. ``all_versions=true`` is required: without it the search endpoint only
-// returns the latest version of the concept record.
-async function fetchZenodoReleases() {
+// header. ``all_versions=true`` is required: without it the search endpoint
+// only returns the latest version of the concept record.
+async function searchZenodoReleases() {
   const releases = new Map();
   const query = `parent.id:${zenodoConceptId}`;
-  try {
-    const response = await fetch(
-      `${zenodoApiUrl}/records?q=${encodeURIComponent(query)}` +
-        "&size=25&all_versions=true",
-      {
-        headers: {
-          Accept: "application/json",
-          // Zenodo rejects requests without a descriptive User-Agent.
-          "User-Agent":
-            "fair-geo-fm-docs/1.0 (+https://danlooo.github.io/fair-geo-fm/)",
-        },
-        signal: AbortSignal.timeout(10000),
+  const response = await fetch(
+    `${zenodoApiUrl}/records?q=${encodeURIComponent(query)}` + "&size=25&all_versions=true",
+    {
+      headers: {
+        Accept: "application/json",
+        // Zenodo rejects requests without a descriptive User-Agent.
+        "User-Agent": "fair-geo-fm-docs/1.0 (+https://danlooo.github.io/fair-geo-fm/)",
       },
-    );
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body = await response.json();
-    for (const hit of body?.hits?.hits ?? []) {
-      const version = hit?.metadata?.version;
-      if (typeof version === "string" && version) {
-        releases.set(version, {
-          filesBase: `${zenodoSiteUrl}/records/${hit.id}/files`,
-          // Same files, but the API route sends CORS headers, so browser-based
-          // readers can fetch STAC documents from it; see stacDocumentUrl.
-          apiFilesBase: `${zenodoApiUrl}/records/${hit.id}/files`,
-          recordUrl: `${zenodoSiteUrl}/records/${hit.id}`,
-          doi: typeof hit.doi === "string" ? hit.doi : "",
-        });
-      }
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = await response.json();
+  for (const hit of body?.hits?.hits ?? []) {
+    const version = hit?.metadata?.version;
+    if (typeof version === "string" && version) {
+      releases.set(version, {
+        filesBase: `${zenodoSiteUrl}/records/${hit.id}/files`,
+        // Same files, but the API route sends CORS headers, so browser-based
+        // readers can fetch STAC documents from it; see stacDocumentUrl.
+        apiFilesBase: `${zenodoApiUrl}/records/${hit.id}/files`,
+        recordUrl: `${zenodoSiteUrl}/records/${hit.id}`,
+        doi: typeof hit.doi === "string" ? hit.doi : "",
+      });
     }
-    console.log(`prepare-docs: resolved ${releases.size} Zenodo release(s)`);
-  } catch (error) {
-    warn(
-      `could not resolve Zenodo releases (${error.message}); ` +
-        "tagged versions link to the staging base and the concept DOI",
-    );
   }
   return releases;
 }
 
+// The releases' Zenodo records. main only links the newest release's DOI, so
+// a failed lookup degrades to the concept DOI there. A release is frozen once
+// built, so its build waits up to DOCS_ZENODO_WAIT seconds for its own record
+// (a just-published record takes a while to become searchable) and then fails.
+async function fetchZenodoReleases() {
+  const strict =
+    isReleaseVersion(siteVersion) && process.env.DOCS_ALLOW_MISSING_RECORD !== "1";
+  const deadline = Date.now() + Number(process.env.DOCS_ZENODO_WAIT || 0) * 1000;
+  for (;;) {
+    let problem;
+    try {
+      const releases = await searchZenodoReleases();
+      if (!isReleaseVersion(siteVersion) || releases.has(siteVersion)) {
+        console.log(`prepare-docs: resolved ${releases.size} Zenodo release(s)`);
+        return releases;
+      }
+      problem = `no Zenodo record for ${siteVersion}`;
+      if (!strict) {
+        warn(`${problem}; its pages link to the staging files and the concept DOI`);
+        return releases;
+      }
+    } catch (error) {
+      problem = `could not resolve Zenodo releases (${error.message})`;
+      if (!strict) {
+        warn(`${problem}; the pages link to the staging files and the concept DOI`);
+        return new Map();
+      }
+    }
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `prepare-docs: ${problem}. A release links its record for good, so it is ` +
+          "built after the record is published (DOCS_ALLOW_MISSING_RECORD=1 previews it without).",
+      );
+    }
+    warn(`${problem}; retrying in 30 s`);
+    await new Promise((done) => setTimeout(done, 30000));
+  }
+}
+
 // The variables a model README template can use, mirroring the ones in
-// scripts/process_graphs.py. Released tags link to their immutable Zenodo
-// files; main and branches link to the staging graphs rebuilt under /main.
-// The documentation page itself is always versioned. ``release`` is true for
-// v* tags and false for branches, so archived templates that gate development
-// notices on it still render; the current template relies on the site-wide
-// banner in docs/.vitepress/theme/VersionBanner.vue instead.
-// ``release_version`` / ``release_url`` / ``doi`` describe the release the page
-// advertises: a tag page links itself, a branch page (main) links the newest
-// release, the same one the site root redirects to. Only a release has a DOI,
-// so ``doi`` stays empty on a branch page and the template omits that link.
+// scripts/process_graphs.py. A release links its immutable Zenodo files; main
+// links the staging files under /main. The documentation page itself is
+// always versioned. ``release_version`` / ``release_url`` / ``doi`` describe
+// the release the page advertises: a release links itself, main the newest
+// release, the one the site root redirects to. Only a release has a DOI, so
+// ``doi`` stays empty on main and the template omits that link.
 // External STAC browser. Its /external/ route takes the target URL without the
 // scheme, e.g. /external/danlooo.github.io/fair-geo-fm/main/stac/...; wrapping
 // the Item lets readers browse it instead of downloading raw JSON.
@@ -859,7 +622,6 @@ function modelTemplateValues(version, model, stacItemId = model) {
   return {
     base_url: filesBaseUrl,
     model,
-    release: isRelease,
     // The VitePress page embeds the interactive process graph; the README
     // rendered by scripts/process_graphs.py cannot, so it leaves it out.
     site: true,
@@ -967,11 +729,11 @@ function renderModelTemplate(text, version, model, source, config, stac, benchma
   )
     .filter((parameter) => parameter?.required)
     .map((parameter) => {
-      // Archived refs may predate `example` (and use an older template that
-      // does not read it). Leave the derived fields absent there; a template
-      // that references them then fails on the unknown variable instead of
-      // this renderer rejecting an otherwise publishable tag.
-      if (!("example" in parameter)) return { ...parameter };
+      if (!("example" in parameter)) {
+        throw new Error(
+          `prepare-docs: ${model}: required parameter ${parameter.name} has no example`,
+        );
+      }
       return {
         ...parameter,
         example_json: exampleJson(parameter.example),
@@ -1195,14 +957,14 @@ function loadEmbeddingPreviews() {
 // Previews are not versioned: every version's home page loads them from the
 // site root, and offers the models that version has, plus the baseline.
 function writeEmbeddingPreviews() {
-  const target = join(publicDir, "previews");
+  const target = join(siteRootDir, "previews");
   rmSync(target, { recursive: true, force: true });
   if (allEmbeddingPreviews.length === 0) return;
   mkdirSync(target, { recursive: true });
   for (const { meta, tif } of allEmbeddingPreviews) {
     writeFileSync(join(target, `${meta.model}.tif`), tif);
   }
-  console.log(`prepare-docs: wrote ${allEmbeddingPreviews.length} embedding preview(s) under docs/public/previews`);
+  console.log(`prepare-docs: wrote ${allEmbeddingPreviews.length} embedding preview(s) under ${relative(repoRoot, target)}`);
 }
 
 // The coverage map of a frozen embedding product's model page
@@ -1270,7 +1032,7 @@ function loadEmbeddingCoverage() {
 // Coverage is not versioned: it describes the external product as it is now,
 // so every version's model page loads it from the site root.
 function writeEmbeddingCoverage() {
-  const target = join(publicDir, "coverage");
+  const target = join(siteRootDir, "coverage");
   rmSync(target, { recursive: true, force: true });
   if (allEmbeddingCoverage.length === 0) return;
   mkdirSync(target, { recursive: true });
@@ -1278,7 +1040,7 @@ function writeEmbeddingCoverage() {
     writeFileSync(join(target, `${meta.model}.json`), `${JSON.stringify(meta, null, 2)}\n`);
     writeFileSync(join(target, `${meta.model}.png`), png);
   }
-  console.log(`prepare-docs: wrote ${allEmbeddingCoverage.length} coverage map(s) under docs/public/coverage`);
+  console.log(`prepare-docs: wrote ${allEmbeddingCoverage.length} coverage map(s) under ${relative(repoRoot, target)}`);
 }
 
 function embeddingPreviews(root) {
@@ -1291,7 +1053,8 @@ function embeddingPreviews(root) {
       id: meta.model,
       name: meta.name,
       kind: meta.kind ?? "model",
-      url: `/previews/${meta.model}.tif`,
+      // Below the site root (EmbeddingMap.vue).
+      url: `previews/${meta.model}.tif`,
       extent: meta.spatial_extent,
       explained_variance: meta.explained_variance ?? null,
     }));
@@ -1366,10 +1129,6 @@ function runLink(run) {
 
 const repositoryUrl = "https://github.com/danlooo/fair-geo-fm";
 
-function isReleaseVersion(version) {
-  return /^v\d+(?:\.\d+)*$/.test(version ?? "");
-}
-
 // Runs written before the trigger was recorded were all started by hand.
 function runTrigger(run) {
   return run.run?.trigger === "release" ? "release" : "manual";
@@ -1377,11 +1136,8 @@ function runTrigger(run) {
 
 // The benchmarks a version documents, each with its own pages under
 // /benchmarks/<id>/: every directory benchmarks/<id>/ with a config.json.
-// The directory name is the benchmark's id (older refs also wrote it into
-// config.json, always equal to the name). Refs from before that layout had a
-// single benchmarks/config.json, which carries its own id; refs without any
-// use the working tree's benchmarks.
-function benchmarkConfigsIn(root) {
+// The directory name is the benchmark's id.
+function benchmarkConfigs(root) {
   const directory = join(root, "benchmarks");
   if (!existsSync(directory)) return [];
   const configs = readdirSync(directory, { withFileTypes: true })
@@ -1390,24 +1146,11 @@ function benchmarkConfigsIn(root) {
     .filter(({ file }) => existsSync(file))
     .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))
     .map(({ id, file }) => ({ ...JSON.parse(readFileSync(file, "utf8")), id }));
-  const legacy = join(directory, "config.json");
-  if (configs.length === 0 && existsSync(legacy)) {
-    configs.push(JSON.parse(readFileSync(legacy, "utf8")));
-  }
   return configs;
 }
 
-function benchmarkConfigs(root) {
-  const configs = benchmarkConfigsIn(root);
-  return configs.length > 0 ? configs : benchmarkConfigsIn(repoRoot);
-}
-
-// A benchmark page template of the ref, or the working tree's for refs from
-// before it (the navbar links every version to its Benchmarks page).
 function benchmarkTemplate(root, name) {
-  return [root, repoRoot]
-    .map((base) => join(base, "benchmarks", name))
-    .find((path) => existsSync(path));
+  return join(root, "benchmarks", name);
 }
 
 // Runs written before results recorded the benchmark's id all belong to the
@@ -1417,9 +1160,8 @@ function runBenchmarkId(run) {
 }
 
 // Which run of a benchmark a version's pages show. A manual run is a
-// development result: it appears on main (and on the page of the branch it ran
-// on), never on a release. A release tag shows only the run its own release
-// triggered.
+// development result: it appears on main, never on a release. A release shows
+// only the run its own release triggered.
 // A benchmark's runs are those recorded under its id or under one of its
 // `former_ids` (a renamed benchmark keeps its earlier runs).
 function benchmarkRunsFor(version, bench) {
@@ -1436,12 +1178,8 @@ function benchmarkRunsFor(version, bench) {
         "runs are shown on the development version (`main`).",
     };
   }
-  const runs =
-    version === "main"
-      ? benchmarkRuns
-      : benchmarkRuns.filter((run) => run.run.ref === version);
   return {
-    latest: runs[0],
+    latest: benchmarkRuns[0],
     empty:
       "No benchmark run has been published yet. Start the `benchmark` " +
       "workflow from the repository's Actions tab, or publish a release.",
@@ -1765,23 +1503,10 @@ function classifierPath(id) {
   return `benchmarks/${id}/process_graph.json`;
 }
 
-// Per version and benchmark, the models whose classification graph their page
-// shows, with the embedding node's namespace and arguments. Such a version
-// also gets the classifier process next to its benchmark pages (see
-// writeVersionProcessGraphs and writeBenchmarkGraphs).
+// Per benchmark, the models whose classification graph their page shows, with
+// the embedding node's namespace and arguments (see writeBenchmarkGraphs).
 const benchmarkGraphModels = new Map();
 const benchmarkModelCache = new Map();
-
-// A ref publishes the classifier process (and so has model pages under each
-// benchmark) only from the commit that added it on.
-function hasBenchmarkClassifier(root) {
-  return (
-    benchmarkConfigsIn(root).length > 0 &&
-    ["usage.md.j2", "process_graph.json.j2"].every((name) =>
-      existsSync(join(root, "benchmarks", name)),
-    )
-  );
-}
 
 function benchmarkModelIds(root) {
   const models = join(root, "models");
@@ -1799,25 +1524,22 @@ function benchmarkModelIds(root) {
 
 // Every model of a benchmark's model pages, with its "Run the classifier" tabs
 // rendered from benchmarks/usage.md.j2 (mirrors render_usage in
-// scripts/benchmark_classifier.py, which test-models.py runs). Empty for refs
-// without the classifier.
+// scripts/benchmark_classifier.py, which test-models.py runs).
 function benchmarkModelEntries(root, version, bench) {
   const key = `${root}\0${version}\0${bench.id}`;
   if (benchmarkModelCache.has(key)) return benchmarkModelCache.get(key);
-  let entries = [];
-  if (hasBenchmarkClassifier(root)) {
-    const template = join(root, "benchmarks", "usage.md.j2");
-    const text = readFileSync(template, "utf8");
-    const overrides = {
-      spatial_extent: bench.spatial_extent,
-      temporal_extent: bench.temporal_extent,
-      projection: bench.projection,
-    };
-    // Models the benchmark skips (skip_models) have no page there.
-    const skipped = bench.skip_models ?? {};
-    entries = benchmarkModelIds(root)
-      .filter((model) => !skipped[model])
-      .map((model) => {
+  const template = join(root, "benchmarks", "usage.md.j2");
+  const text = readFileSync(template, "utf8");
+  const overrides = {
+    spatial_extent: bench.spatial_extent,
+    temporal_extent: bench.temporal_extent,
+    projection: bench.projection,
+  };
+  // Models the benchmark skips (skip_models) have no page there.
+  const skipped = bench.skip_models ?? {};
+  const entries = benchmarkModelIds(root)
+    .filter((model) => !skipped[model])
+    .map((model) => {
       const config = modelConfig(join(root, "models", model));
       const required = (config.parameters ?? [])
         .filter((parameter) => parameter?.required)
@@ -1863,11 +1585,8 @@ function benchmarkModelEntries(root, version, bench) {
         },
       };
     });
-  }
   if (entries.length > 0) {
-    const graphs = benchmarkGraphModels.get(version) ?? new Map();
-    graphs.set(bench.id, entries.map((entry) => entry.graph));
-    benchmarkGraphModels.set(version, graphs);
+    benchmarkGraphModels.set(bench.id, entries.map((entry) => entry.graph));
   }
   benchmarkModelCache.set(key, entries);
   return entries;
@@ -1905,9 +1624,8 @@ function benchmarkValues(bench, version, sourceLink, include) {
     name: prose(bench.name ?? bench.id),
     description: prose(bench.description),
     page: `/benchmarks/${bench.id}/`,
-    // The page for a VPButton, which adds the site base but, unlike a
-    // Markdown link, not the version prefix.
-    page_button: `/${version}/benchmarks/${bench.id}/`,
+    // The same page for a VPButton, which adds the base like a Markdown link.
+    page_button: `/benchmarks/${bench.id}/`,
     // The type's badge and the wording that depends on it.
     type: benchmarkType(bench),
     type_name: BENCHMARK_TYPES[benchmarkType(bench)].name,
@@ -2193,15 +1911,11 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
         id: model,
         name: entry.name,
         page: modelPage(model) ?? "",
-        // As benchmark.page_button: a VPButton gets no version prefix.
-        page_button: modelPage(model) ? `/${version}${modelPage(model)}` : "",
+        page_button: modelPage(model) ?? "",
         usage: entry.usage,
       },
       run: benchmarkRun(root, values),
       results: results(values),
-      // No longer on the model's page, but older versions' templates
-      // (archived refs, rendered by this script) still include it.
-      methods: methods(values),
     },
     from,
   );
@@ -2249,42 +1963,37 @@ function benchmarkGraph(classifier, entry) {
   return { process_graph: nodes };
 }
 
-// Write <version>/benchmarks/<id>/<model>/process_graph.json for every model
-// page of a benchmark, from the classifier process served for that version
-// (writeStagingProcessGraphs, writeVersionProcessGraphs), and the classifier's
-// UDF as <version>/benchmarks/<id>/classifier-udf.py.
+// Write benchmarks/<id>/<model>/process_graph.json for every model page of a
+// benchmark, from the classifier process served next to it (writeStagingFiles,
+// writeReleaseProcessGraphs), and the classifier's UDF as
+// benchmarks/<id>/classifier-udf.py.
 function writeBenchmarkGraphs() {
   let count = 0;
-  for (const [version, benchmarks] of benchmarkGraphModels) {
-    for (const [id, entries] of benchmarks) {
-      const directory = join(publicDir, version, "benchmarks", id);
-      const classifierFile = join(publicDir, version, classifierPath(id));
-      if (!existsSync(classifierFile)) {
-        warn(`${version}/benchmarks/${id}: no classifier process; the model pages show no graph`);
-        continue;
-      }
-      const classifier = JSON.parse(readFileSync(classifierFile, "utf8"));
-      // The classifier's UDF as a plain Python file, for readers who want the
-      // central step of the benchmark without digging it out of the JSON.
-      // Taken from the version's own classifier process, so it is the code
-      // that runs.
-      const udf = Object.values(classifier.process_graph ?? {})
-        .flatMap((node) => Object.values(node.arguments?.process?.process_graph ?? {}))
-        .find((node) => node.process_id === "run_udf")?.arguments?.udf;
-      if (typeof udf === "string") {
-        writeFileSync(join(directory, "classifier-udf.py"), udf);
-      } else {
-        warn(`${version}/benchmarks/${id}: the classifier process has no run_udf code`);
-      }
-      for (const entry of entries) {
-        const target = join(directory, entry.model, "process_graph.json");
-        mkdirSync(dirname(target), { recursive: true });
-        writeFileSync(
-          target,
-          `${JSON.stringify(benchmarkGraph(classifier, entry), null, 2)}\n`,
-        );
-        count += 1;
-      }
+  for (const [id, entries] of benchmarkGraphModels) {
+    const directory = join(publicDir, "benchmarks", id);
+    const classifierFile = join(publicDir, classifierPath(id));
+    if (!existsSync(classifierFile)) {
+      warn(`benchmarks/${id}: no classifier process; the model pages show no graph`);
+      continue;
+    }
+    const classifier = JSON.parse(readFileSync(classifierFile, "utf8"));
+    // The classifier's UDF as a plain Python file, for readers who want the
+    // central step of the benchmark without digging it out of the JSON.
+    // Taken from the version's own classifier process, so it is the code
+    // that runs.
+    const udf = Object.values(classifier.process_graph ?? {})
+      .flatMap((node) => Object.values(node.arguments?.process?.process_graph ?? {}))
+      .find((node) => node.process_id === "run_udf")?.arguments?.udf;
+    if (typeof udf === "string") {
+      writeFileSync(join(directory, "classifier-udf.py"), udf);
+    } else {
+      warn(`benchmarks/${id}: the classifier process has no run_udf code`);
+    }
+    for (const entry of entries) {
+      const target = join(directory, entry.model, "process_graph.json");
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, `${JSON.stringify(benchmarkGraph(classifier, entry), null, 2)}\n`);
+      count += 1;
     }
   }
   console.log(`prepare-docs: wrote ${count} benchmark classification graph(s)`);
@@ -2300,9 +2009,7 @@ function sitePages(root, version) {
     if (existsSync(file)) pages.set(to, file);
   };
 
-  // The home page is a template (for the overview chart) from the ref that
-  // shows the chart there on, plain Markdown before.
-  add("index.md", "index.md");
+  // The home page is a template, for the overview chart.
   add("index.md.j2", "index.md");
   // Guide pages are Markdown, or templates (.md.j2) for the overview chart.
   for (const file of filesBelow(join(root, "guide"))) {
@@ -2326,24 +2033,16 @@ function sitePages(root, version) {
 
   add("CONTRIBUTING.md", "contributing.md");
 
-  // The navbar links every version to its Benchmarks page, so refs that
-  // predate the pages get the working tree's templates (benchmarkTemplate).
-  // Each benchmark has a page with its methods, and, from the ref that
-  // publishes the classifier on, one page per model that shows the model's
-  // results and how to run the classifier with it.
-  const overview = benchmarkTemplate(root, "index.md.j2");
-  const benchmarkPage = benchmarkTemplate(root, "benchmark.md.j2");
-  const modelPage = benchmarkTemplate(root, "model.md.j2");
-  if (overview && benchmarkPage && modelPage) {
-    pages.set("benchmarks/index.md", overview);
-    const modelIds = hasBenchmarkClassifier(root) ? benchmarkModelIds(root) : [];
-    for (const bench of benchmarkConfigs(root)) {
-      pages.set(`benchmarks/${bench.id}/index.md`, benchmarkPage);
-      // A model the benchmark skips (skip_models in its config.json) gets
-      // no page: it has no results there.
-      for (const model of modelIds.filter((id) => !(bench.skip_models ?? {})[id])) {
-        pages.set(`benchmarks/${bench.id}/${model}/index.md`, modelPage);
-      }
+  // Each benchmark has a page with its methods, and one page per model that
+  // shows the model's results and how to run the classifier with it.
+  pages.set("benchmarks/index.md", benchmarkTemplate(root, "index.md.j2"));
+  const modelIds = benchmarkModelIds(root);
+  for (const bench of benchmarkConfigs(root)) {
+    pages.set(`benchmarks/${bench.id}/index.md`, benchmarkTemplate(root, "benchmark.md.j2"));
+    // A model the benchmark skips (skip_models in its config.json) gets no
+    // page: it has no results there.
+    for (const model of modelIds.filter((id) => !(bench.skip_models ?? {})[id])) {
+      pages.set(`benchmarks/${bench.id}/${model}/index.md`, benchmarkTemplate(root, "model.md.j2"));
     }
   }
   return pages;
@@ -2390,203 +2089,45 @@ function writeTree(root, pages, destination, version) {
   }
 }
 
-// Branch and tag names are URL segments, so flatten them to a single segment.
-function versionName(ref) {
-  return ref.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-}
-
-function refsToArchive() {
-  const refs = new Map();
-
-  const branches = git([
-    "for-each-ref",
-    "--format=%(refname:lstrip=3)",
-    "refs/remotes/origin",
-  ])
-    .split("\n")
-    .filter((name) => name && name !== "HEAD");
-  for (const name of branches) {
-    // The results, previews and coverage branches hold data for the site, not a site.
-    if (name === benchmarkBranch || name === previewsBranch || name === coverageBranch) continue;
-    if (name !== currentVersion) refs.set(name, `origin/${name}`);
-  }
-
-  for (const name of git([
-    "for-each-ref",
-    "--format=%(refname:short)",
-    "refs/tags",
-  ])
-    .split("\n")
-    .filter(Boolean)) {
-    // Only release tags are documentation versions; other tags (if any) are
-    // not published as site versions.
-    if (!name.startsWith("v")) continue;
-    // A branch and a tag with the same name are one version; the branch wins.
-    if (name !== currentVersion && !refs.has(name)) refs.set(name, name);
-  }
-
-  return [...refs.entries()].map(([name, ref]) => ({ name, ref }));
-}
-
-// A full archive run replaces the whole public tree, dropping versions of
-// deleted refs as well as the current version's files.
-if (withArchives) rmSync(publicDir, { recursive: true, force: true });
-
-function writeCurrentVersion(root) {
-  writeTree(root, sitePages(root, currentVersion), sourcesDir, currentVersion);
-  writeTree(root, siteAssets(root), join(publicDir, currentVersion), currentVersion);
-}
-
-// Local dev runs without `--archives`, so docs/archive can be stale (or absent).
-// Write the working tree to the staging /main/ path as well, so the URL
-// advertised as "docs dev" previews uncommitted changes instead of an old
-// origin/main snapshot. A full `--archives` build uses the real ref instead.
-function writeWorkingTreePreview() {
-  if (currentVersion === "main") return;
-  writeTree(repoRoot, sitePages(repoRoot, "main"), join(archiveDir, "main"), "main");
-  writeTree(repoRoot, siteAssets(repoRoot), join(publicDir, "main"), "main");
-  console.log(
-    "prepare-docs: wrote the working tree to /main for local preview",
-  );
-}
-
-// Returns false when ref has no documentation site, so the caller falls back to
-// the working tree instead of publishing an empty version.
-function writeCurrentVersionFrom(ref) {
-  return withWorktree(ref, (worktree) => {
-    if (!sitePages(worktree, currentVersion).has("index.md")) {
-      warn(`${ref} has no documentation site`);
-      return false;
-    }
-    writeCurrentVersion(worktree);
-    return true;
-  });
-}
-
-// Resolve the version records before rendering pages, so a tag's README links
-// to that tag's record and DOI rather than the concept/root DOI.
+// Resolve the version records before rendering pages, so a release links its
+// own record and DOI rather than the concept DOI.
 const zenodoReleases = await fetchZenodoReleases();
 
-// Read once; benchmarkRunsFor picks each version's runs from them.
+// Read once; benchmarkRunsFor picks the version's runs from them.
 const allBenchmarkRuns = loadBenchmarkRuns();
 const allEmbeddingPreviews = loadEmbeddingPreviews();
 const allEmbeddingCoverage = loadEmbeddingCoverage();
 
-// The navbar STAC link follows the version being viewed: a released tag opens
-// the catalog in its Zenodo record, while main and unresolved/archived refs use
-// the staging tree. Values are the catalog URLs a browser can fetch, because
-// Zenodo's plain file route lacks the CORS header STAC Browser needs. VitePress
-// reads this file from config.mjs; a missing file makes the component fall back
-// to main.
-const stacBases = {
-  main: `${siteBaseUrl}/main/stac/catalog.json`,
-};
-for (const version of zenodoReleases.keys()) {
-  stacBases[version] = stacDocumentUrl(version, "catalog.json");
-}
+// For the VitePress config (docs/.vitepress/config.mjs): the version and the
+// links of its navbar. The STAC catalog of a release is the one in its Zenodo
+// record, as a URL a browser can fetch (stacDocumentUrl); main's is the
+// staging tree. The Zenodo link of a release opens its own record, main's the
+// concept DOI, which resolves to the latest release.
+const release = zenodoReleases.get(siteVersion);
 writeFileSync(
-  join(docsRoot, ".vitepress", "stac-bases.json"),
-  `${JSON.stringify(stacBases, null, 2)}\n`,
+  join(docsRoot, ".vitepress", "version.json"),
+  `${JSON.stringify(
+    {
+      version: siteVersion,
+      stacCatalog: stacDocumentUrl(siteVersion, "catalog.json"),
+      zenodoRecord: release?.recordUrl ?? `https://doi.org/${zenodoConceptDoi}`,
+    },
+    null,
+    2,
+  )}\n`,
 );
 
-// The navbar Zenodo link follows the version being viewed: a released tag
-// opens its own record, while main and unresolved refs open the concept DOI,
-// which resolves to the latest release. A failed lookup leaves only the
-// fallback, so the link still points somewhere meaningful.
-const zenodoRecords = {
-  main: `https://doi.org/${zenodoConceptDoi}`,
-};
-for (const [version, release] of zenodoReleases) {
-  zenodoRecords[version] = release.recordUrl;
-}
-writeFileSync(
-  join(docsRoot, ".vitepress", "zenodo-records.json"),
-  `${JSON.stringify(zenodoRecords, null, 2)}\n`,
-);
+rmSync(publicDir, { recursive: true, force: true });
+writeTree(repoRoot, sitePages(repoRoot, siteVersion), sourcesDir, siteVersion);
+writeTree(repoRoot, siteAssets(repoRoot), publicDir, siteVersion);
+console.log(`prepare-docs: wrote ${siteVersion} to docs/src and docs/public`);
 
-let fromRef = false;
-if (currentRef) {
-  if (hasRef(currentRef)) {
-    fromRef = writeCurrentVersionFrom(currentRef);
-  } else {
-    warn(`${currentRef} does not exist`);
-  }
-}
-if (fromRef) {
-  console.log(
-    `prepare-docs: wrote ${currentVersion} (from ${currentRef}) to docs/src and docs/public`,
-  );
+if (isReleaseVersion(siteVersion)) {
+  await writeReleaseProcessGraphs();
 } else {
-  writeCurrentVersion(repoRoot);
-  console.log(
-    `prepare-docs: wrote ${currentVersion} to docs/src and docs/public`,
-  );
+  writeStagingFiles();
 }
-
-writeUnversionedRedirects();
-
-if (!withArchives) {
-  writeWorkingTreePreview();
-  writeStagingProcessGraphs();
-  await writeVersionProcessGraphs();
-  writeBenchmarkGraphs();
-  writeRuntimeAssets();
-  writeWeightAssets();
-  writeStagingStac();
-  writeStagingCitations();
-  writeVueComponents();
-  writeFontAwesome();
-  writeThemeAssets();
-  writeEmbeddingPreviews();
-  writeEmbeddingCoverage();
-  process.exit(0);
-}
-
-const used = new Set([currentVersion]);
-let archived = 0;
-
-// Drop archives left behind by earlier runs or deleted refs.
-rmSync(archiveDir, { recursive: true, force: true });
-mkdirSync(archiveDir, { recursive: true });
-
-for (const { name, ref } of refsToArchive()) {
-  const version = versionName(name);
-  if (!version || used.has(version)) {
-    warn(
-      `skipping ${name}: version name ${version || "(empty)"} is already used`,
-    );
-    continue;
-  }
-
-  const wasArchived = withWorktree(ref, (worktree) => {
-    const pages = sitePages(worktree, version);
-    // A ref without the site's home page predates the documentation site (or
-    // is not a site at all); publishing it would only yield dead links.
-    if (!pages.has("index.md")) {
-      warn(`skipping ${name}: no VitePress site at this ref`);
-      return false;
-    }
-    writeTree(worktree, pages, join(archiveDir, version), version);
-    writeTree(worktree, siteAssets(worktree), join(publicDir, version), version);
-    return true;
-  });
-  if (!wasArchived) continue;
-  used.add(version);
-  archived += 1;
-  console.log(`prepare-docs: archived ${name} as docs/archive/${version}`);
-}
-
-mkdirSync(archiveDir, { recursive: true });
-console.log(`prepare-docs: archived ${archived} ref(s)`);
-
-// Last, so an archived `main` version written above does not replace them.
-writeStagingProcessGraphs();
-await writeVersionProcessGraphs();
 writeBenchmarkGraphs();
-writeRuntimeAssets();
-writeWeightAssets();
-writeStagingStac();
-writeStagingCitations();
 writeVueComponents();
 writeFontAwesome();
 writeThemeAssets();
