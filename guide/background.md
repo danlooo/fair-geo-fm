@@ -39,6 +39,26 @@ but not in embeddings:
 
 <small>Jena 2024. A linear nearest-mean classifier on standardized features was used. Contains modified Copernicus Sentinel data; AlphaEarth Foundations; © OpenStreetMap contributors.</small>
 
+## Why not use geospatial foundation models?
+
+Models offered as weights run inside the openEO job, so creating their
+embeddings takes about three to ten times the credits of loading Sentinel-2
+imagery or frozen embeddings; see
+[Choosing a model](./optimization.md#choosing-a-model).
+
+A single embedding dimension has no physical meaning, unlike NDVI, so results
+are harder to explain and always need labels to be linked to a target.
+
+Embeddings are fixed summaries: an annual embedding such as AlphaEarth's hides
+changes within the year, e.g. a harvest date, and the model sets the spatial
+resolution.
+
+Models learn what their training data show; regions, seasons or sensors that
+were rare there may be represented poorly.
+
+No model is best for every task; compare them in the
+[benchmarks](/benchmarks/).
+
 ## FAIR principles
 
 Models are described by [STAC](https://stacspec.org) Items so they can be
