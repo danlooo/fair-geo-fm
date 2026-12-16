@@ -60,6 +60,7 @@ function editLinkFor(page) {
       ? "CONTRIBUTING.md"
       : path === "models/index.md" ||
           path === "guide/optimization.md" ||
+          path === "guide/get-started.md" ||
           /^guide\/tutorials\/[^/]+\/index\.md$/.test(path)
         ? `${path}.j2`
         : path === "benchmarks/index.md"

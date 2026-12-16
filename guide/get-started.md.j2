@@ -24,8 +24,8 @@ region around Jena, Germany in 2024, sampled onto a 10 m UTM grid:
   "process_graph": {
     "tessera_v1_embeddings1": {
       "process_id": "tessera_v1_embeddings",
-      "namespace": "https://danlooo.github.io/fair-geo-fm/main/models/tessera_v1/process_graph.json",
-      "description": "Documentation: https://danlooo.github.io/fair-geo-fm/main/models/tessera_v1/",
+      "namespace": "{{ files_url }}/models/tessera_v1/process_graph.json",
+      "description": "Documentation: {{ site_url }}/models/tessera_v1/",
       "arguments": {
         "spatial_extent": {
           "west": 11.55,
@@ -68,7 +68,7 @@ connection.authenticate_oidc()
 embeddings = connection.datacube_from_process(
     "tessera_v1_embeddings",
     namespace=(
-        "https://danlooo.github.io/fair-geo-fm/main/"
+        "{{ files_url }}/"
         "models/tessera_v1/process_graph.json"
     ),
     spatial_extent={
@@ -106,7 +106,7 @@ login()
 # then override the required parameters.
 definition <- jsonlite::fromJSON(
   paste0(
-    "https://danlooo.github.io/fair-geo-fm/main/",
+    "{{ files_url }}/",
     "models/tessera_v1/process_graph.json"
   ),
   simplifyVector = FALSE

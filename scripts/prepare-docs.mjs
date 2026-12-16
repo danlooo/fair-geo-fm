@@ -2159,6 +2159,11 @@ function writeTree(root, pages, destination, version) {
               overview: benchmarkOverview(root, version, has, up),
               previews: embeddingPreviews(root),
               usage: previewUsage(root, has, up),
+              // Where the examples fetch the published files: a release's
+              // Zenodo record (process graphs, runtimes), main's staging
+              // files; and this version's own site (benchmark labels, pages).
+              files_url: zenodoReleases.get(version)?.filesBase ?? `${siteBaseUrl}/main`,
+              site_url: `${siteBaseUrl}/${version}`,
               // A benchmark's labels map, for tutorials built on it; the
               // labels are published next to the benchmark's page.
               benchmark_maps: Object.fromEntries(

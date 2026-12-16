@@ -50,7 +50,7 @@ import pandas as pd
 from sklearn.metrics import RocCurveDisplay
 from sklearn.model_selection import train_test_split
 
-BASE = "https://danlooo.github.io/fair-geo-fm/main"
+BASE = "{{ files_url }}"
 
 connection = openeo.connect("https://openeo.dataspace.copernicus.eu")
 connection.authenticate_oidc()
@@ -62,7 +62,7 @@ Load the parcels and split them. Training on 16 % (20 parcels) matches the
 benchmark, so the scores should be similar:
 
 ```python
-parcels = gpd.read_file(f"{BASE}/benchmarks/grasslands_nl/labels.geojson")
+parcels = gpd.read_file("{{ site_url }}/benchmarks/grasslands_nl/labels.geojson")
 parcels = parcels[parcels["gewascode"].isin([265, 266])]
 parcels["permanent"] = (parcels["gewascode"] == 265).astype(int)
 

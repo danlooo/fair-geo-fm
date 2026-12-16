@@ -13,6 +13,10 @@ A page is executed as a reader follows it, in a fresh temporary folder:
   login replaced by the client-credentials flow (``OPENEO_AUTH_METHOD``) and
   plots drawn without a display (``MPLBACKEND=Agg``).
 
+The page's ``{{ files_url }}`` and ``{{ site_url }}`` are filled in as on the
+staging site (``--files-url``, ``--site-url``), where the release's files are
+before its Zenodo record exists.
+
 A ``python`` block whose functions are all defined in an included file (e.g. a
 new ``make_classifier()`` for ``udf.py``) is a variant: it is applied to that
 file, its imports added after the file's own, and the session runs again.
@@ -52,6 +56,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TUTORIALS = REPO_ROOT / "guide" / "tutorials"
 
 BLOCK = re.compile(r"^```(\w+)\n(.*?)^```", re.S | re.M)
+VARIABLE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+STAGING_URL = "https://danlooo.github.io/fair-geo-fm/main"
 INCLUDE = re.compile(r"^<<< \./([\w./-]+?)(?:\{\w+\})?$", re.M)
 
 # Prepended to the session with --output-dir: plt.show() saves each open
@@ -86,11 +92,13 @@ def tutorial_ids() -> list[str]:
     )
 
 
-def page(tutorial: str) -> str:
+def page(tutorial: str, values: dict[str, str]) -> str:
+    """The page's Markdown with its URL variables filled in, as prepare-docs.mjs
+    renders them."""
     for name in ("index.md.j2", "index.md"):
         file = TUTORIALS / tutorial / name
         if file.is_file():
-            return file.read_text(encoding="utf-8")
+            return VARIABLE.sub(lambda match: values.get(match[1], match[0]), file.read_text(encoding="utf-8"))
     raise SystemExit(f"{tutorial}: no index.md or index.md.j2")
 
 
@@ -167,8 +175,13 @@ def run_session(
     subprocess.run(command, cwd=folder, env=environment, check=True)
 
 
-def test(tutorial: str, dry_run: bool = False, output_dir: Path | None = None) -> None:
-    text = page(tutorial)
+def test(
+    tutorial: str,
+    values: dict[str, str],
+    dry_run: bool = False,
+    output_dir: Path | None = None,
+) -> None:
+    text = page(tutorial, values)
     requirements = packages(text)
     files = {
         name: (TUTORIALS / tutorial / name).read_text(encoding="utf-8")
@@ -178,6 +191,8 @@ def test(tutorial: str, dry_run: bool = False, output_dir: Path | None = None) -
     for language, code in BLOCK.findall(text):
         if language != "python":
             continue
+        if unknown := VARIABLE.findall(code):
+            raise SystemExit(f"{tutorial}: unknown template variables in the code: {unknown}")
         functions = [
             node.name for node in ast.parse(code).body if isinstance(node, ast.FunctionDef)
         ]
@@ -230,6 +245,16 @@ def main() -> None:
         help="tutorial id (directory under guide/tutorials); repeatable; default: all",
     )
     parser.add_argument(
+        "--files-url",
+        default=STAGING_URL,
+        help="value of {{ files_url }}: where the process graphs and runtimes are (default: staging)",
+    )
+    parser.add_argument(
+        "--site-url",
+        default=STAGING_URL,
+        help="value of {{ site_url }}: the documentation site's version (default: staging)",
+    )
+    parser.add_argument(
         "--output-dir",
         type=Path,
         help="save the figures plt.show() displays to <output-dir>/<tutorial>/figure_<n>.png",
@@ -246,7 +271,8 @@ def main() -> None:
     failed = []
     for tutorial in args.tutorials or tutorial_ids():
         try:
-            test(tutorial, args.dry_run, args.output_dir)
+            values = {"files_url": args.files_url.rstrip("/"), "site_url": args.site_url.rstrip("/")}
+            test(tutorial, values, args.dry_run, args.output_dir)
         except (subprocess.CalledProcessError, SystemExit) as error:
             print(f"[{tutorial}] FAILED: {error}", file=sys.stderr)
             failed.append(tutorial)
