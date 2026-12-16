@@ -11,6 +11,10 @@ name: previews
 # published release (no `release` trigger here, so publish-release stays the
 # single release entry point).
 #
+# The run's summary and artifact also hold each preview job's CDSE resource
+# usage and job options (usage.csv, usage/<model>.json), the cost of creating
+# the embeddings alone.
+#
 # The run fails unless every selected model produced its GeoTIFF, and, when
 # publishing, unless the branch then holds a preview for every model of the
 # ref. A failed model keeps its previous preview on the branch; the previews
@@ -146,6 +150,81 @@ jobs:
             exit 1
           fi
 
+      # The preview jobs run only the model's graph with its own job options
+      # (no benchmark classifier), so this is what creating the embeddings
+      # costs: the basis for sizing a model's default_job_options. CDSE reports
+      # the busiest worker's peak (JVM and Python together), not Python alone;
+      # etc/profile-udf-memory in the internal repo samples Python per UDF.
+      - name: Summarize resource usage
+        if: always() && hashFiles('previews-output/usage/*.json') != ''
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import csv, glob, json, re
+
+          def gigabytes(size):
+              """A JVM-style size such as "6g" or "512m" in GB, else None."""
+              match = re.fullmatch(r"(\d+(?:\.\d+)?)([kmgt]?)b?", str(size or "").strip().lower())
+              if not match:
+                  return None
+              return float(match[1]) * {"k": 1 / 1024**2, "m": 1 / 1024, "g": 1, "t": 1024, "": 1 / 1024**3}[match[2]]
+
+          rows = []
+          for path in sorted(glob.glob("previews-output/usage/*.json")):
+              record = json.load(open(path))
+              options = record.get("job_options") or {}
+              parts = [gigabytes(options.get(key)) for key in ("executor-memory", "executor-memoryOverhead", "python-memory")]
+              row = {
+                  "model": record["model"],
+                  "status": record.get("status"),
+                  "cdse_job_id": record.get("cdse_job_id"),
+                  "credits": record.get("credits"),
+                  "worker_reserved_gb": sum(parts) if None not in parts else None,
+                  **{f"option_{key}": value for key, value in options.items() if not isinstance(value, (list, dict))},
+              }
+              for key, entry in (record.get("usage") or {}).items():
+                  row[key] = entry.get("value")
+                  row[f"{key}_unit"] = entry.get("unit")
+              rows.append(row)
+
+          columns = list(dict.fromkeys(key for row in rows for key in row))
+          with open("previews-output/usage.csv", "w", newline="") as handle:
+              writer = csv.DictWriter(handle, fieldnames=columns)
+              writer.writeheader()
+              writer.writerows(rows)
+
+          def cell(row, key, digits=0):
+              value = row.get(key)
+              if value is None or value == "":
+                  return "—"
+              return f"{value:,.{digits}f}" if isinstance(value, (int, float)) else str(value)
+
+          def unit(key):
+              units = {row.get(f"{key}_unit") for row in rows} - {None, ""}
+              return f" ({', '.join(sorted(units))})" if units else ""
+
+          print("### Resources for creating the embeddings")
+          print()
+          print("| Model | Status | Credits | Duration" + unit("duration") + " | CPU" + unit("cpu")
+                + " | CPU use | Memory" + unit("memory") + " | Busiest worker" + unit("max_executor_memory")
+                + " | Reserved per worker (GB) | python-memory | executor-cores |")
+          print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+          for row in rows:
+              ratio = row.get("cpu_utilization_ratio")
+              print(" | ".join([
+                  f"| {row['model']}", cell(row, "status"), cell(row, "credits", 1),
+                  cell(row, "duration"), cell(row, "cpu"),
+                  f"{ratio:.0%}" if isinstance(ratio, (int, float)) else "—",
+                  cell(row, "memory"), cell(row, "max_executor_memory", 1),
+                  cell(row, "worker_reserved_gb", 1), cell(row, "option_python-memory"),
+                  cell(row, "option_executor-cores"),
+              ]) + " |")
+          print()
+          print("Reserved per worker is executor-memory + executor-memoryOverhead + python-memory, "
+                "billed for the worker's lifetime. Busiest worker is CDSE's whole-job peak, "
+                "JVM and Python together. All values: `usage.csv` in the `embedding-previews` artifact.")
+          PY
+
       - name: Upload previews
         if: always()
         uses: actions/upload-artifact@v7
@@ -154,6 +233,8 @@ jobs:
           path: |
             previews-output/*.tif
             previews-output/*.json
+            previews-output/usage.csv
+            previews-output/usage/*.json
           if-no-files-found: ignore
           retention-days: 30
 

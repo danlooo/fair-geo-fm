@@ -26,6 +26,14 @@ median of B04, B03 and B02 over the same area and year. Each source writes
 ``<id>.tif`` and ``<id>.json`` (name, kind, extents, explained variance, job)
 to ``--output-dir``.
 
+Every job, failed ones included, also writes ``usage/<id>.json``: its status,
+the job options it ran with, and the resources CDSE reports in
+``usage`` (credits, CPU, memory, the busiest worker's peak memory, ...).
+The previews run only the model's graph with the model's own job options, so
+these are the resources creating the embeddings needs, unlike the benchmark
+jobs, where the classifier's job options win. ``previews.yml`` summarizes
+them in the run's summary and in ``usage.csv``.
+
 ``.github/workflows/previews.yml`` commits these files to the orphan
 ``embedding-previews`` branch, like the benchmark results, and
 ``scripts/prepare-docs.mjs`` serves them under ``/previews/``.
@@ -233,9 +241,42 @@ def verify(path: Path) -> None:
         print(f"  {path}: {dataset.width}x{dataset.height} {dataset.crs} {dataset.dtypes[0]}")
 
 
+def write_usage(job, source: Source, options: dict | None, args) -> None:
+    """Write the job's status, job options and CDSE usage to ``usage/<id>.json``.
+
+    Each ``usage`` entry keeps the value and unit CDSE reports. Never raises:
+    usage must not fail a preview.
+    """
+    try:
+        data = job.describe()
+        usage = {
+            key: {"value": value.get("value"), "unit": value.get("unit")}
+            for key, value in (data.get("usage") or {}).items()
+            if isinstance(value, dict)
+        }
+        record = {
+            "model": source.id,
+            "kind": source.kind,
+            "cdse_job_id": job.job_id,
+            "status": data.get("status"),
+            "created": data.get("created"),
+            "updated": data.get("updated"),
+            "credits": data.get("costs"),
+            "job_options": options or {},
+            "usage": usage,
+            "version": args.version,
+        }
+        target = args.output_dir / "usage" / f"{source.id}.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    except Exception as error:  # noqa: BLE001
+        print(f"[{source.id}] could not record usage of job {job.job_id}: {error}")
+
+
 def run_source(source: Source, args) -> bool:
     model = source.id
     job = None
+    options = None
     submitted = time.monotonic()
     succeeded = False
     try:
@@ -297,6 +338,8 @@ def run_source(source: Source, args) -> bool:
         traceback.print_exc()
     finally:
         if job is not None:
+            # Before deleting: a deleted job no longer reports its usage.
+            write_usage(job, source, options, args)
             if args.keep_jobs or not succeeded:
                 print(f"[{model}] keeping job {job.job_id}")
             else:

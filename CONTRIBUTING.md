@@ -226,7 +226,9 @@ product of this repository, and the benchmarks are only an orientation.
   as it runs, whether it uses the memory or not, and `python-memory` also
   limits the address space of every UDF Python process. Reserve what creating
   the embeddings needs, plus headroom; `usage.max_executor_memory` of a job
-  shows the peak.
+  shows the peak. The `previews` workflow's summary lists it for every model,
+  next to the credits and the reservation, from jobs that only create the
+  embeddings (`usage.csv` in its `embedding-previews` artifact).
 - The options apply to the whole batch job. A benchmark runs the classifier in
   the same job, so it may need, and reserve, more than the embeddings do: raise
   that in the benchmark, never in the model. Users with a heavy downstream task
