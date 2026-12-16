@@ -14,9 +14,47 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-16T10:12:08Z",
+  "date": "2026-12-16T11:02:15Z",
   "version": "main",
-  "commit": "fbd650b66f34d896f77085f55fb25faa0614b344",
-  "cdse_job_id": "j-2612161001424e2b810d4628e24ba232",
-  "credits": 4
+  "commit": "eba3fbdbc87a0f81ff7502cf05b811b3be4336f9",
+  "cdse_job_id": "j-261216105532463a852c09d1e33f3137",
+  "credits": 4,
+  "usage": {
+    "cpu": {
+      "value": 354,
+      "unit": "cpu-seconds"
+    },
+    "cpu_utilization_ratio": {
+      "value": 0.6542174874568878,
+      "unit": "fraction"
+    },
+    "duration": {
+      "value": 377,
+      "unit": "seconds"
+    },
+    "input_pixel": {
+      "value": 102,
+      "unit": "mega-pixel"
+    },
+    "max_executor_memory": {
+      "value": 2.7526626586914062,
+      "unit": "gb"
+    },
+    "memory": {
+      "value": 2856960,
+      "unit": "mb-seconds"
+    },
+    "memory_requested": {
+      "value": 9308160,
+      "unit": "mb-seconds"
+    },
+    "network_received": {
+      "value": 8788541772,
+      "unit": "b"
+    },
+    "total_stage_failures": {
+      "value": 0,
+      "unit": "count"
+    }
+  }
 }

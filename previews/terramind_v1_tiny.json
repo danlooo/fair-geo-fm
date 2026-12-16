@@ -20,9 +20,55 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-16T10:16:58Z",
+  "date": "2026-12-16T11:11:18Z",
   "version": "main",
-  "commit": "fbd650b66f34d896f77085f55fb25faa0614b344",
-  "cdse_job_id": "j-261216100141494d8aab01b846686bc0",
-  "credits": 40
+  "commit": "eba3fbdbc87a0f81ff7502cf05b811b3be4336f9",
+  "cdse_job_id": "j-2612161055294b5b945e89528a2d3056",
+  "credits": 45,
+  "usage": {
+    "cpu": {
+      "value": 5907,
+      "unit": "cpu-seconds"
+    },
+    "cpu_utilization_ratio": {
+      "value": 0.17659813717342496,
+      "unit": "fraction"
+    },
+    "duration": {
+      "value": 906,
+      "unit": "seconds"
+    },
+    "input_pixel": {
+      "value": 514.967658996582,
+      "unit": "mega-pixel"
+    },
+    "max_executor_memory": {
+      "value": 5.8359375,
+      "unit": "gb"
+    },
+    "memory": {
+      "value": 133816320,
+      "unit": "mb-seconds"
+    },
+    "memory_requested": {
+      "value": 161095680,
+      "unit": "mb-seconds"
+    },
+    "network_received": {
+      "value": 28918214229,
+      "unit": "b"
+    },
+    "orfeo_backscatter_input_pixels": {
+      "value": 241696768,
+      "unit": "count"
+    },
+    "sar_backscatter_soft_errors": {
+      "value": 0,
+      "unit": "fraction"
+    },
+    "total_stage_failures": {
+      "value": 0,
+      "unit": "count"
+    }
+  }
 }
