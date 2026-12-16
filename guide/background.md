@@ -37,7 +37,7 @@ but not in embeddings:
 
 ![Sports fields in Jena: artificial turf and natural grass, classified from Sentinel-2 grayscale, RGB and AlphaEarth embeddings](/jena-artificial-turf.png)
 
-<small>Jena 2024. Contains modified Copernicus Sentinel data; AlphaEarth Foundations; © OpenStreetMap contributors.</small>
+<small>Jena 2024. A linear nearest-mean classifier on standardized features was used. Contains modified Copernicus Sentinel data; AlphaEarth Foundations; © OpenStreetMap contributors.</small>
 
 ## FAIR principles
 
