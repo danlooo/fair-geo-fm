@@ -536,6 +536,68 @@ from the former single build by the one-off `freeze-legacy-docs.yml` with
   the brand palette, overrides of VitePress's own elements and the styles of
   the Markdown blocks of the page templates. `config.mjs` adds the `model-page`
   class to model pages, which widens the content column for the graph viewer.
+- `TutorialFigure.vue` shows a figure a tutorial's code displayed, as
+  `<TutorialFigure src="figure_1.png" alt="..." />`. It binds the path
+  (`figures/<src>`, relative to the page) instead of writing it into the
+  template, so the build does not import it, and hides a figure that is not
+  published yet.
+
+### Tutorials
+
+A tutorial is a minimal example to learn from: one task, one model, code a
+reader runs from top to bottom. To add one:
+
+1. Create `guide/tutorials/<id>/index.md.j2`. Start with
+   `# Tutorial: <title>`, then the badges in the same `<div>` as on a model
+   page, e.g. the benchmark type (`Binary classification`), the extent
+   (`One area`) and the language (`Python`). Give every code block its own
+   section with a heading, and keep the text short.
+2. Write the code so a reader can run it as shown:
+   - one `sh` block with `pip install …`: the test installs exactly these
+     packages, so pin what must match a runtime (e.g.
+     `scikit-learn==1.7.2` for `py311-sklearn`);
+   - files the reader saves (e.g. a `udf.py`) live in the tutorial's
+     directory and are shown with `<<< ./udf.py{python}`;
+   - the `python` blocks run in order as one session;
+   - a `python` block that only redefines functions of an included file
+     (e.g. a new `make_classifier()`) is a variant: the reader swaps it in
+     and runs the session again;
+   - URLs come from <code v-pre>{{ files_url }}</code> (process graphs and
+     runtimes) and <code v-pre>{{ site_url }}</code> (pages and benchmark
+     labels), never a hardcoded `main`;
+   - show results with `plt.show()`, and embed them below their block with
+     `<TutorialFigure src="figure_<n>.png" alt="..." />`, numbered in the
+     order they are shown: the page's code first, then each variant.
+3. A tutorial built on a benchmark can show its labels with
+   <code v-pre>&lt;BenchmarkMap data="{{ benchmark_maps.&lt;benchmark id&gt;.data }}" /&gt;</code>.
+4. Add a card for it to `guide/tutorials/index.md`.
+5. Run it on CDSE and preview its figures:
+
+   ```sh
+   OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
+       uv run scripts/test-tutorials.py --tutorial <id> --output-dir tutorials-output
+   npm run dev    # reads tutorials-output/ while there is no tutorial-figures branch
+   ```
+
+   `--dry-run` prints the files and code each run would use without
+   submitting anything.
+
+The `tutorials` workflow runs every tutorial this way, by hand or from
+`publish-release`, where a failing tutorial blocks the Zenodo upload. It
+commits the figures to the orphan `tutorial-figures` branch, which
+`prepare-docs.mjs` copies next to each page as `figures/figure_<n>.png`.
+
+Pitfalls when chaining a model's process in openEO:
+
+- Every model graph ends in `save_result`, so a job also writes the
+  embeddings. Download the asset you need by name, e.g.
+  `job.get_results().get_asset("timeseries.csv")`.
+- The frozen-embedding graphs carry their trigger collection's date, not the
+  requested year: reduce `t` before `aggregate_spatial`, or the table comes
+  back empty.
+- openEO loads only the data around the geometries of `aggregate_spatial`.
+  If a UDF before it needs other areas (e.g. training parcels), aggregate
+  over those too.
 
 ## Releases
 
