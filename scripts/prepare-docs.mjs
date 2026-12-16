@@ -1084,17 +1084,14 @@ function previewUsage(root, has, up) {
         meta.kind === "baseline" || existsSync(join(root, "models", meta.model, "config.json")),
     )
     .map(({ meta }) => {
+      // The processing time is recorded but not shown: it mostly reflects
+      // CDSE's load, as on the benchmark pages (formatDuration).
       const usage = meta.usage ?? {};
-      const duration = usage.duration;
       const values = {
         credits: meta.credits,
         cpu: usageHours(usage.cpu?.value, usage.cpu?.unit, "cpu"),
         memory: usageHours(usage.memory?.value, usage.memory?.unit, "memory"),
         peak_memory: usageGigabytes(usage.max_executor_memory),
-        duration:
-          isNumber(duration?.value) && String(duration.unit ?? "").toLowerCase() === "seconds"
-            ? duration.value / 60
-            : null,
       };
       return {
         id: meta.model,

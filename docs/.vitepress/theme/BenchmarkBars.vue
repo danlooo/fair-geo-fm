@@ -47,7 +47,6 @@ const METRICS = [
   { key: "cpu", label: "CPU (CPU-h)", digits: 2 },
   { key: "memory", label: "Memory (GB-h)", digits: 2 },
   { key: "peak_memory", label: "Busiest worker's peak memory (GB)", digits: 1 },
-  { key: "duration", label: "Processing time (min)", digits: 0 },
 ];
 
 const bars = computed(() => {
