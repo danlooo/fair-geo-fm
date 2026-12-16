@@ -49,6 +49,27 @@ features:
   <EmbeddingMap data="{{ previews.data }}" default-model="tessera_v1" />
 </div>
 {% endif %}
+
+<div class="feature-card figure-card">
+  <img src="/jena-artificial-turf.png" alt="Sports fields in Jena: artificial turf and natural grass, classified from Sentinel-2 grayscale, RGB and AlphaEarth embeddings" />
+  <div>
+    <h2><a href="./guide/background.html#why-use-geospatial-foundation-models">Why or why not use geospatial foundation models?</a></h2>
+    <p><strong>Advantages</strong></p>
+    <ul>
+      <li><strong>Less data:</strong> a year of optical and radar imagery in a few values per pixel</li>
+      <li><strong>No index engineering:</strong> one embedding for many targets, unlike NDVI</li>
+      <li><strong>Smart, generic band combinations:</strong> learned from data</li>
+      <li><strong>Better understanding:</strong> e.g. tells artificial turf from grass, unlike RGB</li>
+    </ul>
+    <p><strong>Disadvantages</strong></p>
+    <ul>
+      <li><strong>Compute costs:</strong> some models must apply their weights on demand</li>
+      <li><strong>Hard to interpret:</strong> dimensions have no physical meaning</li>
+      <li><strong>Fixed summaries:</strong> e.g. yearly, hiding changes within the year</li>
+      <li><strong>No single best model:</strong> scores vary by task, see <a href="./benchmarks/">benchmarks</a></li>
+    </ul>
+  </div>
+</div>
 {% if overview.has_points %}
 
 <div class="feature-card benchmark-card">

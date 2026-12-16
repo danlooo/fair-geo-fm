@@ -166,6 +166,13 @@ h2 {
   object-fit: cover;
 }
 
+/* A figure with labels and a legend is shown whole, centered beside the text. */
+.feature-card.figure-card img {
+  align-self: center;
+  height: auto;
+  object-fit: contain;
+}
+
 .feature-card>div {
   padding: 24px;
 }
@@ -189,12 +196,22 @@ h2 {
   text-decoration: none;
 }
 
-.feature-card p {
+.feature-card p,
+.feature-card ul {
   margin: 8px 0 0;
   color: var(--vp-c-text-2);
   font-size: 14px;
   font-weight: 500;
   line-height: 24px;
+}
+
+.feature-card ul {
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.feature-card li + li {
+  margin-top: 4px;
 }
 
 @media (max-width: 639px) {
@@ -209,6 +226,10 @@ h2 {
     height: auto;
     aspect-ratio: 16 / 9;
     border-radius: 11px 11px 0 0;
+  }
+
+  .feature-card.figure-card img {
+    aspect-ratio: auto;
   }
 }
 
