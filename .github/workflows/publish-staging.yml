@@ -283,8 +283,9 @@ jobs:
       - name: Unpack the releases
         # Each release's frozen site, attached to its GitHub release by
         # publish-release.yml (or, for the releases published before
-        # per-version builds, by freeze-legacy-docs.yml). Unpacked unchanged,
-        # so a release keeps its pages, navigation and links for good. A tag
+        # per-version builds, once by freeze-legacy-docs.yml, see 533d5df).
+        # Unpacked unchanged, so a release keeps its pages, navigation and
+        # links for good. A tag
         # without one (e.g. while publish-release is still running) is left out
         # until it has one; a site without any release is refused, since it
         # would drop every published version.
@@ -311,7 +312,7 @@ jobs:
             unpacked=$((unpacked + 1))
           done
           if [ "$unpacked" -eq 0 ]; then
-            echo "no release has a frozen site; run freeze-legacy-docs.yml first" >&2
+            echo "no release has a frozen site (site.tar.gz on its GitHub release)" >&2
             exit 1
           fi
 

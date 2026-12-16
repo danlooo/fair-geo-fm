@@ -314,13 +314,14 @@ jobs:
 
       - name: Check the release builds its own site
         # Releases from before per-version builds were frozen once by
-        # freeze-legacy-docs.yml; their own scripts build the old single site.
+        # freeze-legacy-docs.yml (removed after 533d5df); their own scripts
+        # build the old single site.
         id: supported
         run: |
           if [ -f scripts/assemble-site.mjs ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::$VERSION predates per-version documentation builds; its site comes from freeze-legacy-docs.yml"
+            echo "::warning::$VERSION predates per-version documentation builds; its site was frozen once by freeze-legacy-docs.yml"
             echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
 

@@ -462,8 +462,8 @@ Every version of the site is its own VitePress build, served under
 `DOCS_VERSION=vX.Y` to build it as a release, and
 `DOCS_ALLOW_MISSING_RECORD=1` to preview a release that has no Zenodo record.
 The releases from before per-version builds (v0.1 to v0.6) were frozen once
-from the former single build by `freeze-legacy-docs.yml` with
-`scripts/legacy-docs/`.
+from the former single build by the one-off `freeze-legacy-docs.yml` with
+`scripts/legacy-docs/` (commit `533d5df`, removed since).
 
 - `ProcessGraph.vue` renders an openEO process graph with the
   `<openeo-model-builder>` web component and is used by `models/model.md.j2` as
