@@ -2,7 +2,7 @@ name: test
 
 # Smoke-test the documented openEO example of every model on CDSE, plus the
 # Web editor, Python and R usage examples a model page, the Benchmarks pages
-# and the guide document.
+# and the guide document. The tutorial pages run in tutorials.yml.
 #
 # This is the release gate: publish-release.yml calls this workflow before its
 # Zenodo job, so a release whose example does not run is never uploaded. It can

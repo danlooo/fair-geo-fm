@@ -22,6 +22,7 @@ import CoverageMap from "./CoverageMap.vue";
 import HomeMap from "./HomeMap.vue";
 import MapBanner from "./MapBanner.vue";
 import VersionSwitcher from "./VersionSwitcher.vue";
+import TutorialFigure from "./TutorialFigure.vue";
 
 // Also installs the components for the `::: tabs` blocks enabled in config.mjs,
 // so a page can show e.g. the web-editor and Python variants of one example.
@@ -57,6 +58,7 @@ export default {
     app.component("BenchmarkSites", BenchmarkSites);
     app.component("EmbeddingMap", EmbeddingMap);
     app.component("CoverageMap", CoverageMap);
+    app.component("TutorialFigure", TutorialFigure);
     // Toolbar buttons in page templates (e.g. models/index.md.j2).
     app.component("VPButton", VPButton);
     // Every version is a separate build (config.mjs), and this build's router

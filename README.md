@@ -11,6 +11,7 @@
 [![coverage](https://github.com/danlooo/fair-geo-fm/actions/workflows/coverage.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/coverage.yml)
 [![test](https://github.com/danlooo/fair-geo-fm/actions/workflows/test.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/test.yml)
 [![benchmark](https://github.com/danlooo/fair-geo-fm/actions/workflows/benchmark.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/benchmark.yml)
+[![tutorials](https://github.com/danlooo/fair-geo-fm/actions/workflows/tutorials.yml/badge.svg)](https://github.com/danlooo/fair-geo-fm/actions/workflows/tutorials.yml)
 
 FAIR geospatial foundation models, ready to use in openEO.
 

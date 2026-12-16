@@ -1,0 +1,147 @@
+name: tutorials
+
+# Run the code shown on every tutorial page (guide/tutorials/<id>/) on CDSE,
+# as a reader follows it (scripts/test-tutorials.py), and keep every figure its
+# plt.show() displays. Like the embedding previews, the figures are committed
+# as tutorials/<id>/figure_<n>.png to an orphan branch, `tutorial-figures`,
+# which scripts/prepare-docs.mjs copies next to each tutorial page; the
+# workflow then dispatches publish-staging to rebuild the site.
+#
+# Triggers: by hand from the Actions tab, and from publish-release.yml for a
+# release, where a failing tutorial blocks the Zenodo upload (no `release`
+# trigger here, so publish-release stays the single release entry point).
+#
+# A failed tutorial keeps its previous figures on the branch; the figures of
+# the tutorials that passed are still published.
+#
+# Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
+# repository secrets also used by test.yml.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to run (a release tag when called from publish-release)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit the figures and rebuild the site"
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      OPENEO_AUTH_CLIENT_ID:
+        required: true
+      OPENEO_AUTH_CLIENT_SECRET:
+        required: true
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to run (default: the branch selected in the UI)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit the figures and rebuild the site"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  # Push to the tutorial-figures branch.
+  contents: write
+  # Dispatch publish-staging to rebuild the tutorial pages.
+  actions: write
+
+# One writer of the tutorial-figures branch at a time.
+concurrency:
+  group: tutorials
+  cancel-in-progress: false
+
+jobs:
+  tutorials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      REF: ${{ inputs.ref || github.ref_name }}
+      BRANCH: tutorial-figures
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Run the code of every tutorial page
+        env:
+          OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
+          OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+          OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
+        run: uv run scripts/test-tutorials.py --output-dir tutorials-output
+
+      - name: Upload figures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tutorial-figures
+          path: tutorials-output/*/*.png
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Commit figures to the tutorial-figures branch
+        id: commit
+        if: always() && inputs.publish && hashFiles('tutorials-output/*/*.png') != ''
+        run: |
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          worktree="$RUNNER_TEMP/tutorial-figures"
+          if git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+            git worktree add --detach "$worktree" "origin/$BRANCH"
+          else
+            # First run: start an orphan branch that only holds figures.
+            git worktree add --detach "$worktree" HEAD
+            git -C "$worktree" switch --orphan "$BRANCH"
+            printf '%s\n' \
+              "# Tutorial figures" \
+              "" \
+              "Written by \`.github/workflows/tutorials.yml\`: every figure the code of a" \
+              "tutorial page displays with \`plt.show()\`, as \`tutorials/<id>/figure_<n>.png\`." \
+              "Shown on the tutorial pages of the documentation site by" \
+              "\`scripts/prepare-docs.mjs\`." \
+              > "$worktree/README.md"
+          fi
+          tutorials=()
+          for folder in tutorials-output/*/; do
+            tutorial="$(basename "$folder")"
+            compgen -G "$folder*.png" > /dev/null || continue
+            # Replace the tutorial's figures, so removed figures disappear.
+            rm -rf "$worktree/tutorials/$tutorial"
+            mkdir -p "$worktree/tutorials/$tutorial"
+            cp "$folder"*.png "$worktree/tutorials/$tutorial/"
+            tutorials+=("$tutorial")
+          done
+          git -C "$worktree" add README.md tutorials
+          if git -C "$worktree" diff --cached --quiet; then
+            echo "no changes"
+            exit 0
+          fi
+          git -C "$worktree" commit -m "Update tutorial figures ${tutorials[*]} ($REF)"
+          for attempt in 1 2 3; do
+            if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
+              exit 0
+            fi
+            git -C "$worktree" fetch origin "$BRANCH"
+            git -C "$worktree" rebase FETCH_HEAD
+          done
+          echo "could not push to $BRANCH" >&2
+          exit 1
+
+      - name: Rebuild the documentation site
+        if: always() && steps.commit.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run publish-staging.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "${{ github.event.repository.default_branch }}"

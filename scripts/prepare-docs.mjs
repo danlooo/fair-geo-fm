@@ -281,6 +281,7 @@ function renderModelsIndex(text, source, version) {
       // For a VPButton, which adds the base like a Markdown link.
       benchmarks_url: "/benchmarks/",
       choosing_url: "/guide/optimization#choosing-a-model",
+      tutorials_url: "/guide/tutorials/",
     },
     source,
   );
@@ -967,6 +968,50 @@ function writeEmbeddingPreviews() {
     writeFileSync(join(target, `${meta.model}.tif`), tif);
   }
   console.log(`prepare-docs: wrote ${allEmbeddingPreviews.length} embedding preview(s) under ${relative(repoRoot, target)}`);
+}
+
+// The figures of the tutorial pages: what each page's plt.show() displayed
+// when scripts/test-tutorials.py ran its code, written by
+// .github/workflows/tutorials.yml as tutorials/<id>/figure_<n>.png on this
+// orphan branch. Set DOCS_TUTORIAL_FIGURES_DIR to read <id>/figure_<n>.png
+// from a local directory instead; without the branch, a local
+// test-tutorials.py --output-dir tutorials-output run is used. Each version
+// copies them next to its tutorial pages, as guide/tutorials/<id>/figures/.
+const tutorialFiguresBranch = "tutorial-figures";
+
+function writeTutorialFigures() {
+  const ref = [`origin/${tutorialFiguresBranch}`, tutorialFiguresBranch].find(hasRef);
+  const local = join(repoRoot, "tutorials-output");
+  const directory =
+    process.env.DOCS_TUTORIAL_FIGURES_DIR || (!ref && existsSync(local) ? local : "");
+  const figures = [];
+  if (directory) {
+    if (!process.env.DOCS_TUTORIAL_FIGURES_DIR) {
+      warn(`no ${tutorialFiguresBranch} branch; reading tutorial figures from ${relative(repoRoot, local)}/`);
+    }
+    for (const file of filesBelow(resolve(directory))) {
+      figures.push([file, () => readFileSync(join(resolve(directory), file))]);
+    }
+  } else if (ref) {
+    for (const path of git(["ls-tree", "-r", "--name-only", ref, "--", "tutorials"]).split("\n")) {
+      if (!path) continue;
+      figures.push([relative("tutorials", path), () =>
+        execFileSync("git", ["show", `${ref}:${path}`], { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 })]);
+    }
+  } else {
+    warn(`no ${tutorialFiguresBranch} branch; the tutorial pages show no figures`);
+    return;
+  }
+  let count = 0;
+  for (const [file, read] of figures) {
+    const match = /^([\w-]+)\/(figure_\d+\.png)$/.exec(file.split("\\").join("/"));
+    if (!match) continue;
+    const target = join(publicDir, "guide", "tutorials", match[1], "figures", match[2]);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, read());
+    count += 1;
+  }
+  console.log(`prepare-docs: wrote ${count} tutorial figure(s)`);
 }
 
 // The coverage map of a frozen embedding product's model page
@@ -1829,9 +1874,9 @@ function benchmarkRun(root, values) {
 // The benchmark page's map (BenchmarkMap.vue): the labels file published next
 // to the page (siteAssets), the label field and each task's classes, from the
 // benchmark's config.json of the rendered ref.
-function benchmarkMap(bench) {
+function benchmarkMap(bench, labels = "labels.geojson") {
   const data = {
-    labels: "labels.geojson",
+    labels,
     type: benchmarkType(bench),
     field: bench.label_field,
     samples: bench.samples ?? "samples",
@@ -2056,9 +2101,11 @@ function sitePages(root, version) {
   // The home page is a template, for the overview chart.
   add("index.md.j2", "index.md");
   // Guide pages are Markdown, or templates (.md.j2) for the overview chart.
+  // Every other file (a tutorial's code and figures) is copied next to its
+  // page, for VitePress snippet includes and images.
   for (const file of filesBelow(join(root, "guide"))) {
-    if (file.endsWith(".md")) add(join("guide", file), join("guide", file));
     if (file.endsWith(".md.j2")) add(join("guide", file), join("guide", file.slice(0, -3)));
+    else add(join("guide", file), join("guide", file));
   }
   add("models/index.md.j2", "models/index.md");
   // The benchmarks' baseline is no model, but its name links to a page like a
@@ -2112,6 +2159,17 @@ function writeTree(root, pages, destination, version) {
               overview: benchmarkOverview(root, version, has, up),
               previews: embeddingPreviews(root),
               usage: previewUsage(root, has, up),
+              // A benchmark's labels map, for tutorials built on it; the
+              // labels are published next to the benchmark's page.
+              benchmark_maps: Object.fromEntries(
+                benchmarkConfigs(root).map((bench) => [
+                  bench.id,
+                  benchmarkMap(
+                    bench,
+                    relative(dirname(to), join("benchmarks", bench.id, "labels.geojson")),
+                  ),
+                ]),
+              ),
             },
             from,
           );
@@ -2178,3 +2236,4 @@ writeFontAwesome();
 writeThemeAssets();
 writeEmbeddingPreviews();
 writeEmbeddingCoverage();
+writeTutorialFigures();

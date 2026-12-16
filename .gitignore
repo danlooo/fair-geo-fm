@@ -24,6 +24,8 @@ checksums.sha256
 benchmark-output/
 # GeoTIFFs written by scripts/render-previews.py.
 previews-output/
+# Figures written by scripts/test-tutorials.py --output-dir.
+tutorials-output/
 
 # Downloaded GitHub Actions artifacts, not sources.
 dependency-archives/

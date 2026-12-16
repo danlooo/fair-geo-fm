@@ -1,0 +1,151 @@
+# Tutorial: Classify grassland
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem;">
+  <Badge text="Binary classification" type="info" style="font-size: inherit; line-height: inherit;" />
+  <Badge text="One area" type="info" style="font-size: inherit; line-height: inherit;" />
+  <Badge text="Python" type="info" style="font-size: inherit; line-height: inherit;" />
+</div>
+
+Train a classifier on [OlmoEarth v1.3](/models/olmoearth_v1_3/) embeddings in
+openEO, then evaluate it locally with a ROC curve.
+
+## Task and labels
+
+Tell permanent grassland from temporary grassland, which is ploughed and
+resown in a crop rotation. Both are grass, so they differ mainly in their
+history. The labels are 62 permanent and 68 temporary grassland parcels of the
+Dutch crop register 2024 in a 4 x 4 km area, taken from the
+[benchmark](/benchmarks/grasslands_nl/), where OlmoEarth scored best.
+
+<BenchmarkMap data="{{ benchmark_maps.grasslands_nl.data }}" />
+
+## Install the packages
+
+Scikit-learn must match the version openEO uses:
+
+```sh
+pip install openeo geopandas matplotlib scikit-learn==1.7.2
+```
+
+## Write the User-Defined Function (UDF)
+
+Create the file `udf.py` with the code below. It sets the classifier in `make_classifier()`,
+averages the embeddings over each training parcel, fits the classifier, and
+predicts the probability of permanent grassland for every pixel:
+
+<<< ./udf.py{python}
+
+## Connect to CDSE
+
+Run the rest in one Python session in the same folder. Load the libraries and
+log in to CDSE:
+
+```python
+import json
+
+import geopandas as gpd
+import matplotlib.pyplot as plt
+import openeo
+import pandas as pd
+from sklearn.metrics import RocCurveDisplay
+from sklearn.model_selection import train_test_split
+
+BASE = "https://danlooo.github.io/fair-geo-fm/main"
+
+connection = openeo.connect("https://openeo.dataspace.copernicus.eu")
+connection.authenticate_oidc()
+```
+
+## Split the labels
+
+Load the parcels and split them. Training on 16 % (20 parcels) matches the
+benchmark, so the scores should be similar:
+
+```python
+parcels = gpd.read_file(f"{BASE}/benchmarks/grasslands_nl/labels.geojson")
+parcels = parcels[parcels["gewascode"].isin([265, 266])]
+parcels["permanent"] = (parcels["gewascode"] == 265).astype(int)
+
+train, test = train_test_split(
+    parcels, train_size=0.16, stratify=parcels["permanent"], random_state=0
+)
+```
+
+## Create the process graph
+
+Load the embeddings, run the UDF on one window
+covering the area, drop the single time step, and average the probability
+over each parcel. Use all
+parcels here: openEO loads only the data around these geometries, and the UDF
+needs the training parcels, too.
+
+```python
+embeddings = connection.datacube_from_process(
+    "olmoearth_v1_3_embeddings",
+    namespace=f"{BASE}/models/olmoearth_v1_3/process_graph.json",
+    spatial_extent={"west": 5.812, "south": 51.442, "east": 5.87, "north": 51.478},
+    temporal_extent=["2024-01-01", "2025-01-01"],
+    projection=32631,
+)
+
+train_utm = train[["permanent", "geometry"]].to_crs(32631)
+udf = openeo.UDF.from_file("udf.py", context={"train": json.loads(train_utm.to_json())})
+probability = embeddings.apply_neighborhood(
+    udf,
+    size=[
+        {"dimension": "x", "value": 512, "unit": "px"},
+        {"dimension": "y", "value": 512, "unit": "px"},
+    ],
+    overlap=[],
+).reduce_dimension(dimension="t", reducer="first")
+
+geometries = json.loads(parcels[["geometry"]].to_json(drop_id=True))
+result = probability.aggregate_spatial(geometries, reducer="mean")
+```
+
+## Run and evaluate
+
+Run the job with the runtimes of both UDFs, download the table and plot the
+ROC curve of the test parcels:
+
+```python
+job = result.create_job(
+    out_format="CSV",
+    job_options={
+        "udf-dependency-archives": [
+            f"{BASE}/runtimes/py311-zstd.zip#feature_deps",
+            f"{BASE}/runtimes/py311-sklearn.zip#sklearn_deps",
+        ]
+    },
+)
+job.start_and_wait()
+job.get_results().get_asset("timeseries.csv").download("probability.csv")
+
+table = pd.read_csv("probability.csv").sort_values("feature_index")
+parcels["probability"] = table["probability"].values
+test = parcels.loc[test.index]
+
+RocCurveDisplay.from_predictions(test["permanent"], test["probability"])
+plt.show()
+```
+
+<TutorialFigure src="figure_1.png" alt="ROC curve of the logistic regression" />
+
+## Try a random forest
+
+Replace `make_classifier()` in `udf.py`, then create the graph and run the job
+again:
+
+```python
+from sklearn.ensemble import RandomForestClassifier
+
+
+def make_classifier():
+    return RandomForestClassifier(n_estimators=500, random_state=0)
+```
+
+<TutorialFigure src="figure_2.png" alt="ROC curve of the random forest" />
+
+With 20 training parcels, the random forest is no better than the logistic
+regression. Both score higher than in the benchmark, because a random split
+puts neighboring parcels in both sets.

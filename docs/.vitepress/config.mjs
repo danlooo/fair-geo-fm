@@ -58,7 +58,9 @@ function editLinkFor(page) {
   const source =
     path === "contributing.md"
       ? "CONTRIBUTING.md"
-      : path === "models/index.md" || path === "guide/optimization.md"
+      : path === "models/index.md" ||
+          path === "guide/optimization.md" ||
+          /^guide\/tutorials\/[^/]+\/index\.md$/.test(path)
         ? `${path}.j2`
         : path === "benchmarks/index.md"
           ? "benchmarks/index.md.j2"
@@ -163,6 +165,7 @@ export default defineConfig({
           { text: "Get started", link: "/guide/get-started" },
           { text: "Background", link: "/guide/background" },
           { text: "Optimization", link: "/guide/optimization" },
+          { text: "Tutorials", link: "/guide/tutorials/" },
         ],
       },
       { text: "Models", link: "/models/" },
