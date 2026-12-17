@@ -125,8 +125,8 @@ for its CPU, memory and storage.
 == Web editor
 
 1. Run the embeddings as a batch job: in the **Jobs** panel click <span class="dummy-button">Create Batch Job</span> with this process graph.
-1. Once it has finished, copy its id from the **Jobs** panel.
-1. Replace `<job id>` in the analysis below with it and run that as a second batch job.
+1. Once it has finished, copy its signed results URL: in the **Jobs** panel, <span class="dummy-button">Share</span> the job's results.
+1. Replace `<results url>` in the analysis below with it and run that as a second batch job.
 
 ```json
 {
@@ -157,7 +157,7 @@ for its CPU, memory and storage.
 }
 ```
 
-Second job, also days later with the job id: the analysis.
+Second job, also days later with the results URL: the analysis.
 
 ```json
 {
@@ -165,7 +165,7 @@ Second job, also days later with the job id: the analysis.
     "load1": {
       "process_id": "load_stac",
       "arguments": {
-        "url": "https://openeo.dataspace.copernicus.eu/openeo/1.2/jobs/<job id>/results"
+        "url": "<results url>"
       }
     },
     "reduce1": {
@@ -269,11 +269,11 @@ job <- run_job(embeddings)
 message("embeddings job: ", job$id)
 
 # Second job, also days later with the printed id: the analysis.
-cube <- p$load_stac(url = paste0(
-  "https://openeo.dataspace.copernicus.eu/openeo/1.2/jobs/",
-  job$id,
-  "/results"
-))
+# Load the results through their signed URL: CDSE does not resolve the
+# unsigned one when the two jobs run in different data centers.
+links <- list_results(job$id)$links
+url <- Filter(function(link) identical(link$rel, "canonical"), links)[[1]]$href
+cube <- p$load_stac(url = url)
 analysis <- p$reduce_dimension(
   data = cube,
   dimension = "bands",

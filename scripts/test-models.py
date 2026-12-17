@@ -63,7 +63,8 @@ every model in CI (``benchmark.yml``), so one model is enough here.
 instead (``guide/optimization.md.j2``): a job that saves TESSERA v1 embeddings
 as GeoTIFF, then a second job that loads them with ``load_stac`` and reduces
 the bands. The Web editor tab has two process graphs; the second one's
-``<job id>`` is replaced with the first job's id, as users are told to do. The
+``<results url>`` is replaced with the first job's signed results URL (its
+``canonical`` link), as users are told to do. The
 analysis must be a NetCDF result with finite values.
 
 Only the interactive login is adapted for the non-interactive CI run: the
@@ -841,10 +842,11 @@ def verify_classification(result: Path, benchmark_id: str) -> None:
 
 
 # The guide section whose examples ``--guide`` tests, and the placeholder its
-# second Web editor graph tells users to replace with the first job's id.
+# second Web editor graph tells users to replace with the first job's signed
+# results URL.
 GUIDE_PAGE = REPO_ROOT / "guide" / "optimization.md.j2"
 GUIDE_SECTION = "## Reduce costs"
-GUIDE_JOB_ID_PLACEHOLDER = "<job id>"
+GUIDE_RESULTS_URL_PLACEHOLDER = "<results url>"
 
 
 def guide_examples() -> dict[str, str | list]:
@@ -869,10 +871,10 @@ def guide_examples() -> dict[str, str | list]:
                 f"block(s) in '{GUIDE_SECTION}', found {len(blocks)}"
             )
         examples[client] = blocks if client == "web" else blocks[0]
-    if GUIDE_JOB_ID_PLACEHOLDER not in examples["web"][1]:
+    if GUIDE_RESULTS_URL_PLACEHOLDER not in examples["web"][1]:
         raise RuntimeError(
             f"{GUIDE_PAGE.name}: the second Web editor graph has no "
-            f"'{GUIDE_JOB_ID_PLACEHOLDER}' to replace"
+            f"'{GUIDE_RESULTS_URL_PLACEHOLDER}' to replace"
         )
     return examples
 
@@ -956,8 +958,15 @@ def test_guide(
             stats_file=stats_file,
         )
         jobs.append(embeddings)
+        canonical = [
+            link["href"]
+            for link in embeddings.get_results().get_metadata().get("links", [])
+            if link.get("rel") == "canonical"
+        ]
+        if not canonical:
+            raise RuntimeError(f"job {embeddings.job_id} has no signed results URL")
         analysis_graph = json.loads(
-            code[1].replace(GUIDE_JOB_ID_PLACEHOLDER, embeddings.job_id)
+            code[1].replace(GUIDE_RESULTS_URL_PLACEHOLDER, canonical[0])
         )
         analysis = run_guide_web_job(
             connection,
