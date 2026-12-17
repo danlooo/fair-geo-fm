@@ -191,15 +191,28 @@ jobs:
       # The Linux binaries of `sf` and `units` (pulled in by `openeo`) link
       # against the system PROJ, GEOS, GDAL and UDUNITS libraries. Without them
       # the packages install fine but their namespaces fail to load at run
-      # time, so install the libraries first and load both packages to check.
-      - name: Install R packages
+      # time, so install the libraries first (also when the packages come
+      # from the cache) and load both packages to check.
+      - name: Install system libraries for R
         if: matrix.client == 'r'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgdal-dev libgeos-dev libproj-dev libudunits2-dev
-          Rscript -e 'install.packages(c("openeo", "jsonlite"))'
-          Rscript -e 'library(openeo); library(jsonlite)'
+
+      # The package library is cached, keyed by the resolved versions, so a
+      # new CRAN release of any of them installs afresh. Hard dependencies
+      # only, as install.packages() would.
+      - name: Install R packages
+        if: matrix.client == 'r'
+        uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: any::openeo, any::jsonlite
+          dependencies: '"hard"'
+
+      - name: Check the R packages load
+        if: matrix.client == 'r'
+        run: Rscript -e 'library(openeo); library(jsonlite)'
 
       - name: Run the documented ${{ matrix.client }} ${{ matrix.suite }} example
         env:

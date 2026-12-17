@@ -992,7 +992,7 @@ flow from `OPENEO_AUTH_METHOD`, and the R example's interactive `login()` is
 replaced with `login(config = list(grant_type = "client_credentials", ...))`.
 Everything else runs as written. The R client needs `Rscript` and the
 `openeo` and `jsonlite` packages; the workflow installs them with
-`r-lib/actions/setup-r`.
+`r-lib/actions/setup-r-dependencies`, which caches the package library.
 
 ### Zenodo credentials
 
