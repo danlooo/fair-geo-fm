@@ -35,9 +35,9 @@
         class="benchmark-map-download"
         tag="a"
         theme="alt"
-        text="labels.geojson"
+        :text="labelsName"
         :href="labelsHref"
-        download="labels.geojson"
+        :download="labelsName"
       />
     </div>
   </figure>
@@ -48,7 +48,8 @@
 // published next to the page), colored by the class each sample has in the
 // selected task: positive, negative, or not part of the task. In a regression
 // they are colored continuously by their target value instead, on a linear
-// scale from its 2.5 % to its 97.5 % quantile. Samples are drawn
+// scale from its 2.5 % to its 97.5 % quantile (acton), or, if the targets
+// have both signs, symmetric around 0 (vik). Samples are drawn
 // as outlines without fill, so the imagery underneath stays visible. The legend
 // is a map control in the bottom-right corner. Leaflet needs a browser, so it is
 // loaded on mount; the server-rendered page shows the task selector and an
@@ -79,19 +80,32 @@ const regression = computed(() => config.value.type === "regression");
 // samples do not blend into vegetation; its darkest 30 % are left out, so low
 // values do not vanish on dark imagery. Stops are evenly spaced, sampled from
 // cmcrameri 1.8; colors in between are interpolated.
-const RAMP = [
+const ACTON = [
   "#665e8a", "#72628d", "#7e638e", "#8a648e", "#97658f", "#a56690", "#b46791",
   "#c26b94", "#cd749b", "#d381a6", "#d78eb1", "#db9bbc", "#dfa8c7", "#e2b5d1",
   "#e5c1db", "#e8cde4", "#ebd8ec", "#eee2f3", "#f0eafa",
 ];
-const RAMP_RGB = RAMP.map((hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)));
+// Targets with both signs (e.g. a carbon flux) are colored with the diverging
+// vik instead (same source), centered on 0: blue below, brown above, near
+// white at 0. Its darkest 10 % at both ends are left out, for the same reason.
+const VIK = [
+  "#243c5b", "#304f6e", "#3d6381", "#487493", "#5484a3", "#6996b1", "#85aac0",
+  "#a2becf", "#bfd2de", "#dee8ee", "#f7f5f4", "#eee1db", "#e1cabf", "#d4b4a3",
+  "#c89e89", "#bb876d", "#ad7459", "#9b654d", "#885542", "#724235", "#5d3028",
+];
+const toRgb = (hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+const RAMPS = {
+  acton: { colors: ACTON, rgb: ACTON.map(toRgb) },
+  vik: { colors: VIK, rgb: VIK.map(toRgb) },
+};
 
 // The color at position t (0 to 1) of the ramp.
 function rampColor(t) {
-  const scaled = Math.min(Math.max(t, 0), 1) * (RAMP.length - 1);
-  const index = Math.min(Math.floor(scaled), RAMP.length - 2);
+  const { rgb } = ramp.value;
+  const scaled = Math.min(Math.max(t, 0), 1) * (rgb.length - 1);
+  const index = Math.min(Math.floor(scaled), rgb.length - 2);
   const fraction = scaled - index;
-  const [a, b] = [RAMP_RGB[index], RAMP_RGB[index + 1]];
+  const [a, b] = [rgb[index], rgb[index + 1]];
   const channels = a.map((value, channel) => Math.round(value + (b[channel] - value) * fraction));
   return `rgb(${channels.join(", ")})`;
 }
@@ -102,6 +116,7 @@ const container = ref(null);
 const legendTarget = ref(null);
 const features = ref([]);
 const labelsHref = ref(config.value.labels ?? "labels.geojson");
+const labelsName = computed(() => (config.value.labels ?? "labels.geojson").split("/").at(-1));
 let map = null;
 let locator = null;
 let layer = null;
@@ -131,9 +146,14 @@ const range = computed(() => {
     .filter((value) => value !== null)
     .sort((a, b) => a - b);
   if (values.length === 0) return null;
-  const [min, max] = STRETCH.map((p) => quantile(values, p));
-  return { min, max, count: values.length };
+  const [low, high] = STRETCH.map((p) => quantile(values, p));
+  // Both signs: symmetric around 0, so 0 is the middle of the diverging ramp.
+  const diverging = low < 0 && high > 0;
+  const bound = Math.max(-low, high);
+  const [min, max] = diverging ? [-bound, bound] : [low, high];
+  return { min, max, diverging, count: values.length };
 });
+const ramp = computed(() => (range.value?.diverging ? RAMPS.vik : RAMPS.acton));
 
 // A value's position on the ramp, 0 (2.5 % quantile or below) to 1 (97.5 % or above).
 function positionOf(value) {
@@ -224,7 +244,8 @@ function drawRamp() {
   context.fillStyle = "#333333";
   context.fillRect(0, 0, width, height);
   const gradient = context.createLinearGradient(0, height - line, 0, line);
-  RAMP.forEach((color, index) => gradient.addColorStop(index / (RAMP.length - 1), color));
+  const { colors } = ramp.value;
+  colors.forEach((color, index) => gradient.addColorStop(index / (colors.length - 1), color));
   context.fillStyle = gradient;
   context.fillRect(line, line, width - 2 * line, height - 2 * line);
   context.fillStyle = "#333333";
@@ -278,11 +299,16 @@ function colors() {
   };
 }
 
-// An invisible fill (not fill: false) keeps the interior hoverable.
+// An invisible fill (not fill: false) keeps the interior hoverable. Points
+// (e.g. flux towers) are filled dots with a white outline instead.
 function styleFor(feature) {
   const kind = classOf(feature);
+  const color = kind === "value" ? rampColor(positionOf(targetOf(feature))) : colors()[kind];
+  if (feature.geometry?.type === "Point") {
+    return { color: "#ffffff", weight: 1.5, opacity: 1, fill: true, fillColor: color, fillOpacity: 1 };
+  }
   return {
-    color: kind === "value" ? rampColor(positionOf(targetOf(feature))) : colors()[kind],
+    color,
     weight: 2,
     opacity: kind === "other" ? 0.6 : 1,
     fill: true,
@@ -304,7 +330,7 @@ function tooltipFor(feature) {
       : kind === "negative"
         ? current.negative_class
         : "not in this task";
-  const id = feature.properties?.parcel_id ?? "";
+  const id = feature.properties?.parcel_id ?? feature.properties?.name ?? "";
   const escape = (text) =>
     String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<strong>${escape(name)}</strong><br>${escape(config.value.field)}: ${escape(value)}<br>${escape(id)}`;
@@ -379,9 +405,21 @@ onMounted(async () => {
     features.value = geojson.features ?? [];
     layer = L.geoJSON(geojson, {
       style: styleFor,
+      pointToLayer: (feature, latlng) => L.circleMarker(latlng, { radius: 7 }),
       onEachFeature: (feature, item) => item.bindTooltip(tooltipFor(feature), { sticky: true }),
     }).addTo(map);
-    if (!extent) map.fitBounds(layer.getBounds());
+    // Without an extent, fit the samples with the same margin on every side,
+    // 5 % of the map's larger side, plus the attribution bar at the bottom, so
+    // none sits on the edge.
+    if (!extent) {
+      const size = map.getSize();
+      const margin = 0.05 * Math.max(size.x, size.y);
+      const attribution = map.attributionControl.getContainer().offsetHeight;
+      map.fitBounds(layer.getBounds(), {
+        paddingTopLeft: [margin, margin],
+        paddingBottomRight: [margin, margin + attribution],
+      });
+    }
   } catch (error) {
     console.warn(`BenchmarkMap: could not load ${labelsHref.value}: ${error.message}`);
   }
@@ -406,6 +444,11 @@ function addLegend() {
 // stylesheet stretches to the full width: Leaflet stacks a later control above
 // the earlier ones of its corner, so the inset always sits on top of the
 // attribution, however many lines that wraps to.
+// Samples spread over more than LOCATOR_MAX_SPAN_M, about the length of
+// Belgium (e.g. flux towers across Europe), are no single area: one dot in
+// their middle would mark nothing, so the inset shows the region without it.
+const LOCATOR_MAX_SPAN_M = 250_000;
+
 function addLocator(bounds) {
   if (!bounds?.isValid()) return;
   const Locator = L.Control.extend({
@@ -442,21 +485,28 @@ function addLocator(bounds) {
     maxZoom: 2,
   }).addTo(locator);
   locator.setView(bounds.getCenter(), Math.log2((div.clientWidth / 256) * 2 * 1.2 * 1.3 * 1.3));
-  L.circleMarker(bounds.getCenter(), {
-    radius: 4,
-    color: "#ffffff",
-    weight: 2,
-    fillColor: "#d6336c",
-    fillOpacity: 1,
-    interactive: false,
-  }).addTo(locator);
+  const center = bounds.getCenter();
+  const span = Math.max(
+    L.latLng(center.lat, bounds.getWest()).distanceTo(L.latLng(center.lat, bounds.getEast())),
+    L.latLng(bounds.getSouth(), center.lng).distanceTo(L.latLng(bounds.getNorth(), center.lng)),
+  );
+  if (span <= LOCATOR_MAX_SPAN_M) {
+    L.circleMarker(bounds.getCenter(), {
+      radius: 4,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: "#d6336c",
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(locator);
+  }
   map.attributionControl.addAttribution(
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   );
 }
 
 watch([taskIndex, isDark], restyle, { flush: "post" });
-watch(rampCanvas, drawRamp, { flush: "post" });
+watch([rampCanvas, ramp], drawRamp, { flush: "post" });
 
 // Zooming (which changes devicePixelRatio and fires resize), scrolling and
 // layout changes move the ramp off the device pixel grid.
@@ -490,7 +540,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* The classes take the hues and lightness of the regression's ramp (RAMP):
+/* The classes take the hues and lightness of the regression's ramp (ACTON):
    negative its purple low end, positive its pink middle, as 0 and 1 of a
    target would, with about twice their chroma so they stand out on imagery,
    which looks the same in either theme. */

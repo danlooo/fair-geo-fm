@@ -1,0 +1,386 @@
+{
+ "type": "FeatureCollection",
+ "attribution": "ICOS ETC L2 Fluxnet (half-hourly), ICOS ERIC, CC BY 4.0",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.63185,
+     50.97987
+    ]
+   },
+   "properties": {
+    "site": "BE-Maa",
+    "name": "Maasmechelen",
+    "ecosystem": "Closed Shrublands",
+    "year": 2025,
+    "nee": 6.7,
+    "measured": 0.44,
+    "source": "https://meta.icos-cp.eu/objects/UMZ1haBiQew529Yc4CZpJdrj"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.9981,
+     50.30496
+    ]
+   },
+   "properties": {
+    "site": "BE-Vie",
+    "name": "Vielsalm",
+    "ecosystem": "Mixed Forests",
+    "year": 2025,
+    "nee": -524.7,
+    "measured": 0.31,
+    "source": "https://meta.icos-cp.eu/objects/XjBvMoMpR1Vf-rXoJ6aiMSR2"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     16.94633,
+     48.68155
+    ]
+   },
+   "properties": {
+    "site": "CZ-Lnz",
+    "name": "Lanzhot",
+    "ecosystem": "Deciduous Broadleaf Forests",
+    "year": 2025,
+    "nee": -489.9,
+    "measured": 0.45,
+    "source": "https://meta.icos-cp.eu/objects/sfAMEEylg_CRNbUWhCR2B-4V"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     13.48978,
+     50.96381
+    ]
+   },
+   "properties": {
+    "site": "DE-Hzd",
+    "name": "Hetzdorf",
+    "ecosystem": "Deciduous Broadleaf Forests",
+    "year": 2025,
+    "nee": -231.5,
+    "measured": 0.34,
+    "source": "https://meta.icos-cp.eu/objects/3ZAkJlN746v3yUdh-qeZ5jCO"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.40481,
+     55.91273
+    ]
+   },
+   "properties": {
+    "site": "DK-Skj",
+    "name": "Skjern",
+    "ecosystem": "Permanent Wetlands",
+    "year": 2022,
+    "nee": -194.4,
+    "measured": 0.47,
+    "source": "https://meta.icos-cp.eu/objects/_SDLHHd0tqvdQtO3jmXyvOU8"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -5.77465,
+     39.94033
+    ]
+   },
+   "properties": {
+    "site": "ES-LMa",
+    "name": "Las Majadas de Tietar",
+    "ecosystem": "Savannas",
+    "year": 2025,
+    "nee": 3.5,
+    "measured": 0.45,
+    "source": "https://meta.icos-cp.eu/objects/JS-AnJJUiKy8TplaDUehukCc"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     29.61,
+     67.7549
+    ]
+   },
+   "properties": {
+    "site": "FI-Var",
+    "name": "Varrio",
+    "ecosystem": "Evergreen Needleleaf Forests",
+    "year": 2024,
+    "nee": 9.5,
+    "measured": 0.35,
+    "source": "https://meta.icos-cp.eu/objects/qno3jgdrgXjlzNEDIXKST0ta"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     1.95191,
+     48.84422
+    ]
+   },
+   "properties": {
+    "site": "FR-Gri",
+    "name": "Grignon",
+    "ecosystem": "Croplands",
+    "year": 2023,
+    "nee": -265.2,
+    "measured": 0.36,
+    "source": "https://meta.icos-cp.eu/objects/llIFi0o7H8D4yfLjXGfPEGJu"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.7349,
+     45.6444
+    ]
+   },
+   "properties": {
+    "site": "FR-Lqu",
+    "name": "Laqueuille",
+    "ecosystem": "Grasslands",
+    "year": 2025,
+    "nee": -33.0,
+    "measured": 0.36,
+    "source": "https://meta.icos-cp.eu/objects/lpdHAzEeg0hrLNkjTNIdlcOz"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -1.79635,
+     48.1184
+    ]
+   },
+   "properties": {
+    "site": "FR-Mej",
+    "name": "Mejusseaume",
+    "ecosystem": "Grasslands",
+    "year": 2025,
+    "nee": 292.6,
+    "measured": 0.54,
+    "source": "https://meta.icos-cp.eu/objects/HK1FEO_HXcqN3evaCkH_qBt_"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     3.5957,
+     43.7413
+    ]
+   },
+   "properties": {
+    "site": "FR-Pue",
+    "name": "Puechabon",
+    "ecosystem": "Evergreen Broadleaf Forests",
+    "year": 2024,
+    "nee": -263.5,
+    "measured": 0.34,
+    "source": "https://meta.icos-cp.eu/objects/QWxg2P_ETIYhwYQajwQSBIUd"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     14.95744,
+     40.52375
+    ]
+   },
+   "properties": {
+    "site": "IT-BCi",
+    "name": "Borgo Cioffi",
+    "ecosystem": "Croplands",
+    "year": 2025,
+    "nee": -156.5,
+    "measured": 0.32,
+    "source": "https://meta.icos-cp.eu/objects/g1JNP964t5SVDak06EyJ0KPe"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     12.35729,
+     41.70427
+    ]
+   },
+   "properties": {
+    "site": "IT-Cp2",
+    "name": "Castelporziano2",
+    "ecosystem": "Mixed Forests",
+    "year": 2024,
+    "nee": -867.2,
+    "measured": 0.33,
+    "source": "https://meta.icos-cp.eu/objects/Wc9LMp9RCv59Jkmc2tDR7ilP"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     12.7503,
+     45.74048
+    ]
+   },
+   "properties": {
+    "site": "IT-Lsn",
+    "name": "Lison",
+    "ecosystem": "Open Shrublands",
+    "year": 2025,
+    "nee": -44.9,
+    "measured": 0.37,
+    "source": "https://meta.icos-cp.eu/objects/72CBmYWKPjqVo1S7SkncmlcQ"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.15169,
+     40.60617
+    ]
+   },
+   "properties": {
+    "site": "IT-Noe",
+    "name": "Arca di Noe - Le Prigionette",
+    "ecosystem": "Closed Shrublands",
+    "year": 2024,
+    "nee": 204.7,
+    "measured": 0.45,
+    "source": "https://meta.icos-cp.eu/objects/6bUP6nhaedVenr23M8p7ak_G"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     14.2559,
+     40.87728
+    ]
+   },
+   "properties": {
+    "site": "IT-PCm",
+    "name": "Parco Urbano di Capodimonte",
+    "ecosystem": "Evergreen Broadleaf Forests",
+    "year": 2025,
+    "nee": -450.4,
+    "measured": 0.33,
+    "source": "https://meta.icos-cp.eu/objects/PRxOCCYFFFpnlz8cRQ3Qqxpr"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     7.56089,
+     45.82376
+    ]
+   },
+   "properties": {
+    "site": "IT-TrF",
+    "name": "Torgnon-LD",
+    "ecosystem": "Deciduous Needleleaf Forests",
+    "year": 2025,
+    "nee": -1051.1,
+    "measured": 0.34,
+    "source": "https://meta.icos-cp.eu/objects/EUCf30NjOFzu2N1by918KJPF"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     17.4795,
+     60.0865
+    ]
+   },
+   "properties": {
+    "site": "SE-Nor",
+    "name": "Norunda",
+    "ecosystem": "Evergreen Needleleaf Forests",
+    "year": 2025,
+    "nee": 540.7,
+    "measured": 0.44,
+    "source": "https://meta.icos-cp.eu/objects/Klxz5lfzgiDTWAumSw--KnsR"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     19.7745,
+     64.25611
+    ]
+   },
+   "properties": {
+    "site": "SE-Svb",
+    "name": "Svartberget",
+    "ecosystem": "Evergreen Needleleaf Forests",
+    "year": 2025,
+    "nee": -129.0,
+    "measured": 0.32,
+    "source": "https://meta.icos-cp.eu/objects/J8fsLFJ-v5264yF6bZHDuY4y"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -3.24369,
+     55.79254
+    ]
+   },
+   "properties": {
+    "site": "UK-AMo",
+    "name": "Auchencorth Moss",
+    "ecosystem": "Permanent Wetlands",
+    "year": 2025,
+    "nee": 42.7,
+    "measured": 0.4,
+    "source": "https://meta.icos-cp.eu/objects/QJD4Bff4RSGqXiC7f9DfAXRT"
+   }
+  }
+ ]
+}

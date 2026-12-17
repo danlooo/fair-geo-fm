@@ -1,0 +1,145 @@
+# Tutorial: Estimate the carbon balance of flux towers
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem;">
+  <Badge text="Regression" type="info" style="font-size: inherit; line-height: inherit;" /> <Badge text="Many areas" type="info" style="font-size: inherit; line-height: inherit;" /> <Badge text="Python" type="info" style="font-size: inherit; line-height: inherit;" />
+</div>
+
+Average [OlmoEarth v1.3](/models/olmoearth_v1_3/) embeddings over the
+footprints of flux towers, one openEO job per tower, then
+predict the towers' carbon balance locally with a regression.
+
+## Task and labels
+
+A flux tower measures the net ecosystem exchange (NEE), the CO₂ an ecosystem
+releases minus what it takes up; negative values mean the ecosystem gains
+carbon. The labels are the annual NEE of 20 [ICOS](https://www.icos-cp.eu/)
+towers in 11 ecosystem types across Europe, from Lapland to the
+Mediterranean, each in its
+latest well-measured year
+([ICOS ETC L2 Fluxnet](https://meta.icos-cp.eu/resources/cpmeta/etcL2Fluxnet),
+CC BY 4.0).
+
+<BenchmarkMap data='{"labels": "towers.geojson", "type": "regression", "field": "nee", "samples": "flux towers", "extent": null, "year": 2024, "tasks": [{"id": "nee", "name": "Annual NEE", "unit": "g C/m²/yr"}]}' />
+
+## Install the packages
+
+```sh
+pip install openeo geopandas matplotlib cmcrameri scikit-learn
+```
+
+## Connect to CDSE
+
+Run the rest in one Python session. Load the libraries and log in to CDSE:
+
+```python
+import json
+
+import geopandas as gpd
+import matplotlib.pyplot as plt
+import numpy as np
+import openeo
+import pandas as pd
+from cmcrameri import cm
+from openeo.extra.job_management import MultiBackendJobManager
+from sklearn.linear_model import RidgeCV
+from sklearn.metrics import r2_score
+from sklearn.model_selection import LeaveOneOut, cross_val_predict
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+BASE = "{{ files_url }}"
+
+connection = openeo.connect("https://openeo.dataspace.copernicus.eu")
+connection.authenticate_oidc()
+```
+
+## Load the towers
+
+One row per tower, with its own year and area of annual NEE:
+
+```python
+towers = gpd.read_file("{{ site_url }}/guide/tutorials/fluxtowers/towers.geojson")
+jobs = pd.DataFrame(towers.drop(columns="geometry"))
+jobs["lon"], jobs["lat"] = towers.geometry.x, towers.geometry.y
+```
+
+## Create a job per tower
+
+The towers are far apart, so each gets its own job: it reads the embeddings
+of a small box around the tower, in the tower's year and UTM zone, and
+averages them over the footprint, approximated by a disc of 250 m radius.
+Real footprints stretch upwind and grow with the tower's height; replace
+`footprint` with your own polygons if you have them:
+
+```python
+RADIUS = 250  # m
+
+
+def start_job(row, connection, **kwargs):
+    tower = gpd.GeoSeries.from_xy([row["lon"]], [row["lat"]], crs=4326)
+    utm = tower.estimate_utm_crs()
+    footprint = tower.to_crs(utm).buffer(RADIUS).to_crs(4326)
+    west, south, east, north = footprint.total_bounds
+
+    embeddings = connection.datacube_from_process(
+        "olmoearth_v1_3_embeddings",
+        namespace=f"{BASE}/models/olmoearth_v1_3/process_graph.json",
+        spatial_extent={"west": west, "south": south, "east": east, "north": north},
+        temporal_extent=[f"{row['year']}-01-01", f"{row['year'] + 1}-01-01"],
+        projection=utm.to_epsg(),
+    )
+    mean = embeddings.reduce_dimension(dimension="t", reducer="first").aggregate_spatial(
+        json.loads(footprint.to_json(drop_id=True)), reducer="mean"
+    )
+    return mean.create_job(
+        title=f"Footprint embeddings of {row['site']}",
+        out_format="CSV",
+        job_options={
+            "udf-dependency-archives": [f"{BASE}/runtimes/py311-zstd.zip#feature_deps"]
+        },
+    )
+```
+
+## Run the jobs
+
+The job manager runs two jobs at a time, downloads each result to
+`jobs/job_<id>/` and tracks the jobs in `jobs.csv`; run it again to resume.
+This takes about 30 minutes:
+
+```python
+manager = MultiBackendJobManager(root_dir="jobs")
+manager.add_backend("cdse", connection=connection, parallel_jobs=2)
+manager.run_jobs(jobs, start_job, job_db="jobs.csv")
+```
+
+## Fit and evaluate the regression
+
+Read the mean embedding of each footprint and predict each tower's NEE with a
+ridge regression fitted on all other towers (leave-one-out):
+
+```python
+jobs = pd.read_csv("jobs.csv")
+jobs = jobs[jobs["status"] == "finished"]
+embeddings = pd.concat(
+    [pd.read_csv(f"jobs/job_{job_id}/timeseries.csv") for job_id in jobs["id"]]
+)
+features = embeddings.filter(like="olmoearth").to_numpy()
+nee = jobs["nee"].to_numpy()
+
+model = make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(0, 5, 21)))
+predicted = cross_val_predict(model, features, nee, cv=LeaveOneOut())
+
+fig, ax = plt.subplots()
+ax.axline((0, 0), slope=1, color="gray", linewidth=1)
+ax.scatter(nee, predicted, color=cm.acton(0.3))
+for site, x, y in zip(jobs["site"], nee, predicted):
+    ax.annotate(site, (x, y), fontsize=7)
+ax.set(
+    xlabel="Measured NEE (g C/m²/yr)",
+    ylabel="Predicted NEE (g C/m²/yr)",
+    title=f"R² = {r2_score(nee, predicted):.2f}",
+)
+plt.show()
+```
+
+<TutorialFigure src="figure_1.png" alt="Predicted against measured annual NEE of the flux towers" />

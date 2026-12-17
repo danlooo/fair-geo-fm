@@ -562,14 +562,19 @@ reader runs from top to bottom. To add one:
    - a `python` block that only redefines functions of an included file
      (e.g. a new `make_classifier()`) is a variant: the reader swaps it in
      and runs the session again;
+   - data the code reads (e.g. `towers.geojson`) lives in the tutorial's
+     directory, built by a script in `scripts/`; it is served next to the
+     page;
    - URLs come from <code v-pre>{{ files_url }}</code> (process graphs and
-     runtimes) and <code v-pre>{{ site_url }}</code> (pages and benchmark
-     labels), never a hardcoded `main`;
+     runtimes) and <code v-pre>{{ site_url }}</code> (pages, benchmark
+     labels and tutorial data), never a hardcoded `main`;
    - show results with `plt.show()`, and embed them below their block with
      `<TutorialFigure src="figure_<n>.png" alt="..." />`, numbered in the
      order they are shown: the page's code first, then each variant.
 3. A tutorial built on a benchmark can show its labels with
-   <code v-pre>&lt;BenchmarkMap data="{{ benchmark_maps.&lt;benchmark id&gt;.data }}" /&gt;</code>.
+   <code v-pre>&lt;BenchmarkMap data="{{ benchmark_maps.&lt;benchmark id&gt;.data }}" /&gt;</code>;
+   one with its own data passes the map's settings inline, as
+   `guide/tutorials/fluxtowers/index.md.j2` does.
 4. Add a card for it to `guide/tutorials/index.md`.
 5. Run it on CDSE and preview its figures:
 

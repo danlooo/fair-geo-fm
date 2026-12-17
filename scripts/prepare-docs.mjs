@@ -302,6 +302,13 @@ function siteAssets(root) {
     const labels = join(root, "benchmarks", bench.id, bench.labels);
     if (existsSync(labels)) assets.set(join("benchmarks", bench.id, "labels.geojson"), labels);
   }
+  // A guide page's other files (a tutorial's UDF and data, e.g.
+  // guide/tutorials/fluxtowers/towers.geojson) are served next to the page, so
+  // its code and maps can download them.
+  for (const file of filesBelow(join(root, "guide"))) {
+    if (file.endsWith(".md") || file.endsWith(".j2")) continue;
+    assets.set(join("guide", file), join(root, "guide", file));
+  }
   const models = join(root, "models");
   if (!existsSync(models)) return assets;
   for (const entry of readdirSync(models, { withFileTypes: true })) {
