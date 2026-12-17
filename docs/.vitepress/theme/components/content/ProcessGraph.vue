@@ -99,6 +99,9 @@ const downloadLinks = ref([]);
 // for its border, so the inner ModelBuilder does not overflow the rounded box.
 const expandedHeight = "calc(96vh - 6px)";
 
+// Set on <html> while the popup is open; see the unscoped style below.
+const openClass = "process-graph-open";
+
 let graphData = null;
 let previousOverflow = "";
 
@@ -248,6 +251,7 @@ async function openPopup() {
   expanded.value = true;
   previousOverflow = document.documentElement.style.overflow;
   document.documentElement.style.overflow = "hidden";
+  document.documentElement.classList.add(openClass);
   document.addEventListener("keydown", onKeydown);
   await nextTick();
   closeButton.value?.focus();
@@ -258,6 +262,7 @@ async function closePopup() {
   if (!expanded.value) return;
   expanded.value = false;
   document.documentElement.style.overflow = previousOverflow;
+  document.documentElement.classList.remove(openClass);
   document.removeEventListener("keydown", onKeydown);
   await nextTick();
   refitGraph();
@@ -291,6 +296,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKeydown);
   if (expanded.value) {
     document.documentElement.style.overflow = previousOverflow;
+    document.documentElement.classList.remove(openClass);
   }
 });
 </script>
@@ -379,5 +385,13 @@ onBeforeUnmount(() => {
 .process-graph-close:hover {
   border-color: var(--vp-c-brand-1);
   color: var(--vp-c-brand-1);
+}
+</style>
+
+<style>
+/* .VPDoc isolates its stacking context (vitepress.css), which would keep the
+   enlarged graph below the nav bar despite its z-index: lift that while open. */
+html.process-graph-open .VPDoc {
+  isolation: auto;
 }
 </style>
