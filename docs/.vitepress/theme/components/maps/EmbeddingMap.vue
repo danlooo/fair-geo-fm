@@ -11,8 +11,8 @@
       Sentinel-2 true color (red, green, blue) for comparison.
     </figcaption>
     <figcaption v-else>
-      Principal components 1, 2 and 3 as red, green and blue<template v-if="explained">,
-        explaining {{ explained.total }} of the variance ({{ explained.parts }})</template>.
+      Principal components PC1, PC2 and PC3 as red, green and blue, respectively<template v-if="explained">
+        ({{ explained }} of the variance explained)</template>.
     </figcaption>
   </figure>
 </template>
@@ -57,10 +57,7 @@ const percent = (ratio) => `${Math.round(ratio * 100)}%`;
 const explained = computed(() => {
   const ratios = model.value?.explained_variance;
   if (!Array.isArray(ratios) || ratios.length !== 3) return null;
-  return {
-    total: percent(ratios.reduce((sum, ratio) => sum + ratio, 0)),
-    parts: ratios.map(percent).join(", "),
-  };
+  return percent(ratios.reduce((sum, ratio) => sum + ratio, 0));
 });
 
 let L = null;
