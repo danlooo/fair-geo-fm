@@ -115,6 +115,14 @@ jobs:
     needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      # The export environment, shared by every model and part of each
+      # model's cache key: changing a pin re-exports all of them.
+      EXPORT_PINS: torch-2.7.1-torchvision-0.22.1-terratorch-1.2.1-onnx-1.17.0-onnxruntime-1.20.1-einops-0.8.2-hfhub-0.34.4-onnxscript-0.7.2
+      # The checkpoint of each model, pinned to a Hugging Face commit.
+      TERRAMIND_REVISION: 2b5ac0a3ed7dd7e922ccfd595b56607f342df343
+      PRITHVI_REVISION: 2c84e383194986040f883cc43d7869002c425e1b
+      TESSERA_REVISION: bd08c90bf56ca6a1e7609a395cd47115fa12f1d8
     steps:
       - uses: actions/checkout@v7
         with:
@@ -125,15 +133,45 @@ jobs:
           # Keep the Python 3.11 interpreter of .venv-export.
           cache-python: true
 
-      - name: Restore exported model archives
-        id: cache
+      # One cache entry per model, keyed by what its export reads (its script,
+      # vendored module, checkpoint revision and the export environment), so
+      # changing one model re-exports only that one.
+      - name: Restore the TerraMind archive
+        id: terramind
         uses: actions/cache@v6
         with:
-          path: weights
-          key: model-weights-${{ hashFiles('scripts/export-*.py', 'scripts/vendor/*.py', 'models/*/config.json') }}-2b5ac0a3-2c84e383-bd08c90b
+          path: |
+            weights/terramind_v1_tiny.zip
+            weights/terramind_v1_tiny.json
+          key: model-weights-terramind_v1_tiny-${{ hashFiles('scripts/export-terramind-onnx.py') }}-${{ env.TERRAMIND_REVISION }}-${{ env.EXPORT_PINS }}
+
+      - name: Restore the Prithvi archive
+        id: prithvi
+        uses: actions/cache@v6
+        with:
+          path: |
+            weights/prithvi_eo_v2.zip
+            weights/prithvi_eo_v2.json
+          key: model-weights-prithvi_eo_v2-${{ hashFiles('scripts/export-prithvi-onnx.py', 'scripts/vendor/prithvi_mae.py') }}-${{ env.PRITHVI_REVISION }}-${{ env.EXPORT_PINS }}
+
+      - name: Restore the TESSERA archive
+        id: tessera
+        uses: actions/cache@v6
+        with:
+          path: |
+            weights/tessera_v2.zip
+            weights/tessera_v2.json
+          key: model-weights-tessera_v2-${{ hashFiles('scripts/export-tessera-onnx.py', 'scripts/vendor/tessera_student.py') }}-${{ env.TESSERA_REVISION }}-${{ env.EXPORT_PINS }}
 
       - name: Export the model encoders
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: >-
+          steps.terramind.outputs.cache-hit != 'true'
+          || steps.prithvi.outputs.cache-hit != 'true'
+          || steps.tessera.outputs.cache-hit != 'true'
+        env:
+          TERRAMIND_HIT: ${{ steps.terramind.outputs.cache-hit }}
+          PRITHVI_HIT: ${{ steps.prithvi.outputs.cache-hit }}
+          TESSERA_HIT: ${{ steps.tessera.outputs.cache-hit }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq
@@ -141,6 +179,7 @@ jobs:
           uv venv --python 3.11 .venv-export
           # CPU wheels keep the export environment small; install them from the
           # PyTorch index first so TerraTorch does not pull the CUDA build.
+          # Keep these pins in step with EXPORT_PINS.
           uv pip install --python .venv-export/bin/python \
             --default-index https://download.pytorch.org/whl/cpu \
             "torch==2.7.1+cpu" "torchvision==0.22.1+cpu"
@@ -149,18 +188,27 @@ jobs:
           uv pip install --python .venv-export/bin/python \
             "terratorch==1.2.1" "onnx==1.17.0" "onnxruntime==1.20.1" \
             "einops==0.8.2" "huggingface_hub==0.34.4" "onnxscript==0.7.2"
-          .venv-export/bin/python scripts/export-terramind-onnx.py \
-            --model terramind_v1_tiny \
-            --hf-revision 2b5ac0a3ed7dd7e922ccfd595b56607f342df343 \
-            --torch-version 2.7.1 \
-            --terratorch-version 1.2.1 \
-            --out weights
-          .venv-export/bin/python scripts/export-prithvi-onnx.py \
-            --hf-revision 2c84e383194986040f883cc43d7869002c425e1b \
-            --out weights
-          .venv-export/bin/python scripts/export-tessera-onnx.py \
-            --hf-revision bd08c90bf56ca6a1e7609a395cd47115fa12f1d8 \
-            --out weights
+          if [ "$TERRAMIND_HIT" != true ]; then
+            .venv-export/bin/python scripts/export-terramind-onnx.py \
+              --model terramind_v1_tiny \
+              --hf-revision "$TERRAMIND_REVISION" \
+              --torch-version 2.7.1 \
+              --terratorch-version 1.2.1 \
+              --out weights
+          fi
+          if [ "$PRITHVI_HIT" != true ]; then
+            .venv-export/bin/python scripts/export-prithvi-onnx.py \
+              --hf-revision "$PRITHVI_REVISION" \
+              --out weights
+          fi
+          if [ "$TESSERA_HIT" != true ]; then
+            .venv-export/bin/python scripts/export-tessera-onnx.py \
+              --hf-revision "$TESSERA_REVISION" \
+              --out weights
+          fi
+
+      - name: Show the model archives' metadata
+        run: |
           cat weights/terramind_v1_tiny.json \
               weights/prithvi_eo_v2.json \
               weights/tessera_v2.json

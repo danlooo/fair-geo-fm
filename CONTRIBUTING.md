@@ -658,7 +658,9 @@ named with a leading `_`) that they call.
   restored from a cache keyed on the requirements files instead of rebuilt. A
   `model-weights` job exports the archives named by `weights_archive`
   (currently the TerraMind, Prithvi-EO-2.0 and TESSERA v2 ONNX encoders),
-  caches them, and uploads them as the `model-weights` artifact; a release
+  caches each one under a key of what its export reads (its script, vendored
+  module, Hugging Face revision and the export pins), so a change to one model
+  re-exports only that one, and uploads them as the `model-weights` artifact; a release
   rebuilds the same archives from the released tag before uploading.
   On the default branch, `fast` then deploys the documentation site to
   GitHub Pages with its `_site` module: it builds `main` from the commit
