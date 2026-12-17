@@ -423,7 +423,7 @@ onMounted(async () => {
   } catch (error) {
     console.warn(`BenchmarkMap: could not load ${labelsHref.value}: ${error.message}`);
   }
-  addLocator(extent ? L.latLngBounds([extent.south, extent.west], [extent.north, extent.east]) : layer?.getBounds());
+  addLocator(layer?.getBounds() ?? (extent && L.latLngBounds([extent.south, extent.west], [extent.north, extent.east])));
 });
 
 // An empty control the template teleports the legend into.
@@ -439,15 +439,15 @@ function addLegend() {
   legendTarget.value = new Legend({ position: "bottomright" }).addTo(map).getContainer();
 }
 
-// Inset map of the surrounding continent in the bottom-left corner with a dot where the benchmark
-// area is. It shares the bottom-right corner with the attribution, which the
-// stylesheet stretches to the full width: Leaflet stacks a later control above
-// the earlier ones of its corner, so the inset always sits on top of the
-// attribution, however many lines that wraps to.
-// Samples spread over more than LOCATOR_MAX_SPAN_M, about the length of
-// Belgium (e.g. flux towers across Europe), are no single area: one dot in
-// their middle would mark nothing, so the inset shows the region without it.
-const LOCATOR_MAX_SPAN_M = 250_000;
+// Inset map of the surrounding continent in the bottom-left corner marking
+// where the samples are. It shares the bottom-right corner with the
+// attribution, which the stylesheet stretches to the full width: Leaflet stacks
+// a later control above the earlier ones of its corner, so the inset always
+// sits on top of the attribution, however many lines that wraps to.
+// The mark is the bounding box of all samples (the extent if the labels do not
+// load). One smaller than LOCATOR_MIN_SPAN_M would be a speck at this scale,
+// so it is a dot in its middle instead.
+const LOCATOR_MIN_SPAN_M = 500_000;
 
 function addLocator(bounds) {
   if (!bounds?.isValid()) return;
@@ -476,30 +476,27 @@ function addLocator(bounds) {
     maxBoundsViscosity: 1,
   });
   // About a region of a continent: the world at about 4 times the inset's
-  // width, centered on the benchmark area. Leaflet scales the nearest tiles
-  // rather than hide the layer between whole zoom levels.
+  // width, centered on the samples, or farther out if their box would not fit.
+  // Leaflet scales the nearest tiles rather than hide the layer between whole
+  // zoom levels.
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     minZoom: -2,
     minNativeZoom: 0,
     maxNativeZoom: 2,
     maxZoom: 2,
   }).addTo(locator);
-  locator.setView(bounds.getCenter(), Math.log2((div.clientWidth / 256) * 2 * 1.2 * 1.3 * 1.3));
   const center = bounds.getCenter();
+  const regionZoom = Math.log2((div.clientWidth / 256) * 2 * 1.2 * 1.3 * 1.3);
+  locator.setView(center, Math.min(regionZoom, locator.getBoundsZoom(bounds.pad(0.15))));
   const span = Math.max(
     L.latLng(center.lat, bounds.getWest()).distanceTo(L.latLng(center.lat, bounds.getEast())),
     L.latLng(bounds.getSouth(), center.lng).distanceTo(L.latLng(bounds.getNorth(), center.lng)),
   );
-  if (span <= LOCATOR_MAX_SPAN_M) {
-    L.circleMarker(bounds.getCenter(), {
-      radius: 4,
-      color: "#ffffff",
-      weight: 2,
-      fillColor: "#d6336c",
-      fillOpacity: 1,
-      interactive: false,
-    }).addTo(locator);
-  }
+  const style = { weight: 2, fillColor: "#d6336c", interactive: false };
+  const mark = span < LOCATOR_MIN_SPAN_M
+    ? L.circleMarker(center, { ...style, radius: 4, color: "#ffffff", fillOpacity: 1 })
+    : L.rectangle(bounds, { ...style, color: "#d6336c", fillOpacity: 0.2 });
+  mark.addTo(locator);
   map.attributionControl.addAttribution(
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   );

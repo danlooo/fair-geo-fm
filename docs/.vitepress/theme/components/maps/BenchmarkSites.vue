@@ -6,7 +6,7 @@
 
 <script setup>
 // World map of the benchmark areas for the Benchmarks overview
-// (benchmarks/index.md.j2): one dot per benchmark, as in the locator inset of
+// (benchmarks/index.md.j2): one dot per benchmark, like the locator inset of
 // each benchmark's map (BenchmarkMap.vue), linking to the benchmark's page.
 // `data` is the JSON benchmarkSites in scripts/prepare-docs.mjs writes:
 //   [{ id, name, link, lat, lon }], links relative to the overview page.
