@@ -34,19 +34,16 @@ No benchmark results to compare yet.
 :::
 {% endif %}
 
+## Benchmarks
+
+<div class="model-grid">
 {% for benchmark in benchmarks %}
-## {{ benchmark.name }}
-
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem;">
-  <Badge text="{{ benchmark.type_name }}" type="info" style="font-size: inherit; line-height: inherit;" />
-</div>
-
-{{ benchmark.description }}
-
-<div class="page-toolbar">
-  <VPButton tag="a" theme="alt" text="Show benchmark" href="{{ benchmark.page_button }}" />
-</div>
-
-{{ benchmark.results }}
-
+  <a class="model-card-link" href="./{{ benchmark.id }}/">
+    <div class="model-card">
+      <h3 class="model-card-title">{{ benchmark.name }}</h3>
+      <p class="model-card-description">{{ benchmark.summary }}</p>
+      <p class="model-card-badges"><Badge text="{{ benchmark.type_name }}" type="info" /></p>
+    </div>
+  </a>
 {% endfor %}
+</div>

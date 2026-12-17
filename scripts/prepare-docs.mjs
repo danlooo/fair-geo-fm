@@ -1719,6 +1719,9 @@ function benchmarkValues(bench, version, sourceLink, include) {
     id: bench.id,
     name: prose(bench.name ?? bench.id),
     description: prose(bench.description),
+    // The description for a card on the overview, which is itself a link:
+    // Markdown links reduced to their text.
+    summary: prose(String(bench.description ?? "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")),
     page: `/benchmarks/${bench.id}/`,
     // The same page for a VPButton, which adds the base like a Markdown link.
     page_button: `/benchmarks/${bench.id}/`,
@@ -1876,7 +1879,7 @@ function benchmarkRun(root, values) {
 }
 
 // Render one page under benchmarks/: the overview (benchmarks/index.md, one
-// section per benchmark), a benchmark (benchmarks/<id>/index.md) or one model
+// card per benchmark), a benchmark (benchmarks/<id>/index.md) or one model
 // on a benchmark (benchmarks/<id>/<model>/index.md).
 // The benchmark page's map (BenchmarkMap.vue): the labels file published next
 // to the page (siteAssets), the label field and each task's classes, from the
@@ -1927,20 +1930,10 @@ function renderBenchmarkPage(text, from, to, root, version, pages) {
     has(`models/${source}/index.md`) ? `/models/${source}/` : null;
 
   if (!id) {
-    // The overview's result tables link each model to its page on the benchmark.
-    const resultsTemplate = benchmarkTemplate(root, "results.md.j2");
-    const resultsText = readFileSync(resultsTemplate, "utf8");
+    // One card per benchmark, linking to its page, where its results are.
     const benchmarks = benchmarkConfigs(root).map((bench) => {
       benchmarkModelEntries(root, version, bench);
-      const link = (source) =>
-        has(`benchmarks/${bench.id}/${source}/index.md`)
-          ? `/benchmarks/${bench.id}/${source}/`
-          : modelPage(source);
-      const values = benchmarkValues(bench, version, link, () => true);
-      return {
-        ...values,
-        results: renderTemplate(resultsText, { benchmark: values }, resultsTemplate),
-      };
+      return benchmarkValues(bench, version, modelPage, () => true);
     });
     // All benchmarks run together for one ref, so the run is described once,
     // by the most recent run shown.

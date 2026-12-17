@@ -834,10 +834,11 @@ results and shrink `spatial_extent` if a run costs more.
   `prepare-docs.mjs` renders those runs into the benchmark pages:
   - `/benchmarks/` (`benchmarks/index.md.j2`): what the benchmarks measure,
     the run they come from, described once (`benchmarks/run.md.j2`, since all
-    benchmarks run together for one ref), and one results section per
-    benchmark, each rendered from `benchmarks/results.md.j2`.
+    benchmarks run together for one ref), the comparison of all benchmarks
+    and one card per benchmark linking to its page (its description without
+    links).
   - `/benchmarks/<benchmark id>/` (`benchmarks/benchmark.md.j2`): the
-    benchmark's tasks, methods (`benchmarks/methods.md.j2`), a list of its
+    benchmark's tasks, its results (`benchmarks/results.md.j2`), methods (`benchmarks/methods.md.j2`), a list of its
     model pages and links to GEO-Bench-2 (when its description or
     `label_source` names it) and to the `label_source` `url`.
   - `/benchmarks/<benchmark id>/<model>/` (`benchmarks/model.md.j2`): buttons
