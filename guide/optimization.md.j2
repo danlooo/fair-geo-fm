@@ -113,8 +113,7 @@ less memory than the model, or you want to reuse the embeddings in other
 projects over the next days, compute them in a job of their own and run the
 analysis in a second job that loads them with `load_stac`. The second job
 does not call the model's process, so the back-end's smaller default job
-options apply. Save the embeddings as GeoTIFF, the format `load_stac` reads
-on CDSE. CDSE keeps job results for
+options apply. CDSE keeps job results for
 [90 days](https://dataspace.copernicus.eu/news/2025-5-6-important-change-retention-period-openeo-job-results),
 so download embeddings you need longer. Each job costs
 [credits](https://documentation.dataspace.copernicus.eu/APIs/openEO/credit_usage.html)
@@ -149,7 +148,7 @@ for its CPU, memory and storage.
       "process_id": "save_result",
       "arguments": {
         "data": { "from_node": "tessera_v1_embeddings1" },
-        "format": "GTiff"
+        "format": "NETCDF"
       },
       "result": true
     }
@@ -218,7 +217,7 @@ embeddings = connection.datacube_from_process(
 )
 
 # First job: the embeddings, with the model's job options.
-job = embeddings.create_job(out_format="GTiff")
+job = embeddings.create_job(out_format="NETCDF")
 job.start_and_wait()
 print(f"embeddings job: {job.job_id}")
 
@@ -264,7 +263,7 @@ run_job <- function(result) {
 }
 
 # First job: the embeddings, with the model's job options.
-embeddings <- p$save_result(data = graph$getFinalNode(), format = "GTiff")
+embeddings <- p$save_result(data = graph$getFinalNode(), format = "NETCDF")
 job <- run_job(embeddings)
 message("embeddings job: ", job$id)
 

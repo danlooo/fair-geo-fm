@@ -125,11 +125,17 @@ definition$parameters <- NULL
 
 graph <- parse_graph(definition, parameters = parameters)
 
-compute_result(
-  graph = graph,
-  format = "NETCDF",
-  output_file = "tessera_v1_embeddings.nc"
+p <- processes()
+job <- create_job(
+  graph = p$save_result(data = graph$getFinalNode(), format = "NETCDF"),
+  additional = list(job_options = definition$default_job_options)
 )
+start_job(job)
+while (!status(job) %in% c("finished", "error", "canceled")) {
+  Sys.sleep(30)
+}
+stopifnot(status(job) == "finished")
+download_results(job, folder = "tessera_v1_embeddings")
 ```
 
 :::
