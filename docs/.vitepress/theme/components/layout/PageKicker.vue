@@ -15,7 +15,7 @@ const { frontmatter } = useData();
   margin: 0 0 4px;
   color: var(--vp-c-brand-2);
   font-size: inherit;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.08em;
   line-height: inherit;
   text-transform: uppercase;
