@@ -14,10 +14,10 @@ const { frontmatter } = useData();
 .page-kicker {
   margin: 0 0 4px;
   color: var(--vp-c-brand-2);
-  font-size: 14px;
+  font-size: inherit;
   font-weight: 600;
   letter-spacing: 0.08em;
-  line-height: 20px;
+  line-height: inherit;
   text-transform: uppercase;
 }
 </style>
