@@ -14,7 +14,7 @@
 
 Reads ``models/<model>/config.json`` and writes ``<output-dir>/<model>.png``
 and ``<output-dir>/<model>.json``. Like the embedding previews, they are not
-committed to the source branches: ``.github/workflows/coverage.yml`` commits
+committed to the source branches: ``.github/workflows/_coverage.yml`` commits
 them as ``coverage/<model>.{json,png}`` to the orphan ``embedding-coverage``
 branch, and ``scripts/prepare-docs.mjs`` serves them under ``/coverage/`` for
 the model page's coverage map (``docs/.vitepress/theme/components/maps/CoverageMap.vue``),

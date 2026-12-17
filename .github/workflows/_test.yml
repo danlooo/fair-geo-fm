@@ -1,17 +1,13 @@
 name: test
 
 # Smoke-test the documented openEO example of every model on CDSE, plus the
-# Web editor, Python and R usage examples a model page, the Benchmarks pages
-# and the guide document. The tutorial pages run in tutorials.yml.
+# Web editor, Python and R usage examples of a model page, the Benchmarks pages
+# and the guide document. The tutorial pages run in _tutorials.yml.
 #
-# This is the release gate: publish-release.yml calls this workflow before its
-# Zenodo job, so a release whose example does not run is never uploaded. It can
-# also be started by hand from the Actions tab to test a branch or tag without
-# releasing it.
-#
-# Deliberately no `release` trigger: publish-release.yml is the single release
-# entry point and calls this workflow once for the tag. Adding `release` here
-# would run every example a second time for the same release.
+# A module of full.yml, which calls it first, before every other CDSE job: for
+# a release it gates the Zenodo upload, so a release whose example does not
+# run is never uploaded. Start full.yml by hand to test a branch or tag
+# without releasing it.
 #
 # Authentication uses OIDC client credentials (the only non-interactive option
 # on CDSE). The OPENEO_AUTH_CLIENT_ID and OPENEO_AUTH_CLIENT_SECRET repository
@@ -22,7 +18,12 @@ on:
   workflow_call:
     inputs:
       ref:
-        description: "Git ref to test (a release tag when called from publish-release)"
+        description: "Git ref to test (a release tag for a release)"
+        required: false
+        type: string
+        default: ""
+      models:
+        description: "Comma-separated model directories whose example runs (empty = all); the client examples always run"
         required: false
         type: string
         default: ""
@@ -31,13 +32,6 @@ on:
         required: true
       OPENEO_AUTH_CLIENT_SECRET:
         required: true
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: "Git ref to test (default: the branch selected in the UI)"
-        required: false
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -60,28 +54,40 @@ jobs:
 
       - name: Find model directories
         id: models
+        env:
+          MODELS: ${{ inputs.models }}
         run: |
           set -euo pipefail
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
+          import os
           from pathlib import Path
 
-          models = sorted(
+          known = sorted(
               path.name
               for path in Path("models").iterdir()
               if path.is_dir()
               and (path / "config.json").is_file()
               and (path / "process_graph.json.j2").is_file()
           )
-          if not models:
+          if not known:
               raise SystemExit("no model directories with a process graph template found")
-          print(f"models={json.dumps(models)}")
+          # The models input is shared with the previews module, which also
+          # knows the Sentinel-2 baseline; it has no example to run here.
+          names = [s.strip() for s in os.environ["MODELS"].split(",") if s.strip()]
+          selected = [name for name in names if name != "s2_baseline"]
+          unknown = sorted(set(selected) - set(known))
+          if unknown:
+              raise SystemExit(f"unknown models {unknown}; known: {known}")
+          # An empty input runs every model; only the baseline runs none.
+          print(f"models={json.dumps(selected if names else known)}")
           PY
 
   # One job per model example.
   examples:
     name: ${{ matrix.model }}
     needs: discover
+    if: needs.discover.outputs.models != '[]'
     runs-on: ubuntu-latest
     # One model per job so a slow model does not use up another model's time
     # and a failure in one model does not hide the results of the others.
@@ -125,32 +131,50 @@ jobs:
           path: job-statistics.csv
           if-no-files-found: ignore
 
-  # One job per documented client example. A model page documents Web editor,
-  # Python and R examples extracted from the page rendered by
-  # models/model.md.j2, so these jobs fail when a documented snippet breaks.
+  # The documented client examples, one job per suite and client:
+  #   - docs: the Web editor, Python and R examples of a model page, extracted
+  #     from the page rendered by models/model.md.j2. AlphaEarth is the
+  #     representative model: its UDF needs no runtime archive and every model
+  #     page is generated from the same template.
+  #   - benchmark: the Benchmarks page's usage examples, a model's embeddings
+  #     followed by the benchmark's classifier process (benchmarks/usage.md.j2).
+  #     The benchmark module already runs every model through the same
+  #     classifier, so TESSERA v1 (a UDF model on the benchmark's UTM grid)
+  #     represents them, on the fastest benchmark of each type (about 8 minutes
+  #     of processing each): all of them in a row (about two hours per client)
+  #     would risk the job timeout and hold up the release.
+  #   - guide: the guide's "Reduce costs" examples (guide/optimization.md.j2):
+  #     one job saves TESSERA v1 embeddings as NetCDF, a second one loads them
+  #     with load_stac and runs a small analysis.
   #
-  # AlphaEarth is the representative model: its UDF needs no runtime archive
-  # and every model page is generated from the same template. Add models to the matrix if a model-specific
-  # example needs coverage too.
+  # The examples resolve the process graphs over the network, so they run
+  # against the public staging site (the script default) even for a release:
+  # a draft Zenodo record is private and cannot be fetched by CDSE.
   #
-  # The snippet examples resolve the process graph over the network, so they
-  # run against the public staging site (the script default) even for a
-  # release: a draft Zenodo record is private and cannot be fetched by CDSE.
-  #
-  # This group does not wait for the model examples: both groups run in
-  # parallel, each capped at three concurrent jobs. They share one CDSE service
-  # account, so the total can reach six at once (three models, three clients);
-  # if that triggers rate limiting (429), lower max-parallel here.
+  # This group does not wait for the model examples: both run in parallel,
+  # each capped at three concurrent jobs. They share one CDSE service account,
+  # so the total can reach six at once; if that triggers rate limiting (429),
+  # lower max-parallel here.
   clients:
-    name: docs example (${{ matrix.client }})
+    name: ${{ matrix.suite }} example (${{ matrix.client }})
     needs: discover
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
+        suite: [docs, benchmark, guide]
         client: [web, python, r]
+        include:
+          - suite: docs
+            args: --model alphaearth
+          - suite: benchmark
+            args: >-
+              --model tessera_v1 --benchmark
+              --benchmark-id treesatai_de --benchmark-id forest_volume_fi
+          - suite: guide
+            args: --guide
     steps:
       - uses: actions/checkout@v7
         with:
@@ -177,7 +201,7 @@ jobs:
           Rscript -e 'install.packages(c("openeo", "jsonlite"))'
           Rscript -e 'library(openeo); library(jsonlite)'
 
-      - name: Run the documented ${{ matrix.client }} example
+      - name: Run the documented ${{ matrix.client }} ${{ matrix.suite }} example
         env:
           OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
           OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
@@ -185,7 +209,7 @@ jobs:
           OPENEO_BACKEND: https://openeo.dataspace.copernicus.eu
         run: >-
           uv run scripts/test-models.py
-          --model alphaearth
+          ${{ matrix.args }}
           --client "${{ matrix.client }}"
           --version "${{ inputs.ref || github.ref_name }}"
           --timeout-minutes 150
@@ -195,135 +219,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: job-statistics-clients-${{ matrix.client }}
-          path: job-statistics.csv
-          if-no-files-found: ignore
-
-  # The Benchmarks page's usage examples: a model's embeddings followed by the
-  # benchmark's classifier process, rendered from benchmarks/usage.md.j2 for
-  # every client. The benchmark workflow already runs every model through the
-  # same classifier, so one model covers the documented examples; TESSERA v1
-  # is the representative (a UDF model on the benchmark's UTM grid). Like the
-  # docs examples, they resolve the processes from the staging site.
-  #
-  # Likewise one benchmark per type, the fastest of each (about 8 minutes of
-  # TESSERA v1 processing each): every benchmark's examples come from the same
-  # template, and all of them in a row (about two hours of processing per
-  # client) would risk the job timeout and hold up the release.
-  benchmark-clients:
-    name: benchmark example (${{ matrix.client }})
-    needs: discover
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        client: [web, python, r]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-
-      - uses: astral-sh/setup-uv@v10.3.3
-
-      - name: Set up R
-        if: matrix.client == 'r'
-        uses: r-lib/actions/setup-r@v2
-        with:
-          use-public-rspm: true
-
-      # See the clients job: sf and units need the system libraries.
-      - name: Install R packages
-        if: matrix.client == 'r'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgdal-dev libgeos-dev libproj-dev libudunits2-dev
-          Rscript -e 'install.packages(c("openeo", "jsonlite"))'
-          Rscript -e 'library(openeo); library(jsonlite)'
-
-      - name: Run the documented ${{ matrix.client }} benchmark example
-        env:
-          OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
-          OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
-          OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
-          OPENEO_BACKEND: https://openeo.dataspace.copernicus.eu
-        run: >-
-          uv run scripts/test-models.py
-          --model tessera_v1
-          --benchmark
-          --benchmark-id treesatai_de
-          --benchmark-id forest_volume_fi
-          --client "${{ matrix.client }}"
-          --version "${{ inputs.ref || github.ref_name }}"
-          --timeout-minutes 150
-          --stats-file job-statistics.csv
-
-      - name: Upload job statistics
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: job-statistics-benchmark-${{ matrix.client }}
-          path: job-statistics.csv
-          if-no-files-found: ignore
-
-  # The guide's "Reduce costs" examples (guide/optimization.md.j2): one job
-  # saves TESSERA v1 embeddings as NetCDF, a second one loads them with
-  # load_stac and runs a small analysis. The examples name their model, so
-  # they run once per client, against the staging site like the docs examples.
-  guide-clients:
-    name: guide example (${{ matrix.client }})
-    needs: discover
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        client: [web, python, r]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-
-      - uses: astral-sh/setup-uv@v10.3.3
-
-      - name: Set up R
-        if: matrix.client == 'r'
-        uses: r-lib/actions/setup-r@v2
-        with:
-          use-public-rspm: true
-
-      # See the clients job: sf and units need the system libraries.
-      - name: Install R packages
-        if: matrix.client == 'r'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgdal-dev libgeos-dev libproj-dev libudunits2-dev
-          Rscript -e 'install.packages(c("openeo", "jsonlite"))'
-          Rscript -e 'library(openeo); library(jsonlite)'
-
-      - name: Run the documented ${{ matrix.client }} guide example
-        env:
-          OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
-          OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
-          OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
-          OPENEO_BACKEND: https://openeo.dataspace.copernicus.eu
-        run: >-
-          uv run scripts/test-models.py
-          --guide
-          --client "${{ matrix.client }}"
-          --version "${{ inputs.ref || github.ref_name }}"
-          --timeout-minutes 150
-          --stats-file job-statistics.csv
-
-      - name: Upload job statistics
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: job-statistics-guide-${{ matrix.client }}
+          name: job-statistics-${{ matrix.suite }}-${{ matrix.client }}
           path: job-statistics.csv
           if-no-files-found: ignore
 
@@ -332,7 +228,7 @@ jobs:
   # workflow (retention follows the repository setting).
   statistics:
     name: job statistics
-    needs: [examples, clients, benchmark-clients, guide-clients]
+    needs: [examples, clients]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10

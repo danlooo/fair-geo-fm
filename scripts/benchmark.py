@@ -200,7 +200,7 @@ def wait_for_archives(source: Source, options: dict, attempts: int = 8, delay: f
 
     CDSE downloads the ``udf-dependency-archives`` when the job starts, so a
     missing archive fails the job only after it was queued (and billed). The
-    staging site is briefly published without them while publish-staging
+    staging site is briefly published without them while _site.yml
     redeploys, so retry for a few minutes before giving up.
     """
     urls = [url.split("#", 1)[0] for url in options.get("udf-dependency-archives", [])]
@@ -586,8 +586,8 @@ def run_metadata(args, bench: dict) -> dict:
             f"{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/"
             f"{os.environ['GITHUB_RUN_ID']}"
         )
-    # A run started by a published release (benchmark.yml called from
-    # publish-release.yml, where GITHUB_EVENT_NAME is the caller's "release")
+    # A run started by a published release (_benchmark.yml called from
+    # full.yml, where GITHUB_EVENT_NAME is the caller's "release")
     # appears on that release's documentation pages; every other run is a
     # manual development run, shown on main only (scripts/prepare-docs.mjs).
     trigger = "release" if os.environ.get("GITHUB_EVENT_NAME") == "release" else "manual"

@@ -5,7 +5,7 @@
 //
 // Every version is its own VitePress build (docs/.vitepress/config.mjs):
 // dist/main/ from `npm run build`, and dist/<tag>/ for every release, whose
-// frozen build publish-staging unpacks there from the release's site.tar.gz.
+// frozen build _site.yml unpacks there from the release's site.tar.gz.
 // This script adds what belongs to no single version, at the site root:
 //
 //   versions.json   the latest release and the versions in menu order, read

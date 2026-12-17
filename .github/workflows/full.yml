@@ -1,0 +1,539 @@
+name: full
+
+# Everything that needs the CDSE account, the slow builds and the release,
+# as one run; fast.yml validates and deploys every push. full.yml calls the
+# modules (one reusable workflow each, prefixed with `_`) in the order that
+# keeps the shared CDSE account from being overloaded:
+#
+#   plan ─┬─ test ─┬─ tutorials ──────────┬─ zenodo ─ release-site ─┐
+#         │        └─ benchmark ─┬────────┘                         │
+#         │                      └─ previews ───────────────────────┤
+#         └─ coverage ──────────────────────────────────────────────┴─ staging-build ─ staging-site
+#
+#   - _test.yml: the documented example of every model and the client
+#     examples of the model, Benchmarks and guide pages
+#   - _tutorials.yml: the code of every tutorial page (tutorial-figures branch)
+#   - _benchmark.yml: every model on every benchmark (benchmark-results branch)
+#   - _previews.yml: the home page map's GeoTIFFs (embedding-previews branch)
+#   - _coverage.yml: the frozen products' coverage maps (embedding-coverage
+#     branch); needs no CDSE account
+#   - zenodo: archives a released version on Zenodo; release-site: freezes
+#     the release's documentation as site.tar.gz on the GitHub release
+#   - staging-build, staging-site (_build.yml, _site.yml): build the default
+#     branch's head and deploy the site to GitHub Pages, like fast.yml, once,
+#     when any results branch changed or a release's site was frozen. They
+#     wait for every module, so a release goes live once its previews are
+#     rendered too.
+#
+# Triggers:
+#   - release (published): every suite for the tag, then the Zenodo upload. A
+#     maintainer creates the GitHub release by hand; that is the release
+#     decision. The upload needs the examples and tutorials to pass, and the
+#     benchmark too when it ran; the previews and coverage maps never block it.
+#   - workflow_dispatch: the selected suites for any ref, e.g. to test a
+#     branch before a release, to benchmark one new model (`models`), or to
+#     re-run a release (`zenodo`, which needs a tag and the examples and
+#     tutorials selected). Results are published to the orphan branches for
+#     the default branch and tags only, unless `publish` says otherwise.
+#   - schedule (weekly): the coverage maps only, because the products' tile
+#     indexes change without a release of this repository.
+#
+# Zenodo: the record layout (process graphs, UDFs, READMEs, CITATION files,
+# runtime and model archives, STAC catalog, the source tree as
+# danlooo/fair-geo-fm-<version>.zip) is written by scripts/publish-release.py
+# through the InvenioRDM REST API documented at
+# <https://inveniordm.docs.cern.ch/reference/rest_api_drafts_records/>, under
+# the concept record 10.5281/zenodo.24275707. Zenodo's automatic GitHub
+# integration cannot be used: it archives a single repository snapshot under
+# Zenodo's own paths. The DOI is reserved before anything is uploaded; process
+# graphs are rendered against the record's file URL, and the record is
+# published last. `dry-run` creates a deposition, reserves a DOI, renders and
+# uploads everything, then deletes the draft; set ZENODO_API_URL to the
+# sandbox API to test without touching the production record space.
+#
+# Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
+# repository secrets for CDSE (see "openEO credentials for the test workflow"
+# in CONTRIBUTING.md), and ZENODO_ACCESS_TOKEN with the `deposit:write` and
+# `deposit:actions` scopes.
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to run (default: the branch selected above)"
+        required: false
+        type: string
+        default: ""
+      test:
+        description: "Run the documented examples (required for zenodo)"
+        required: false
+        type: boolean
+        default: true
+      tutorials:
+        description: "Run the tutorials (required for zenodo)"
+        required: false
+        type: boolean
+        default: true
+      benchmark:
+        description: "Run the benchmarks"
+        required: false
+        type: boolean
+        default: true
+      previews:
+        description: "Render the embedding previews"
+        required: false
+        type: boolean
+        default: true
+      coverage:
+        description: "Build the coverage maps (always every model with a coverage source)"
+        required: false
+        type: boolean
+        default: true
+      models:
+        description: "Comma-separated model directories for examples, benchmark and previews (empty = all; s2_baseline = previews only)"
+        required: false
+        type: string
+        default: ""
+      benchmarks:
+        description: "Comma-separated benchmark ids (empty = all)"
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Commit results to the orphan branches and rebuild the site (auto = default branch and tags, not with a Zenodo dry run)"
+        required: false
+        type: choice
+        options: [auto, always, never]
+        default: auto
+      zenodo:
+        description: "Upload the ref (a tag) to Zenodo"
+        required: false
+        type: choice
+        options: [none, dry-run, publish]
+        default: none
+      creators:
+        description: 'Zenodo creators as JSON, e.g. [{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'
+        required: false
+        type: string
+        default: '[{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'
+      deposition_id:
+        description: "Retry an existing Zenodo draft version id (empty = open a new version of the concept record)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-${{ github.event.release.tag_name || inputs.ref || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan the run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.plan.outputs.ref }}
+      default_branch: ${{ steps.plan.outputs.default_branch }}
+      publish: ${{ steps.plan.outputs.publish }}
+      zenodo: ${{ steps.plan.outputs.zenodo }}
+      test: ${{ steps.plan.outputs.test }}
+      tutorials: ${{ steps.plan.outputs.tutorials }}
+      benchmark: ${{ steps.plan.outputs.benchmark }}
+      previews: ${{ steps.plan.outputs.previews }}
+      coverage: ${{ steps.plan.outputs.coverage }}
+    steps:
+      - name: Decide what runs
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.event.release.tag_name || inputs.ref || github.ref_name }}
+          PUBLISH: ${{ inputs.publish }}
+          ZENODO: ${{ inputs.zenodo }}
+          TEST: ${{ inputs.test }}
+          TUTORIALS: ${{ inputs.tutorials }}
+          BENCHMARK: ${{ inputs.benchmark }}
+          PREVIEWS: ${{ inputs.previews }}
+          COVERAGE: ${{ inputs.coverage }}
+        run: |
+          set -euo pipefail
+          suites=(test tutorials benchmark previews coverage)
+          # A scheduled event carries no repository object, so ask the API.
+          default_branch="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          is_tag=false
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$REF" --silent 2>/dev/null; then
+            is_tag=true
+          fi
+          declare -A run
+          case "$EVENT" in
+            release)
+              for suite in "${suites[@]}"; do run[$suite]=true; done
+              publish=true
+              zenodo=publish
+              ;;
+            schedule)
+              for suite in "${suites[@]}"; do run[$suite]=false; done
+              run[coverage]=true
+              publish=true
+              zenodo=none
+              ;;
+            workflow_dispatch)
+              for suite in "${suites[@]}"; do
+                var="${suite^^}"
+                run[$suite]="${!var}"
+              done
+              zenodo="$ZENODO"
+              case "$PUBLISH" in
+                always) publish=true ;;
+                never) publish=false ;;
+                # A Zenodo dry run leaves the results branches alone too.
+                *) [ "$zenodo" != dry-run ] && { [ "$REF" = "$default_branch" ] || [ "$is_tag" = true ]; } \
+                     && publish=true || publish=false ;;
+              esac
+              if [ "$zenodo" != none ]; then
+                if [ "$is_tag" != true ]; then
+                  echo "zenodo=$zenodo needs a tag as ref, not '$REF'" >&2
+                  exit 1
+                fi
+                if [ "${run[test]}" != true ] || [ "${run[tutorials]}" != true ]; then
+                  echo "zenodo=$zenodo needs the test and tutorials suites" >&2
+                  exit 1
+                fi
+              fi
+              ;;
+            *)
+              echo "unexpected event $EVENT" >&2
+              exit 1
+              ;;
+          esac
+          {
+            echo "ref=$REF"
+            echo "default_branch=$default_branch"
+            echo "publish=$publish"
+            echo "zenodo=$zenodo"
+            for suite in "${suites[@]}"; do echo "$suite=${run[$suite]}"; done
+          } | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "## Plan for \`$REF\` ($EVENT)"
+            echo
+            echo "| Suite | Runs |"
+            echo "| --- | --- |"
+            for suite in "${suites[@]}"; do echo "| $suite | ${run[$suite]} |"; done
+            echo
+            echo "Publish results: $publish. Zenodo: $zenodo."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: examples
+    # First, before every other CDSE job. A failing example skips the
+    # tutorials and the Zenodo upload.
+    needs: plan
+    if: needs.plan.outputs.test == 'true'
+    uses: ./.github/workflows/_test.yml
+    with:
+      ref: ${{ needs.plan.outputs.ref }}
+      models: ${{ inputs.models || '' }}
+    secrets:
+      OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
+      OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+
+  tutorials:
+    name: tutorials
+    # After the examples pass (or were not selected), so the two do not
+    # compete for the CDSE account.
+    needs: [plan, test]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.tutorials == 'true'
+      && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_tutorials.yml
+    with:
+      ref: ${{ needs.plan.outputs.ref }}
+      publish: ${{ needs.plan.outputs.publish == 'true' }}
+    secrets:
+      OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
+      OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+
+  benchmark:
+    name: benchmark
+    # After the examples, even when they failed, so that one run reports
+    # every failing model and benchmark. Only a ref whose examples passed (or
+    # were not selected) gets its results on the site.
+    needs: [plan, test]
+    if: ${{ !cancelled() && needs.plan.outputs.benchmark == 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_benchmark.yml
+    with:
+      ref: ${{ needs.plan.outputs.ref }}
+      models: ${{ inputs.models || '' }}
+      benchmarks: ${{ inputs.benchmarks || '' }}
+      publish: >-
+        ${{ needs.plan.outputs.publish == 'true'
+        && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    secrets:
+      OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
+      OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+
+  previews:
+    name: previews
+    # After the benchmark, whatever its outcome, so the two do not compete for
+    # the CDSE account and a model without a preview shows up in the same
+    # run. Never blocks the Zenodo upload.
+    needs: [plan, test, benchmark]
+    if: ${{ !cancelled() && needs.plan.outputs.previews == 'true' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_previews.yml
+    with:
+      ref: ${{ needs.plan.outputs.ref }}
+      models: ${{ inputs.models || '' }}
+      publish: >-
+        ${{ needs.plan.outputs.publish == 'true'
+        && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    secrets:
+      OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
+      OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+
+  coverage:
+    name: coverage
+    # Needs no CDSE account, so it runs right away; never blocks the Zenodo
+    # upload.
+    needs: plan
+    if: needs.plan.outputs.coverage == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_coverage.yml
+    with:
+      ref: ${{ needs.plan.outputs.ref }}
+      publish: ${{ needs.plan.outputs.publish == 'true' }}
+
+  zenodo:
+    name: upload release to Zenodo
+    # After the examples, the tutorials and, unless it was not selected, the
+    # benchmark.
+    needs: [plan, test, tutorials, benchmark]
+    if: >-
+      ${{ !cancelled()
+      && needs.plan.outputs.zenodo != 'none'
+      && needs.test.result == 'success'
+      && needs.tutorials.result == 'success'
+      && (needs.benchmark.result == 'success' || needs.benchmark.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Protect the record space with required reviewers, like the old publish
+    # environment: releases are never automatic.
+    environment: release
+    permissions:
+      # Attach the per-model CITATION files to the GitHub release.
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            runtimes/*/requirements.txt
+            runtimes/*/platform.txt
+            runtimes/*/no-deps.txt
+
+      - name: Build runtime archives
+        # Published archives are built from the released tag, not taken from a
+        # branch artifact, and are deterministic for a pinned requirements.txt.
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          requirements=(runtimes/*/requirements.txt)
+          if [ ${#requirements[@]} -eq 0 ]; then
+            echo "no runtimes/*/requirements.txt found" >&2
+            exit 1
+          fi
+          for req in "${requirements[@]}"; do
+            uv run scripts/create-python-dependency-archive.py \
+              --requirements "$req" \
+              --output-file "$(dirname "$req")/dependencies.zip"
+          done
+
+      - name: Export model archives
+        # Like the runtime archives, the ONNX encoders are rebuilt from the
+        # released tag with pinned torch and weights revisions, so the
+        # published record does not depend on a branch build artifact.
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgomp1 libgl1 libglib2.0-0
+          uv venv --python 3.11 .venv-export
+          uv pip install --python .venv-export/bin/python \
+            --default-index https://download.pytorch.org/whl/cpu \
+            "torch==2.7.1+cpu" "torchvision==0.22.1+cpu"
+          uv pip install --python .venv-export/bin/python \
+            "terratorch==1.2.1" "onnx==1.17.0" "onnxruntime==1.20.1" \
+            "einops==0.8.2" "huggingface_hub==0.34.4" "onnxscript==0.7.2"
+          .venv-export/bin/python scripts/export-terramind-onnx.py \
+            --model terramind_v1_tiny \
+            --hf-revision 2b5ac0a3ed7dd7e922ccfd595b56607f342df343 \
+            --torch-version 2.7.1 \
+            --terratorch-version 1.2.1 \
+            --out weights
+          .venv-export/bin/python scripts/export-prithvi-onnx.py \
+            --hf-revision 2c84e383194986040f883cc43d7869002c425e1b \
+            --out weights
+          .venv-export/bin/python scripts/export-tessera-onnx.py \
+            --hf-revision bd08c90bf56ca6a1e7609a395cd47115fa12f1d8 \
+            --out weights
+          cat weights/terramind_v1_tiny.json \
+              weights/prithvi_eo_v2.json \
+              weights/tessera_v2.json
+
+      - name: Upload to Zenodo
+        id: zenodo
+        env:
+          ZENODO_ACCESS_TOKEN: ${{ secrets.ZENODO_ACCESS_TOKEN }}
+          ZENODO_API_URL: ${{ vars.ZENODO_API_URL || 'https://zenodo.org/api' }}
+          ZENODO_CONCEPT_DOI: ${{ vars.ZENODO_CONCEPT_DOI || '10.5281/zenodo.24275707' }}
+          CREATORS: '${{ inputs.creators || ''[{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'' }}'
+          DRY_RUN: ${{ needs.plan.outputs.zenodo == 'dry-run' }}
+          DEPOSITION_ID: ${{ inputs.deposition_id }}
+        run: |
+          set -euo pipefail
+          args=(
+            --version "$VERSION"
+            --concept-doi "$ZENODO_CONCEPT_DOI"
+            --creators-json "$CREATORS"
+          )
+          if [ -n "$DEPOSITION_ID" ]; then
+            args+=(--deposition-id "$DEPOSITION_ID")
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          uv run scripts/publish-release.py "${args[@]}"
+
+      - name: Attach CITATION files to the GitHub release
+        # One <model>.cff per model, the same content as the record's
+        # models/<model>/CITATION.cff. The NFDI4Earth Knowledge Hub harvests
+        # https://github.com/<repo>/releases/latest/download/<model>.cff, which
+        # GitHub resolves to the latest release (scripts/citation.py).
+        if: needs.plan.outputs.zenodo == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOI: ${{ steps.zenodo.outputs.doi }}
+          FILES_URL: ${{ steps.zenodo.outputs.files_url }}
+          CREATORS: '${{ inputs.creators || ''[{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'' }}'
+        run: |
+          set -euo pipefail
+          uv run scripts/build-citation.py \
+            --version "$VERSION" \
+            --doi "$DOI" \
+            --base-url "$FILES_URL" \
+            --creators-json "$CREATORS" \
+            --assets-dir "$RUNNER_TEMP/citation"
+          gh release upload "$VERSION" "$RUNNER_TEMP"/citation/*.cff \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+  release-site:
+    name: freeze the release's documentation
+    # The release's pages are built once, here, and never again: they link the
+    # release's Zenodo record and DOI, which only exist once the upload above
+    # is published, and show the benchmark run that gated it. The build is
+    # attached to the GitHub release as site.tar.gz, which _site.yml unpacks
+    # unchanged on every deployment. A dispatched re-run replaces it.
+    needs: [plan, zenodo]
+    if: ${{ !cancelled() && needs.zenodo.result == 'success' && needs.plan.outputs.zenodo == 'publish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # Attach site.tar.gz to the release.
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          # The pages read the benchmark results, previews and coverage
+          # branches.
+          fetch-depth: 0
+
+      - name: Check the release builds its own site
+        # Releases from before per-version builds were frozen once by
+        # freeze-legacy-docs.yml (removed after 533d5df); their own scripts
+        # build the old single site.
+        id: supported
+        run: |
+          if [ -f scripts/assemble-site.mjs ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$VERSION predates per-version documentation builds; its site was frozen once by freeze-legacy-docs.yml"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        if: steps.supported.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.supported.outputs.ok == 'true'
+        run: npm ci
+
+      - name: Build the release's site
+        # Links the record published above; waits for Zenodo's search to list
+        # it, and fails rather than freeze staging links or the concept DOI.
+        if: steps.supported.outputs.ok == 'true'
+        env:
+          DOCS_VERSION: ${{ env.VERSION }}
+          DOCS_ZENODO_WAIT: "900"
+        run: npm run build
+
+      - name: Attach the site to the release
+        if: steps.supported.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tar -czf "$RUNNER_TEMP/site.tar.gz" -C docs/.vitepress/dist "$VERSION"
+          gh release upload "$VERSION" "$RUNNER_TEMP/site.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+  staging-build:
+    name: build for the site
+    # Once per run, after every module, when a results branch changed or a
+    # release's site was frozen: the default branch's current head, with the
+    # runtime and model archives the deployment serves.
+    needs: [plan, tutorials, benchmark, previews, coverage, release-site]
+    if: >-
+      ${{ !cancelled()
+      && (needs.tutorials.outputs.changed == 'true'
+      || needs.benchmark.outputs.changed == 'true'
+      || needs.previews.outputs.changed == 'true'
+      || needs.coverage.outputs.changed == 'true'
+      || needs.release-site.result == 'success') }}
+    uses: ./.github/workflows/_build.yml
+    with:
+      ref: ${{ needs.plan.outputs.default_branch }}
+
+  staging-site:
+    name: deploy the site
+    needs: staging-build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/_site.yml
+    with:
+      sha: ${{ needs.staging-build.outputs.sha }}

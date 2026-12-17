@@ -419,7 +419,7 @@ def stage_files(
 
         # The model's citation metadata, harvested by the NFDI4Earth Knowledge
         # Hub from the GitHub release asset of the same content (see
-        # scripts/citation.py and publish-release.yml).
+        # scripts/citation.py and full.yml).
         cff_text = citation.render(
             process_dir,
             base_url=base_url,

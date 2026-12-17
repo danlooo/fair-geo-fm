@@ -1,0 +1,43 @@
+name: fast
+
+# Runs on every push and pull request: everything that can be validated
+# without CDSE credentials (_build.yml), and, for a push to (or a dispatch on)
+# the default branch, the staging deployment to GitHub Pages (_site.yml),
+# after every build job passed, so a commit that breaks a process graph or
+# dependency archive is never deployed. The CDSE runs (examples, tutorials,
+# benchmark, previews), coverage maps and Zenodo releases are in full.yml,
+# which deploys the site itself when they change it.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  # head_ref makes a fork/same-repo PR run and its branch push share a group,
+  # so superseded runs cancel each other instead of piling up. On the default
+  # branch a run that may be deploying is never cancelled: the next run waits,
+  # and a newer one replaces it while it waits.
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build.yml
+
+  site:
+    needs: build
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/_site.yml
+    with:
+      sha: ${{ needs.build.outputs.sha }}

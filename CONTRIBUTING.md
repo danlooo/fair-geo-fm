@@ -104,7 +104,7 @@ by external standards keep their published spelling even when that differs
     [Model archives](#model-archives).
     A frozen embedding product sets `coverage` (`type` and `url` of the
     source that lists its tiles: `tessera_manifest`, `aef_index` or
-    `olmoearth_windows`). The `coverage` workflow builds its
+    `olmoearth_windows`). The `_coverage` module of the `full` workflow builds its
     map with `scripts/build-coverage.py` and commits it to the orphan
     `embedding-coverage` branch, from which the model page shows it with a
     year slider; locally, `uv run scripts/build-coverage.py` writes it to
@@ -226,7 +226,7 @@ product of this repository, and the benchmarks are only an orientation.
   as it runs, whether it uses the memory or not, and `python-memory` also
   limits the address space of every UDF Python process. Reserve what creating
   the embeddings needs, plus headroom; `usage.max_executor_memory` of a job
-  shows the peak. The `previews` workflow's summary lists it for every model,
+  shows the peak. The `_previews` module's summary lists it for every model,
   next to the credits and the reservation, from jobs that only create the
   embeddings (`usage.csv` in its `embedding-previews` artifact).
 - The options apply to the whole batch job. A benchmark runs the classifier in
@@ -291,7 +291,7 @@ The catalog is generated, never committed:
     uv run scripts/build-stac.py             # write stac/ for the staging base URL
     uv run scripts/build-stac.py --base-url <record-files-url> --version v0.2 --doi <doi>
 
-`publish-staging.yml` serves the staging catalog at `/main/stac/`. `publish-release.py`
+`_site.yml` serves the staging catalog at `/main/stac/`. `publish-release.py`
 writes the same tree into the Zenodo record under `stac/`, with asset URLs
 pointing at the record's own files. Its catalog links are absolute URLs on
 Zenodo's API route (`/api/records/<record-id>/files/stac/.../content`): the
@@ -318,7 +318,7 @@ Every model directory with a `process_graph.json.j2` also gets a
     uv run scripts/build-citation.py --check     # validate only (CI)
     uv run scripts/build-citation.py             # write models/*/CITATION.cff (staging)
 
-`publish-staging.yml` renders the staging files and `prepare-docs.mjs` serves
+`_site.yml` renders the staging files and `prepare-docs.mjs` serves
 them at `https://danlooo.github.io/fair-geo-fm/main/models/<model>/CITATION.cff`
 (no release version or version DOI, overwritten on every deployment), which is
 enough to test a Knowledge Hub harvest before a release.
@@ -378,7 +378,7 @@ the harvester needs on top of it (`repository-code`, and `type`, `title` and
   before its import smoke test; without the file it installs numpy only.
 - Runtimes must be mergeable: a job that runs a model and the benchmark's
   classifier passes both archives, and both UDFs can share one Python worker.
-  `uv run scripts/check-runtimes.py --require-archives` (run by `build.yml`
+  `uv run scripts/check-runtimes.py --require-archives` (run by `_build.yml`
   after building the archives) fails when two archives ship the same package
   in different versions, provide the same top-level module from different
   packages (namespace packages such as `google` are fine), or ship a package
@@ -414,7 +414,7 @@ the harvester needs on top of it (`repository-code`, and `type`, `title` and
   `weights_url` parameter). TerraMind, Prithvi-EO-2.0 and TESSERA v2 ship an
   encoder exported to ONNX and published by this repository instead.
 - `weights/<name>.zip` holds the exported model. It is git-ignored and built by
-  the `model-weights` job in `build.yml` with
+  the `model-weights` job in `_build.yml` with
   `scripts/export-terramind-onnx.py`, `scripts/export-prithvi-onnx.py` and
   `scripts/export-tessera-onnx.py`. Each pins torch and the Hugging Face
   revision and checks the static output shape plus ONNX Runtime parity; the
@@ -458,8 +458,8 @@ Every version of the site is its own VitePress build, served under
 `/fair-geo-fm/<version>/`, and keeps its own pages, navigation and theme:
 
 - `main` is built from the default branch on every deployment
-  (`publish-staging`).
-- A release is built **once**, by `publish-release` after its Zenodo record is
+  (`fast`).
+- A release is built **once**, by `full` after its Zenodo record is
   published, from the released tag, and attached to its GitHub release as
   `site.tar.gz`. Every deployment unpacks it unchanged, so nothing in the
   current code has to render, or stay compatible with, an older version. Never
@@ -530,9 +530,8 @@ from the former single build by the one-off `freeze-legacy-docs.yml` with
   with the openEO Python client (the model's graph, saved as GeoTIFF with all
   dimensions), then fits the PCA locally and keeps PC1 to PC3, plus the
   Sentinel-2 baseline as a true-color yearly median (`s2_baseline`, stretched
-  over all three bands together so the colors stay true); the `previews`
-  workflow (run by hand, and by `publish-release` after the benchmark of a
-  release) fails unless every model has its GeoTIFF, and commits `previews/<model>.{tif,json}` to the orphan
+  over all three bands together so the colors stay true); the `_previews`
+  module (run by `full` after the benchmark, for a release or by hand) fails unless every model has its GeoTIFF, and commits `previews/<model>.{tif,json}` to the orphan
   `embedding-previews` branch, like the benchmark results, and
   `prepare-docs.mjs` serves them under `/fair-geo-fm/previews/`, shared by all
   versions (or from `DOCS_EMBEDDING_PREVIEWS_DIR`). The component reads them with `geotiff`,
@@ -605,8 +604,8 @@ reader runs from top to bottom. To add one:
    `--dry-run` prints the files and code each run would use without
    submitting anything.
 
-The `tutorials` workflow runs every tutorial this way, by hand or from
-`publish-release`, where a failing tutorial blocks the Zenodo upload. When
+The `_tutorials` module of `full` runs every tutorial this way, for a
+release, where a failing tutorial blocks the Zenodo upload, or by hand. When
 a CDSE job fails, it prints all of the job's logs and runs the tutorial once
 more (`--attempts`), since CDSE fails jobs now and then before they start. It
 commits the figures to the orphan `tutorial-figures` branch, which
@@ -630,50 +629,76 @@ Two publication targets share one layout, selected by a base URL:
 
 | Target | Base URL | Contents |
 | --- | --- | --- |
-| Staging (`publish-staging`) | `https://danlooo.github.io/fair-geo-fm/main` | docs site, process graphs, runtime archives, STAC catalog, `CITATION.cff` files |
-| Release (`publish-release`) | `https://zenodo.org/records/<record-id>/files` | process graphs, UDFs, model READMEs and `CITATION.cff` files, runtime archives, STAC catalog, full source archive |
+| Staging (`fast`) | `https://danlooo.github.io/fair-geo-fm/main` | docs site, process graphs, runtime archives, STAC catalog, `CITATION.cff` files |
+| Release (`full`) | `https://zenodo.org/records/<record-id>/files` | process graphs, UDFs, model READMEs and `CITATION.cff` files, runtime archives, STAC catalog, full source archive |
 
-The staging target is rebuilt automatically after every successful push build.
-Nothing is published unless the `build` workflow succeeded for the commit, so a
-broken process graph or archive is never deployed. Staging URLs are
+The staging target is redeployed by every push to the default branch, in the
+same `fast` run that validates it, and only when every validation job passed,
+so a broken process graph or archive is never deployed. Staging URLs are
 **overwritten on every deployment** and are only for checking a change before a
 release.
 
 ### Build and publish
 
-Four workflows carry a commit from validation to publication; a fifth
-benchmarks the models.
+Two workflows have triggers; the others are modules (reusable workflows,
+named with a leading `_`) that they call.
 
-- `build` runs on every push, pull request and `workflow_dispatch`. It renders
-  each `models/*/process_graph.json.j2` with its `udf.py` and `config.json` and
-  fails on an invalid template, an invalid `config.json` or a runtime reference
-  that does not match `runtimes/`; it renders each model page from the shared
-  `models/model.md.j2` as well, so a broken template fails before the docs or
-  release pipeline sees it. It also builds the STAC catalog into a temporary
-  directory, so an invalid `stac.json` or missing weights URL fails the build,
-  and validates every model's `CITATION.cff`. It also
-  builds each `runtimes/*/requirements.txt` into a deterministic
-  `dependencies.zip`, smoke-tests the imports on the pinned Python version,
-  writes `checksums.sha256`, and uploads all of it as the `dependency-archives`
-  artifact (30 days). Unchanged archives are restored from a cache keyed on the
-  requirements files instead of rebuilt. A `model-weights` job exports the
-  archives named by `weights_archive` (currently the TerraMind ONNX encoder),
-  caches them, and uploads them as the `model-weights` artifact; `publish-release`
+- `fast` runs on every push, pull request and `workflow_dispatch`, without
+  CDSE credentials. Its `_build` module pins the commit and renders each `models/*/process_graph.json.j2` with its
+  `udf.py` and `config.json` and fails on an invalid template, an invalid
+  `config.json` or a runtime reference that does not match `runtimes/`; it
+  renders each model page from the shared `models/model.md.j2` as well, so a
+  broken template fails before the docs or release pipeline sees it. It also
+  builds the STAC catalog into a temporary directory, so an invalid
+  `stac.json` or missing weights URL fails the build, and validates every
+  model's `CITATION.cff`. It also builds each `runtimes/*/requirements.txt`
+  into a deterministic `dependencies.zip`, smoke-tests the imports on the
+  pinned Python version, writes `checksums.sha256`, and uploads all of it as
+  the `dependency-archives` artifact (30 days). Unchanged archives are
+  restored from a cache keyed on the requirements files instead of rebuilt. A
+  `model-weights` job exports the archives named by `weights_archive`
+  (currently the TerraMind, Prithvi-EO-2.0 and TESSERA v2 ONNX encoders),
+  caches them, and uploads them as the `model-weights` artifact; a release
   rebuilds the same archives from the released tag before uploading.
-- `publish-staging` deploys the documentation site to GitHub Pages: it builds
-  `main`, unpacks every release's frozen `site.tar.gz` and assembles the site
-  (see [Documentation site](#documentation-site)). It is triggered by a
-  completed `build` run, refuses to publish unless that run was a successful
-  push build, and takes the runtime archives from the build's artifact. It
-  publishes the default branch's current head, so when a later push has moved
-  the branch and that head's build has not succeeded yet, it skips and leaves
-  the deployment to that build; otherwise the site would go out without
-  runtime and model archives and every UDF model on staging would fail.
-- `test` runs the documented openEO example of every model against CDSE
-  (`scripts/test-models.py`). A second job runs the usage examples that
+  On the default branch, `fast` then deploys the documentation site to
+  GitHub Pages with its `_site` module: it builds `main` from the commit
+  `_build` pinned, with that run's runtime and model archives,
+  unpacks every release's frozen `site.tar.gz` and assembles the site (see
+  [Documentation site](#documentation-site)). Superseded pull request and
+  branch runs are cancelled; on the default branch a running deployment
+  finishes and only the newest waiting run follows it.
+- `full` runs everything that needs CDSE, plus the coverage maps and the
+  release, in an order that keeps the shared CDSE account from being
+  overloaded: the examples (`_test`) first; then the tutorials (`_tutorials`,
+  only when the examples passed) and the benchmark (`_benchmark`, also when
+  they failed, so one run reports every failure); then the previews
+  (`_previews`) after the benchmark. The coverage maps (`_coverage`) need no
+  CDSE and run right away. For a release, the Zenodo upload and the release's
+  site follow (below). Each module that commits to its orphan results branch
+  reports whether the branch changed, and `full` then runs `_build` and
+  `_site` for the default branch's head **once**, so the site shows the new
+  results. Every deployment, from either workflow, waits for a running one
+  (concurrency group `pages`).
+  It has three triggers:
+  - a published GitHub release runs every suite for the tag and then the
+    Zenodo upload; the examples and tutorials must pass, and so must the
+    benchmark, so a model that fails on any benchmark blocks the release. The
+    previews and coverage maps never block it.
+  - `workflow_dispatch` runs the suites ticked in its form for any `ref`, for
+    `models` and `benchmarks` (empty means all), e.g. to test a branch
+    before a release or to benchmark and preview one new model. `publish`
+    (`auto` by default) commits the results only for the default branch and
+    tags; `always` and `never` override it. `zenodo` (`none`, `dry-run` or
+    `publish`) re-runs a release for a tag, see
+    [Publishing a release](#publishing-a-release).
+  - a weekly schedule rebuilds the coverage maps only, because the products'
+    tile indexes change without a release of this repository.
+- `_test` runs the documented openEO example of every model against CDSE
+  (`scripts/test-models.py`). Further jobs run the usage examples that
   `models/model.md.j2` documents for the Web editor, Python and R clients,
   extracted from the rendered model page, so a broken copy-paste example is
-  caught too; it covers AlphaEarth as the representative model. With
+  caught too (AlphaEarth is the representative model), and likewise the
+  Benchmarks page and guide examples, one job per suite and client. With
   `--client`, the same script runs those examples locally. Every test job
   collects the CDSE job's identity and time, credits, CPU and memory
   (`--stats-file`), and a final job merges them into the `job-statistics`
@@ -682,20 +707,9 @@ benchmarks the models.
   units). `job_name` is the test group (`model` or `client`) and `subjob_name`
   the model directory or client within it, so each column holds one fact. The
   workflow does not delete that artifact; retention follows the repository
-  setting.
-  `publish-release` calls it for the released tag before its Zenodo job, so a
-  model whose example does not run blocks the upload. It can also be started
-  by hand with `workflow_dispatch`; see
-  [openEO credentials](#openeo-credentials-for-the-test-workflow).
-- `publish-release` uploads a release to Zenodo (below), then builds the
-  release's documentation once and attaches it to the GitHub release as
-  `site.tar.gz`. It is triggered by a published GitHub release.
-- `benchmark` scores every model's embeddings on one labeled task (see
-  [Benchmarks](#benchmarks)). It runs by hand with `workflow_dispatch` and,
-  for a published release, from `publish-release` after the smoke test; there
-  it gates the Zenodo upload, so a model that fails on any benchmark blocks
-  the release. A `workflow_dispatch` re-run of `publish-release` skips the
-  benchmark, for a failure unrelated to the release.
+  setting. See [openEO credentials](#openeo-credentials-for-the-test-workflow).
+- `_benchmark` scores every model's embeddings on every labeled benchmark
+  (see [Benchmarks](#benchmarks)).
 
 `scripts/build-process-graph.py` and `scripts/publish-release.py` share
 `scripts/process_graphs.py`, which owns template rendering and the `config.json`
@@ -705,7 +719,7 @@ After adding a model, check it locally with
 preview the site with `npm run dev`; both render from the working tree.
 
 Releases are never automatic. A maintainer creates a GitHub release by hand,
-which is the release decision, and the `publish-release` workflow archives the
+which is the release decision, and the `full` workflow archives the
 tag on Zenodo. It refuses to guess URLs: it opens a new version of the
 project's concept record (**10.5281/zenodo.24275707**) through Zenodo's
 InvenioRDM API, reserves the version DOI first, renders every process graph
@@ -845,7 +859,7 @@ results and shrink `spatial_extent` if a run costs more.
   forest, from map sheet 7z archives checked against their `sha256`.
   Rerun it after changing the area, filters or thresholds in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
-  `benchmark-results` branch and dispatches `publish-staging`.
+  `benchmark-results` branch, and `full` then redeploys the site.
   `prepare-docs.mjs` renders those runs into the benchmark pages:
   - `/benchmarks/` (`benchmarks/index.md.j2`): what the benchmarks measure,
     the run they come from, described once (`benchmarks/run.md.j2`, since all
@@ -931,14 +945,14 @@ process, which the viewer offers as a download.
 - `prepare-docs.mjs` derives each model's archive list from its `config.json`
   (`benchmarkDependencyArchives`); `build-benchmark-classifier.py --check`
   fails when that derivation no longer matches a rendered graph.
-- The `test` workflow runs all three tabs for TESSERA v1
+- The `_test` module runs all three tabs for TESSERA v1
   (`test-models.py --model tessera_v1 --benchmark --client ...`); the
   benchmark itself already runs every model through the same classifier.
 
 ### openEO credentials for the test workflow
 
-The `test` workflow runs each model's documented example on the Copernicus
-Data Space Ecosystem (CDSE) before `publish-release` may upload it. It uses the
+The `_test` module of `full` runs each model's documented example on the
+Copernicus Data Space Ecosystem (CDSE) before a release may be uploaded. It uses the
 OIDC client credentials flow, the only non-interactive option on CDSE (HTTP
 Basic is not offered, and a refresh token would tie releases to a person).
 
@@ -998,20 +1012,24 @@ sandbox concept record's DOI; it defaults to the production record
 gh release create v0.2 --generate-notes
 
 # 2. rehearse: reserve a DOI, render and upload, then delete the draft
-gh workflow run "publish-release" -f tag=v0.2 -F dry_run=true
+gh workflow run full.yml -f ref=v0.2 -f zenodo=dry-run \
+  -F benchmark=false -F previews=false -F coverage=false
 
 # 3. publish for real, or let the `release: published` event do it
-gh workflow run "publish-release" -f tag=v0.2 -F dry_run=false
+gh workflow run full.yml -f ref=v0.2 -f zenodo=publish
 ```
 
 - Creating the release normally triggers the workflow automatically. The
   `workflow_dispatch` form is for retries and rehearsals.
-- Before the upload, `test` runs every model's documented example for the tag.
-  If one fails, the Zenodo job is skipped and no draft is created.
+- Before the upload, `_test` runs every model's documented example and
+  `_tutorials` every tutorial for the tag. If one fails, the Zenodo job is
+  skipped and no draft is created. A dispatched run needs both suites ticked;
+  the benchmark is optional there, for a failure unrelated to the release.
 - The Zenodo job waits for approval by the protected `release` environment.
-- `dry_run` defaults to `true` for `workflow_dispatch`. It reserves a DOI,
+- `zenodo` defaults to `none` for `workflow_dispatch`; `dry-run` reserves a DOI,
   renders and uploads every file, writes the planned URLs to the run summary,
-  and deletes the draft. `ZENODO_API_URL` can point at the sandbox.
+  and deletes the draft, and with `publish` on `auto` leaves the results
+  branches alone. `ZENODO_API_URL` can point at the sandbox.
 - Creating a new GitHub release adds a new version to the same Zenodo concept
   record and gives that version its own DOI. The concept DOI
   `10.5281/zenodo.24275707` always resolves to the latest version. Re-running a
@@ -1030,10 +1048,10 @@ gh workflow run "publish-release" -f tag=v0.2 -F dry_run=false
   header at all. The docs build resolves the version records and DOIs from the
   concept record through the Zenodo API and falls back to the staging base and
   the concept DOI if that lookup fails.
-- `publish-release` dispatches `publish-staging` after the Zenodo record is published,
-  so the tag page is rebuilt against the new version record/DOI instead of the
-  staging URLs from the deployment that ran when the tag was pushed. A
-  rehearsal (`dry_run`) does not rebuild, because the draft is deleted.
+- Once the Zenodo record is published, `full` freezes the tag's pages against
+  the new version record and DOI as `site.tar.gz`, and deploys the site (after
+  its other modules have finished) so the version goes live. A rehearsal
+  (`dry-run`) freezes no site, because the draft is deleted.
 - The staging process graph is served at the fixed `/main/models/<model>/`
   path on Pages. `prepare-docs.mjs` copies the rendered default-branch graph
   there, because a ref worktree never contains the git-ignored build output.

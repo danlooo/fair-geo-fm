@@ -31,10 +31,10 @@ the job options it ran with, and the resources CDSE reports in
 ``usage`` (credits, CPU, memory, the busiest worker's peak memory, ...).
 The previews run only the model's graph with the model's own job options, so
 these are the resources creating the embeddings needs, unlike the benchmark
-jobs, where the classifier's job options win. ``previews.yml`` summarizes
+jobs, where the classifier's job options win. ``_previews.yml`` summarizes
 them in the run's summary and in ``usage.csv``.
 
-``.github/workflows/previews.yml`` commits these files to the orphan
+``.github/workflows/_previews.yml`` commits these files to the orphan
 ``embedding-previews`` branch, like the benchmark results, and
 ``scripts/prepare-docs.mjs`` serves them under ``/previews/`` and shows the
 usage in ``<id>.json`` in the Optimization guide (BenchmarkBars.vue).

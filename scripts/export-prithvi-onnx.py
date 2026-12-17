@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export the Prithvi-EO-2.0 100M-TL encoder to ONNX for the openEO UDF.
 
-Run once, offline, with pinned torch (see ``build.yml`` for the CI invocation):
+Run once, offline, with pinned torch (see ``_build.yml`` for the CI invocation):
 
     uv venv .venv-export
     uv pip install --python .venv-export/bin/python \\

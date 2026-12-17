@@ -18,25 +18,24 @@ name: benchmark
 # when any source (model or baseline) fails, which fails that benchmark's job,
 # and the publish job fails after publishing the rest.
 #
-# Triggers: by hand from the Actions tab, and from publish-release.yml after
-# the release smoke test passed (no `release` trigger here, so publish-release
-# stays the single release entry point and the benchmark does not compete
-# with the smoke test for the CDSE account).
+# A module of full.yml, which runs it after the smoke test, so the two do not
+# compete for the CDSE account; for a release it gates the Zenodo upload.
 #
 # Results are committed as results/<run-id>.json to the orphan branch
 # `benchmark-results`, which scripts/prepare-docs.mjs renders on the
-# Benchmarks page; the workflow then dispatches publish-staging to rebuild the
-# site. Each result records its trigger: a manual run appears on the main
-# (development) pages only, a release-triggered run on that release's pages. A failed model still publishes the other models' results and shows up
-# as failed on the page.
+# Benchmarks page; the `changed` output tells full.yml to rebuild the site
+# once at the end of its run. Each result records its trigger: a manual run
+# appears on the main (development) pages only, a release-triggered run on
+# that release's pages. A failed model still publishes the other models'
+# results and shows up as failed on the page.
 #
 # Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
-# repository secrets also used by test.yml.
+# repository secrets also used by _test.yml.
 on:
   workflow_call:
     inputs:
       ref:
-        description: "Git ref to benchmark (a release tag when called from publish-release)"
+        description: "Git ref to benchmark (a release tag for a release)"
         required: false
         type: string
         default: ""
@@ -51,43 +50,23 @@ on:
         type: string
         default: ""
       publish:
-        description: "Commit the results and rebuild the Benchmarks page"
+        description: "Commit the results to the benchmark-results branch"
         required: false
         type: boolean
         default: true
+    outputs:
+      changed:
+        description: "Whether the benchmark-results branch changed"
+        value: ${{ jobs.publish.outputs.changed }}
     secrets:
       OPENEO_AUTH_CLIENT_ID:
         required: true
       OPENEO_AUTH_CLIENT_SECRET:
         required: true
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: "Git ref to benchmark (default: the branch selected in the UI)"
-        required: false
-        type: string
-        default: ""
-      models:
-        description: "Comma-separated model directories (empty = all)"
-        required: false
-        type: string
-        default: ""
-      benchmarks:
-        description: "Comma-separated benchmark ids, directories of benchmarks/ (empty = all)"
-        required: false
-        type: string
-        default: ""
-      publish:
-        description: "Commit the results and rebuild the Benchmarks page"
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   # Push to the benchmark-results branch.
   contents: write
-  # Dispatch publish-staging to rebuild the Benchmarks page.
-  actions: write
 
 jobs:
   discover:
@@ -164,7 +143,9 @@ jobs:
           IFS=',' read -ra selected <<< "$MODELS"
           for model in "${selected[@]}"; do
             model="$(echo "$model" | xargs)"
-            [ -n "$model" ] && args+=(--model "$model")
+            # The models input is shared with the previews module; the
+            # Sentinel-2 baseline runs in every benchmark anyway.
+            [ -n "$model" ] && [ "$model" != s2_baseline ] && args+=(--model "$model")
           done
           uv run scripts/benchmark.py --benchmark "$BENCHMARK" \
             --output-dir "benchmark-output/$BENCHMARK" "${args[@]}"
@@ -244,6 +225,8 @@ jobs:
     # Publish whatever benchmarks finished, even when another one failed.
     if: always() && inputs.publish && needs.benchmark.result != 'skipped'
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outcome == 'success' }}
     # One writer of the benchmark-results branch at a time.
     concurrency:
       group: benchmark-publish
@@ -279,7 +262,7 @@ jobs:
             printf '%s\n' \
               "# Benchmark results" \
               "" \
-              "Written by \`.github/workflows/benchmark.yml\` on the default branch," \
+              "Written by \`.github/workflows/_benchmark.yml\` on the default branch," \
               "one JSON file per run under \`results/\`. Rendered on the Benchmarks" \
               "page of the documentation site by \`scripts/prepare-docs.mjs\`." \
               > "$worktree/README.md"
@@ -302,15 +285,6 @@ jobs:
           done
           echo "could not push to $BRANCH" >&2
           exit 1
-
-      - name: Rebuild the documentation site
-        if: steps.commit.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run publish-staging.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref "${{ github.event.repository.default_branch }}"
 
       # The results of the benchmarks that finished are published above; the
       # run still fails when any benchmark (or any source in it) failed.

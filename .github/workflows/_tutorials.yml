@@ -4,54 +4,43 @@ name: tutorials
 # as a reader follows it (scripts/test-tutorials.py), and keep every figure its
 # plt.show() displays. Like the embedding previews, the figures are committed
 # as tutorials/<id>/figure_<n>.png to an orphan branch, `tutorial-figures`,
-# which scripts/prepare-docs.mjs copies next to each tutorial page; the
-# workflow then dispatches publish-staging to rebuild the site.
+# which scripts/prepare-docs.mjs copies next to each tutorial page.
 #
-# Triggers: by hand from the Actions tab, and from publish-release.yml for a
-# release, where a failing tutorial blocks the Zenodo upload (no `release`
-# trigger here, so publish-release stays the single release entry point).
+# A module of full.yml, which runs it after the smoke test; for a release a
+# failing tutorial blocks the Zenodo upload. The `changed` output tells
+# full.yml to rebuild the site once at the end of its run.
 #
 # A failed tutorial keeps its previous figures on the branch; the figures of
 # the tutorials that passed are still published.
 #
 # Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
-# repository secrets also used by test.yml.
+# repository secrets also used by _test.yml.
 on:
   workflow_call:
     inputs:
       ref:
-        description: "Git ref to run (a release tag when called from publish-release)"
+        description: "Git ref to run (a release tag for a release)"
         required: false
         type: string
         default: ""
       publish:
-        description: "Commit the figures and rebuild the site"
+        description: "Commit the figures to the tutorial-figures branch"
         required: false
         type: boolean
         default: true
+    outputs:
+      changed:
+        description: "Whether the tutorial-figures branch changed"
+        value: ${{ jobs.tutorials.outputs.changed }}
     secrets:
       OPENEO_AUTH_CLIENT_ID:
         required: true
       OPENEO_AUTH_CLIENT_SECRET:
         required: true
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: "Git ref to run (default: the branch selected in the UI)"
-        required: false
-        type: string
-        default: ""
-      publish:
-        description: "Commit the figures and rebuild the site"
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   # Push to the tutorial-figures branch.
   contents: write
-  # Dispatch publish-staging to rebuild the tutorial pages.
-  actions: write
 
 # One writer of the tutorial-figures branch at a time.
 concurrency:
@@ -62,6 +51,8 @@ jobs:
   tutorials:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     env:
       REF: ${{ inputs.ref || github.ref_name }}
       BRANCH: tutorial-figures
@@ -105,7 +96,7 @@ jobs:
             printf '%s\n' \
               "# Tutorial figures" \
               "" \
-              "Written by \`.github/workflows/tutorials.yml\`: every figure the code of a" \
+              "Written by \`.github/workflows/_tutorials.yml\`: every figure the code of a" \
               "tutorial page displays with \`plt.show()\`, as \`tutorials/<id>/figure_<n>.png\`." \
               "Shown on the tutorial pages of the documentation site by" \
               "\`scripts/prepare-docs.mjs\`." \
@@ -124,11 +115,13 @@ jobs:
           git -C "$worktree" add README.md tutorials
           if git -C "$worktree" diff --cached --quiet; then
             echo "no changes"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git -C "$worktree" commit -m "Update tutorial figures ${tutorials[*]} ($REF)"
           for attempt in 1 2 3; do
             if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             git -C "$worktree" fetch origin "$BRANCH"
@@ -136,12 +129,3 @@ jobs:
           done
           echo "could not push to $BRANCH" >&2
           exit 1
-
-      - name: Rebuild the documentation site
-        if: always() && steps.commit.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run publish-staging.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref "${{ github.event.repository.default_branch }}"

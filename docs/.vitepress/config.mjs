@@ -7,7 +7,7 @@ import { tabsMarkdownPlugin } from "vitepress-plugin-tabs";
 
 // One build per version: main on every deployment, and each release once,
 // when it is published, after which its output is never rebuilt
-// (.github/workflows/publish-release.yml). scripts/assemble-site.mjs combines
+// (.github/workflows/full.yml). scripts/assemble-site.mjs combines
 // the builds into the site, so every version is served under
 // <siteRoot><version>/ and keeps its own pages, navigation and theme.
 //

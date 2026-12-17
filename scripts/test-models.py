@@ -57,7 +57,7 @@ the benchmark's classifier (or regressor) process, rendered from
 ``benchmarks/usage.md.j2``. The result must hold exactly one band per
 benchmark task: ``<task>_probability`` with probabilities between 0 and 1, or
 for a regression ``<task>_prediction`` with finite values. The benchmark itself already runs
-every model in CI (``benchmark.yml``), so one model is enough here.
+every model in CI (``_benchmark.yml``), so one model is enough here.
 
 ``--guide`` (with ``--client``) tests the guide's "Reduce costs" examples
 instead (``guide/optimization.md.j2``): a job that saves TESSERA v1 embeddings

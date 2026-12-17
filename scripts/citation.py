@@ -39,7 +39,7 @@ from process_graphs import (
 
 REPOSITORY_URL = "https://github.com/danlooo/fair-geo-fm"
 # Creators of every release, as Zenodo expects them. publish-release.py and
-# publish-release.yml use the same default.
+# full.yml use the same default.
 DEFAULT_CREATORS = [{"name": "Loos, Daniel", "orcid": "0000-0002-4024-4443"}]
 CITATION_FILE = "CITATION.cff"
 HEADER = (

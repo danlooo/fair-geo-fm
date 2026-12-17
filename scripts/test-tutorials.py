@@ -24,7 +24,7 @@ file, its imports added after the file's own, and the session runs again.
 With ``--output-dir``, every figure that ``plt.show()`` displays is saved as
 ``<output-dir>/<tutorial>/figure_<n>.png``, numbered in the order the page
 shows them (the page's code first, then each variant). The page embeds them
-with ``<TutorialFigure src="figure_<n>.png" alt="..." />``; ``.github/workflows/tutorials.yml``
+with ``<TutorialFigure src="figure_<n>.png" alt="..." />``; ``.github/workflows/_tutorials.yml``
 publishes them on the ``tutorial-figures`` branch, which
 ``scripts/prepare-docs.mjs`` serves next to the page. A failed tutorial keeps
 no figures.

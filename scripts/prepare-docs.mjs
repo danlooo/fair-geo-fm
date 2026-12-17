@@ -361,7 +361,7 @@ function weightAssets() {
 // Staging files of main, overwritten on every deployment: the runtime and
 // model archives, e.g. /fair-geo-fm/main/runtimes/py311-onnx.zip, and the
 // rendered process graphs, classifier processes, CITATION files and STAC
-// catalog. All are git-ignored build outputs that publish-staging renders or
+// catalog. All are git-ignored build outputs that _site.yml renders or
 // downloads into the checkout. Releases publish theirs on Zenodo.
 function writeStagingFiles() {
   const files = new Map([...runtimeAssets(), ...weightAssets()]);
@@ -839,7 +839,7 @@ function renderTemplate(text, values, source) {
   return render(text, values);
 }
 
-// Benchmark runs are written by .github/workflows/benchmark.yml as
+// Benchmark runs are written by .github/workflows/_benchmark.yml as
 // results/<run-id>.json on this orphan branch, which holds no site. Manual
 // runs appear on main only; a release tag's page shows the run its release
 // triggered (see benchmarkRunsFor). Set
@@ -893,7 +893,7 @@ function loadBenchmarkRuns() {
 
 // The home page map (EmbeddingMap.vue) shows the first three principal
 // components of each model's embeddings, rendered by scripts/render-previews.py and written
-// by .github/workflows/previews.yml as previews/<model>.{tif,json} on this
+// by .github/workflows/_previews.yml as previews/<model>.{tif,json} on this
 // orphan branch, like the benchmark results. Set DOCS_EMBEDDING_PREVIEWS_DIR
 // to read them from a local directory instead; without the branch, a local
 // render-previews.py run in previews-output/ is used.
@@ -972,7 +972,7 @@ function writeEmbeddingPreviews() {
 
 // The figures of the tutorial pages: what each page's plt.show() displayed
 // when scripts/test-tutorials.py ran its code, written by
-// .github/workflows/tutorials.yml as tutorials/<id>/figure_<n>.png on this
+// .github/workflows/_tutorials.yml as tutorials/<id>/figure_<n>.png on this
 // orphan branch. Set DOCS_TUTORIAL_FIGURES_DIR to read <id>/figure_<n>.png
 // from a local directory instead; without the branch, a local
 // test-tutorials.py --output-dir tutorials-output run is used. Each version
@@ -1016,7 +1016,7 @@ function writeTutorialFigures() {
 
 // The coverage map of a frozen embedding product's model page
 // (CoverageMap.vue), built by scripts/build-coverage.py and written by
-// .github/workflows/coverage.yml as coverage/<model>.{json,png} on this orphan
+// .github/workflows/_coverage.yml as coverage/<model>.{json,png} on this orphan
 // branch, like the embedding previews. Set DOCS_EMBEDDING_COVERAGE_DIR to read
 // them from a local directory instead; without the branch, a local
 // build-coverage.py run in coverage-output/ is used.

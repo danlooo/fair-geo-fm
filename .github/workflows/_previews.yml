@@ -4,12 +4,11 @@ name: previews
 # documented example area on CDSE (scripts/render-previews.py), and a
 # Sentinel-2 true-color baseline (s2_baseline), for the map on the home page. Like the benchmark results, the GeoTIFFs are committed as
 # previews/<model>.{tif,json} to an orphan branch, `embedding-previews`, which
-# scripts/prepare-docs.mjs serves under /previews/; the workflow then
-# dispatches publish-staging to rebuild the site.
+# scripts/prepare-docs.mjs serves under /previews/.
 #
-# Triggers: by hand from the Actions tab, and from publish-release.yml for a
-# published release (no `release` trigger here, so publish-release stays the
-# single release entry point).
+# A module of full.yml, which runs it after the benchmark, so the two do not
+# compete for the CDSE account; it never blocks a release. The `changed`
+# output tells full.yml to rebuild the site once at the end of its run.
 #
 # The run's summary and artifact also hold each preview job's CDSE resource
 # usage and job options (usage.csv, usage/<model>.json), the cost of creating
@@ -21,12 +20,12 @@ name: previews
 # that were rendered are still published.
 #
 # Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
-# repository secrets also used by test.yml.
+# repository secrets also used by _test.yml.
 on:
   workflow_call:
     inputs:
       ref:
-        description: "Git ref to render (a release tag when called from publish-release)"
+        description: "Git ref to render (a release tag for a release)"
         required: false
         type: string
         default: ""
@@ -36,38 +35,23 @@ on:
         type: string
         default: ""
       publish:
-        description: "Commit the previews and rebuild the site"
+        description: "Commit the previews to the embedding-previews branch"
         required: false
         type: boolean
         default: true
+    outputs:
+      changed:
+        description: "Whether the embedding-previews branch changed"
+        value: ${{ jobs.previews.outputs.changed }}
     secrets:
       OPENEO_AUTH_CLIENT_ID:
         required: true
       OPENEO_AUTH_CLIENT_SECRET:
         required: true
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: "Git ref to render (default: the branch selected in the UI)"
-        required: false
-        type: string
-        default: ""
-      models:
-        description: "Comma-separated model directories or s2_baseline (empty = all)"
-        required: false
-        type: string
-        default: ""
-      publish:
-        description: "Commit the previews and rebuild the site"
-        required: false
-        type: boolean
-        default: true
 
 permissions:
   # Push to the embedding-previews branch.
   contents: write
-  # Dispatch publish-staging to rebuild the home page.
-  actions: write
 
 # One writer of the embedding-previews branch at a time.
 concurrency:
@@ -78,6 +62,8 @@ jobs:
   previews:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     env:
       REF: ${{ inputs.ref || github.ref_name }}
       MODELS: ${{ inputs.models }}
@@ -255,7 +241,7 @@ jobs:
             printf '%s\n' \
               "# Embedding previews" \
               "" \
-              "Written by \`.github/workflows/previews.yml\`: the first three principal" \
+              "Written by \`.github/workflows/_previews.yml\`: the first three principal" \
               "components of every model's embeddings as \`previews/<model>.tif\`, with its metadata" \
               "in \`previews/<model>.json\`. Shown on the home page of the documentation" \
               "site by \`scripts/prepare-docs.mjs\`." \
@@ -272,11 +258,13 @@ jobs:
           git -C "$worktree" add README.md previews
           if git -C "$worktree" diff --cached --quiet; then
             echo "no changes"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git -C "$worktree" commit -m "Update embedding previews ${models[*]} ($REF)"
           for attempt in 1 2 3; do
             if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             git -C "$worktree" fetch origin "$BRANCH"
@@ -307,12 +295,3 @@ jobs:
             exit 1
           fi
           echo "$BRANCH holds a preview for every model: $ALL"
-
-      - name: Rebuild the documentation site
-        if: always() && steps.commit.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run publish-staging.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref "${{ github.event.repository.default_branch }}"

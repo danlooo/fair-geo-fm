@@ -5,14 +5,13 @@ name: coverage
 # source) for the map on its model page. Like the embedding previews, the maps
 # are committed as coverage/<model>.{json,png} to an orphan branch,
 # `embedding-coverage`, which scripts/prepare-docs.mjs serves under
-# /coverage/; the workflow then dispatches publish-staging to rebuild the site.
+# /coverage/.
 #
-# Triggers: by hand from the Actions tab, weekly, because the products' tile
-# indexes change without a release of this repository, and from
-# publish-staging.yml and publish-release.yml, so every deployment and release
-# has current maps. Those callers set `rebuild_site: false`: publish-staging
-# builds the site right after this run, and publish-release dispatches it once
-# the Zenodo record exists.
+# A module of full.yml, which runs it for every release and weekly, because
+# the products' tile indexes change without a release of this repository. It
+# needs no CDSE account and never blocks a release. The `changed` output tells
+# full.yml to rebuild the site once at the end of its run, so an unchanged
+# weekly run does not redeploy the site.
 #
 # The run fails unless every selected model produced its map, and, when
 # publishing, unless the branch then holds a map for every model with a
@@ -35,36 +34,14 @@ on:
         required: false
         type: boolean
         default: true
-      rebuild_site:
-        description: "Dispatch publish-staging when the committed maps changed"
-        required: false
-        type: boolean
-        default: true
-  workflow_dispatch:
-    inputs:
-      models:
-        description: "Comma-separated model directories (empty = all with a coverage source)"
-        required: false
-        type: string
-        default: ""
-      publish:
-        description: "Commit the coverage maps to the embedding-coverage branch"
-        required: false
-        type: boolean
-        default: true
-      rebuild_site:
-        description: "Dispatch publish-staging when the committed maps changed"
-        required: false
-        type: boolean
-        default: true
-  schedule:
-    - cron: "17 4 * * 1"
+    outputs:
+      changed:
+        description: "Whether the embedding-coverage branch changed"
+        value: ${{ jobs.coverage.outputs.changed }}
 
 permissions:
   # Push to the embedding-coverage branch.
   contents: write
-  # Dispatch publish-staging to rebuild the model pages.
-  actions: write
 
 # One writer of the embedding-coverage branch at a time.
 concurrency:
@@ -75,11 +52,11 @@ jobs:
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
     env:
       MODELS: ${{ inputs.models }}
-      # A scheduled run has no inputs; it publishes and rebuilds the site.
-      PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
-      REBUILD_SITE: ${{ github.event_name == 'schedule' || inputs.rebuild_site }}
+      PUBLISH: ${{ inputs.publish }}
       BRANCH: embedding-coverage
     steps:
       - uses: actions/checkout@v7
@@ -177,7 +154,7 @@ jobs:
             printf '%s\n' \
               "# Embedding coverage" \
               "" \
-              "Written by \`.github/workflows/coverage.yml\`: the spatiotemporal coverage of" \
+              "Written by \`.github/workflows/_coverage.yml\`: the spatiotemporal coverage of" \
               "every frozen embedding product as \`coverage/<model>.png\`, with its metadata" \
               "in \`coverage/<model>.json\`. Shown on the model pages of the documentation" \
               "site by \`scripts/prepare-docs.mjs\`." \
@@ -230,14 +207,3 @@ jobs:
             exit 1
           fi
           echo "$BRANCH holds a coverage map for every model: $ALL"
-
-      # Only when the maps changed, so the weekly run does not redeploy an
-      # unchanged site, and not for a caller that builds the site itself.
-      - name: Rebuild the documentation site
-        if: always() && steps.commit.outputs.changed == 'true' && env.REBUILD_SITE == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run publish-staging.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref "${{ github.event.repository.default_branch }}"

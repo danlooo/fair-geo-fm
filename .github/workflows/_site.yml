@@ -1,0 +1,233 @@
+name: site
+
+# Build and deploy the documentation site to GitHub Pages. Each version of the
+# site is its own VitePress build: main is built here, from the default
+# branch's commit `sha`, while every release was built once by full.yml and
+# attached to its GitHub release as site.tar.gz, which is unpacked here
+# unchanged. The site root redirects to the newest release, and the version
+# switcher reads the list of versions from versions.json at runtime
+# (scripts/assemble-site.mjs):
+#
+#   https://danlooo.github.io/fair-geo-fm/          -> /v0.6/
+#   https://danlooo.github.io/fair-geo-fm/v0.6/     frozen with the release
+#   https://danlooo.github.io/fair-geo-fm/main/     rebuilt on every deployment
+#
+# Process graphs are rendered from models/*/process_graph.json.j2 with this
+# base URL, and the runtime and model archives are served at a fixed path,
+# replacing them on every deployment:
+#
+#   https://danlooo.github.io/fair-geo-fm/main/models/<model>/process_graph.json
+#   https://danlooo.github.io/fair-geo-fm/main/runtimes/<runtime>.zip
+#   https://danlooo.github.io/fair-geo-fm/main/weights/<archive>.zip
+#
+# The pages also read the orphan results branches (benchmark-results,
+# embedding-previews, embedding-coverage, tutorial-figures) as they are.
+#
+# A module of fast.yml (every push to the default branch) and of full.yml
+# (after its modules changed a results branch or froze a release's site).
+# The caller runs _build.yml for `sha` first, in the same run: the runtime
+# and model archives come from its `dependency-archives` and `model-weights`
+# artifacts, so the site never goes out without them.
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: "Default-branch commit to build main from (the `sha` output of _build.yml)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out all branches and tags
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          # main's pages read the benchmark results, previews and coverage
+          # branches and link the newest release tag.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+
+      - name: Render staging process graphs
+        # The template is the source of truth; this writes the default-branch
+        # copy that prepare-docs serves. It also validates each model README
+        # template, which prepare-docs renders into the pages. The
+        # base URL matches the Pages layout of a project site.
+        env:
+          BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/main
+        run: |
+          set -euo pipefail
+          for dir in models/*/; do
+            [ -f "$dir/process_graph.json.j2" ] || continue
+            uv run scripts/build-process-graph.py "${dir%/}" --base-url "$BASE_URL"
+          done
+
+      - name: Render the staging classifier process
+        # The benchmark's classifier, which the benchmark pages' usage
+        # examples run after a model's embeddings; served at
+        # /main/benchmarks/<id>/process_graph.json by prepare-docs.
+        env:
+          BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/main
+        run: uv run scripts/build-benchmark-classifier.py --base-url "$BASE_URL"
+
+      - name: Render the staging STAC catalog
+        # Served next to the staging graphs at /main/stac/. prepare-docs copies
+        # the generated tree into docs/public, where it is overwritten on
+        # every deployment just like the graphs and runtime archives.
+        env:
+          BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/main
+        run: |
+          uv run scripts/build-stac.py \
+            --base-url "$BASE_URL" \
+            --docs-base-url "$BASE_URL" \
+            --version main \
+            --output stac
+
+      - name: Render the staging CITATION files
+        # Written to models/<model>/CITATION.cff, which prepare-docs serves
+        # next to the staging graphs at /main/models/<model>/CITATION.cff.
+        # Releases attach the versioned files to the GitHub release instead.
+        # Same base URL as the staging graphs, which repository-artifact cites.
+        env:
+          BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/main
+        run: uv run scripts/build-citation.py --base-url "$BASE_URL"
+
+      - name: Download dependency archives
+        # The site serves the built runtime archives for the default branch at
+        # /main/runtimes/<runtime>.zip, replacing them on every deployment.
+        # They are git-ignored, so take them from this run's _build.yml
+        # (stored relative to the repository root);
+        # prepare-docs copies them into docs/public.
+        uses: actions/download-artifact@v8
+        with:
+          name: dependency-archives
+          path: .
+
+      - name: Download model archives
+        # Exported ONNX encoders are published next to the runtime archives at
+        # /main/weights/<archive>.zip, replacing them on every deployment. The
+        # artifact root is flat (both upload patterns live under weights/).
+        uses: actions/download-artifact@v8
+        with:
+          name: model-weights
+          path: weights
+
+      - name: List the published archives
+        run: find runtimes weights -name '*.zip' -printf '%p (%s bytes)\n'
+
+      - name: Build main
+        # prepare-docs renders the working tree into docs/src and docs/public,
+        # then VitePress builds it under /main/ into docs/.vitepress/dist/main.
+        run: npm run build
+
+      - name: Verify process graphs
+        # Model pages fetch process_graph.json next to the page, so a missing
+        # or malformed staging graph must fail the deployment rather than
+        # publish a dead link.
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          graphs=(docs/public/models/*/process_graph.json)
+          if [ ${#graphs[@]} -eq 0 ]; then
+            echo "no process graphs prepared under docs/public/models" >&2
+            exit 1
+          fi
+          for graph in "${graphs[@]}"; do
+            python3 -m json.tool "$graph" >/dev/null
+            echo "$graph: valid JSON"
+          done
+
+      - name: Unpack the releases
+        # Each release's frozen site, attached to its GitHub release by
+        # full.yml (or, for the releases published before
+        # per-version builds, once by freeze-legacy-docs.yml, see 533d5df).
+        # Unpacked unchanged, so a release keeps its pages, navigation and
+        # links for good. A tag
+        # without one (e.g. while full.yml is still releasing it) is left out
+        # until it has one; a site without any release is refused, since it
+        # would drop every published version.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dist=docs/.vitepress/dist
+          tags="$(git tag --list 'v*' --sort=version:refname)"
+          [ -n "$tags" ] || exit 0
+          unpacked=0
+          for tag in $tags; do
+            dir="$RUNNER_TEMP/site-$tag"
+            if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+                --pattern site.tar.gz --dir "$dir" 2>/dev/null; then
+              echo "::warning::$tag has no frozen site (site.tar.gz on its release); it is not published"
+              continue
+            fi
+            tar -xzf "$dir/site.tar.gz" --no-same-owner -C "$dist"
+            if [ ! -f "$dist/$tag/index.html" ]; then
+              echo "$tag: site.tar.gz has no $tag/index.html" >&2
+              exit 1
+            fi
+            unpacked=$((unpacked + 1))
+          done
+          if [ "$unpacked" -eq 0 ]; then
+            echo "no release has a frozen site (site.tar.gz on its GitHub release)" >&2
+            exit 1
+          fi
+
+      - name: Assemble the site
+        # versions.json, the root and unversioned redirects to the newest
+        # release, the 404 page, the merged sitemap, the files every version
+        # shares at the root (previews, coverage) and .nojekyll.
+        run: node scripts/assemble-site.mjs
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/.vitepress/dist
+          # v4+ skips dotfiles by default; .nojekyll must survive the upload.
+          include-hidden-files: true
+
+  # Deploy in its own job so the artifact service has time to index the
+  # upload. Running deploy-pages right after upload-pages-artifact in the same
+  # job intermittently lists zero artifacts (actions/deploy-pages#451).
+  deploy:
+    name: deploy documentation
+    needs: documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Compute deployment version
+        id: version
+        run: |
+          # deploy-pages sends GITHUB_SHA as the Pages build version, and Pages
+          # does not republish an already-deployed version. Moving a tag or
+          # deleting a branch does not change the commit SHA, so derive a unique
+          # version per workflow run to always publish the reassembled site.
+          echo "sha=$(printf '%s-%s' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | sha1sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+        env:
+          GITHUB_SHA: ${{ steps.version.outputs.sha }}

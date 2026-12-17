@@ -1,42 +1,70 @@
 name: build
 
-# First stage of the build -> publish pipeline. Everything that can be
-# validated without publishing lives here:
+# Everything that can be validated without CDSE credentials, for one commit:
 #   - process graphs: renders each model's process_graph.json from
 #     process_graph.json.j2 + config.json (+ udf.py for UDF models) and fails
 #     when the render, the model config or its runtime reference is invalid;
 #     also renders the model page from models/model.md.j2 to catch template
-#     errors (see scripts/build-process-graph.py)
+#     errors (see scripts/build-process-graph.py); validates the benchmark's
+#     classifier process, the STAC catalog and the CITATION files
+#   - model weights: exports the ONNX encoders the repository publishes and
+#     uploads them as the `model-weights` artifact
 #   - dependency archives: builds every runtimes/*/requirements.txt into a
-#     deterministic dependencies.zip and smoke-tests the imports on the pinned
-#     Python. Publishing is deliberately not automated; see publish-staging.yml.
-#
-# It runs on every push and pull request, not only on changes that touch the
-# build inputs: publish-staging.yml is triggered by this workflow's completion, so a
-# successful build run must exist for every commit that may be published.
+#     deterministic dependencies.zip, smoke-tests the imports on the pinned
+#     Python and uploads them as the `dependency-archives` artifact
 # Unchanged archives are restored from the cache instead of rebuilt.
+#
+# A module of fast.yml (every push and pull request) and of full.yml (before
+# it redeploys the site). _site.yml deploys the archives of this module's run
+# for the commit in its `sha` output.
 on:
-  workflow_dispatch:
-  push:
-    branches: ["**"]
-    tags: ["**"]
-  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to build (default: the commit that triggered the run)"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      sha:
+        description: "The commit that was built"
+        value: ${{ jobs.resolve.outputs.sha }}
 
 permissions:
   contents: read
 
-concurrency:
-  # head_ref makes a fork/same-repo PR run and its branch push share a group,
-  # so superseded builds cancel each other instead of piling up.
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
-
 jobs:
+  # Pin the commit once, so every job builds, and _site.yml deploys, the same
+  # one even when a push moves a branch while this run is under way.
+  resolve:
+    name: resolve the commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ -z "$REF" ]; then
+            sha="$GITHUB_SHA"
+          else
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)"
+          fi
+          echo "building $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   process-graphs:
+    needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
       - uses: astral-sh/setup-uv@v10.3.3
 
@@ -84,10 +112,13 @@ jobs:
         run: uv run scripts/build-citation.py --check
 
   model-weights:
+    needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
       - uses: astral-sh/setup-uv@v10.3.3
 
@@ -142,10 +173,13 @@ jobs:
           retention-days: 30
 
   dependency-archives:
+    needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
 
       - uses: astral-sh/setup-uv@v10.3.3
         with:
