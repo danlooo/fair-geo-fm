@@ -73,6 +73,16 @@ function editLinkFor(page) {
   return `https://github.com/danlooo/fair-geo-fm/edit/main/${source}`;
 }
 
+// The type of a page below a section's index, by its path.
+function pageKicker(path) {
+  if (/^guide\/tutorials\/[^/]+\/index\.md$/.test(path)) return "Tutorial";
+  if (/^guide\/[^/]+\.md$/.test(path)) return "Guide";
+  if (/^models\/[^/]+\/index\.md$/.test(path)) return "Model";
+  if (/^benchmarks\/[^/]+\/index\.md$/.test(path)) return "Benchmark";
+  if (/^benchmarks\/[^/]+\/[^/]+\/index\.md$/.test(path)) return "Benchmark result";
+  return undefined;
+}
+
 export default defineConfig({
   base,
   srcDir: "src",
@@ -144,6 +154,9 @@ export default defineConfig({
     if (/^benchmarks\/(?:[^/]+\/)*index\.md$/.test(pageData.relativePath)) {
       frontmatter.pageClass = [frontmatter.pageClass, "benchmark-page"].filter(Boolean).join(" ");
     }
+    // The page's type, shown above its h1 by theme/PageKicker.vue, so the h1
+    // is only the page's name.
+    frontmatter.kicker = pageKicker(pageData.relativePath);
     return { frontmatter };
   },
 

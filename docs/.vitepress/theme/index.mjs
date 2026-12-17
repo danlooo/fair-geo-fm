@@ -8,6 +8,7 @@ import "./custom.css";
 import StacCatalogLink from "./StacCatalogLink.vue";
 import StacNavLink from "./StacNavLink.vue";
 import VersionBanner from "./VersionBanner.vue";
+import PageKicker from "./PageKicker.vue";
 import ZenodoLink from "./ZenodoLink.vue";
 import ZenodoNavLink from "./ZenodoNavLink.vue";
 import ProcessGraph from "./ProcessGraph.vue";
@@ -28,13 +29,14 @@ import TutorialFigure from "./TutorialFigure.vue";
 // so a page can show e.g. the web-editor and Python variants of one example.
 export default {
   extends: DefaultTheme,
-  // doc-before renders above the page content, immediately above the h1;
+  // doc-before renders above the page content, immediately above the h1
+  // (the version banner, then the page's type);
   // home-hero-before puts the map behind the home page's hero (positioned in
   // .VPHome, so the slot's place does not matter); doc-top puts a strip behind
   // the top of the other pages. The footer (Footer.vue) has its own strip.
   Layout: () =>
     h(DefaultTheme.Layout, null, {
-      "doc-before": () => h(VersionBanner),
+      "doc-before": () => [h(VersionBanner), h(PageKicker)],
       "home-hero-before": () => h(HomeMap),
       "doc-top": () => h(MapBanner),
     }),

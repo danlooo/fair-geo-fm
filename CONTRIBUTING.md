@@ -536,6 +536,9 @@ from the former single build by the one-off `freeze-legacy-docs.yml` with
   the brand palette, overrides of VitePress's own elements and the styles of
   the Markdown blocks of the page templates. `config.mjs` adds the `model-page`
   class to model pages, which widens the content column for the graph viewer.
+- `PageKicker.vue` shows the page's type (Tutorial, Guide, Model,
+  Benchmark, Benchmark result) above its h1, so the h1 is only the page's
+  name. `config.mjs` sets it by path as the `kicker` frontmatter.
 - `TutorialFigure.vue` shows a figure a tutorial's code displayed, as
   `<TutorialFigure src="figure_1.png" alt="..." />`. It binds the path
   (`figures/<src>`, relative to the page) instead of writing it into the
@@ -547,8 +550,8 @@ from the former single build by the one-off `freeze-legacy-docs.yml` with
 A tutorial is a minimal example to learn from: one task, one model, code a
 reader runs from top to bottom. To add one:
 
-1. Create `guide/tutorials/<id>/index.md.j2`. Start with
-   `# Tutorial: <title>`, then the badges in the same `<div>` as on a model
+1. Create `guide/tutorials/<id>/index.md.j2`. Start with `# <title>` (the
+   site shows "Tutorial" above it), then the badges in the same `<div>` as on a model
    page, e.g. the benchmark type (`Binary classification`), the extent
    (`One area`) and the language (`Python`). Give every code block its own
    section with a heading, and keep the text short.
