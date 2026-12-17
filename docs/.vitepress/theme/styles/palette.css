@@ -1,0 +1,55 @@
+/**
+ * Brand palette.
+ *
+ *   --vp-c-brand-1  #003F5F  text accents, link hover
+ *   --vp-c-brand-2  #05668D  headings, links, hover states and highlights
+ *   --vp-c-brand-3  #C0D6DF  background of solid brand buttons
+ *
+ * --vp-c-brand-soft is the translucent variant used for badges and highlights.
+ */
+:root {
+  --vp-font-family-base: "Open Sans Variable", "Open Sans", ui-sans-serif,
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Noto Sans", sans-serif;
+
+  --vp-c-brand-1: #003F5F;
+  --vp-c-brand-2: #05668D;
+  --vp-c-brand-3: #C0D6DF;
+  --vp-c-brand-soft: rgba(5, 102, 141, 0.14);
+  /* Brand 3 is light, so the button label has to be dark. */
+  --vp-button-brand-text: #003f5f;
+}
+
+/* Lightened so the links stay readable on the dark background. */
+.dark {
+  --vp-c-brand-3: #003F5F;
+  --vp-c-brand-2: #05668D;
+  --vp-c-brand-1: #C0D6DF;
+  --vp-c-brand-soft: rgba(5, 102, 141, 0.22);
+  /* Brand buttons use the light-mode colors with default and hover swapped. */
+  --vp-button-brand-bg: #05668D;
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-hover-bg: #C0D6DF;
+  --vp-button-brand-hover-text: #003f5f;
+  --vp-button-brand-active-bg: #003F5F;
+  --vp-button-brand-active-text: #ffffff;
+}
+
+h1,
+h2 {
+  color: var(--vp-c-brand-2);
+}
+
+/* Links in brand 2; VitePress's brand-1 / brand-2 hover pair is swapped. */
+:root {
+  --vp-code-link-color: var(--vp-c-brand-2);
+  --vp-code-link-hover-color: var(--vp-c-brand-1);
+}
+
+.vp-doc a {
+  color: var(--vp-c-brand-2);
+}
+
+.vp-doc a:hover {
+  color: var(--vp-c-brand-1);
+}

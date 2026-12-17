@@ -27,7 +27,7 @@ each surface (pitches shrunk by 10 m to avoid mixed pixels). The balanced
 nearest-mean accuracy of every source is printed.
 
 Downloads are cached in ``--cache-dir``; the figure is written to ``--output``,
-by default the theme asset that ``scripts/prepare-docs.mjs`` copies to the site.
+by default the site asset (``docs/assets/``) that ``scripts/prepare-docs.mjs`` copies to the site.
 
 Usage:
     uv run scripts/render-turf-figure.py
@@ -56,7 +56,7 @@ from rasterio.warp import Resampling, reproject, transform_bounds
 from shapely.geometry import Polygon
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_OUTPUT = REPO_ROOT / "docs/.vitepress/theme/jena-artificial-turf.png"
+DEFAULT_OUTPUT = REPO_ROOT / "docs/assets/jena-artificial-turf.png"
 
 WEST, SOUTH, EAST, NORTH = 11.574, 50.906, 11.592, 50.922
 CRS = "EPSG:32632"

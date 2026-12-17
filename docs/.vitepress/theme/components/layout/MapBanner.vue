@@ -4,7 +4,7 @@
 // the map, other pages the fields.
 import { computed } from "vue";
 import { useData } from "vitepress";
-import { mapSvg } from "./landCover.mjs";
+import { mapSvg } from "../../lib/landCover.mjs";
 
 // Top of the 200 px tall crop of the 1440 x 640 map, per section.
 const crops = { guide: 40, models: 420, benchmarks: 280 };

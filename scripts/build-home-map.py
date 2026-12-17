@@ -12,7 +12,7 @@ grassland with fields, a river and a city, and mountains in the south. No
 streets, no labels. Every land-cover class is one ``<path>`` with the class
 ``lc-<name>``; the colors live in ``landCover.css``, which shows everything but
 the water in grey and colors the active classes (HomeMap.vue and
-MapBanner.vue inline the file). The result is ``docs/.vitepress/theme/home-map.svg``. The seed is
+MapBanner.vue inline the file). The result is ``docs/.vitepress/theme/lib/home-map.svg``. The seed is
 fixed, so the output is reproducible.
 """
 
@@ -157,7 +157,7 @@ def main():
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path(__file__).parent.parent / "docs/.vitepress/theme/home-map.svg",
+        default=Path(__file__).parent.parent / "docs/.vitepress/theme/lib/home-map.svg",
     )
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()

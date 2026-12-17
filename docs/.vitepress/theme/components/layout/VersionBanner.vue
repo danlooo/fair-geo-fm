@@ -6,7 +6,7 @@
 // became outdated. The home page uses VitePress's home layout, which does not
 // render the doc slots, so the banner never appears there.
 import { computed } from "vue";
-import { isRelease, useVersions } from "./versions.mjs";
+import { isRelease, useVersions } from "../../lib/versions.mjs";
 
 const { siteRoot, version, latest, pageUrl, open } = useVersions();
 

@@ -1,58 +1,8 @@
 /**
- * Brand palette.
- *
- *   --vp-c-brand-1  #003F5F  text accents, link hover
- *   --vp-c-brand-2  #05668D  headings, links, hover states and highlights
- *   --vp-c-brand-3  #C0D6DF  background of solid brand buttons
- *
- * --vp-c-brand-soft is the translucent variant used for badges and highlights.
+ * Overrides of VitePress's own elements: the home page hero and nav bar over
+ * the map, the doc layout and its widths, and the nav icons. Components style
+ * themselves; the Markdown blocks of the page templates are in content.css.
  */
-:root {
-  --vp-font-family-base: "Open Sans Variable", "Open Sans", ui-sans-serif,
-    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    "Noto Sans", sans-serif;
-
-  --vp-c-brand-1: #003F5F;
-  --vp-c-brand-2: #05668D;
-  --vp-c-brand-3: #C0D6DF;
-  --vp-c-brand-soft: rgba(5, 102, 141, 0.14);
-  /* Brand 3 is light, so the button label has to be dark. */
-  --vp-button-brand-text: #003f5f;
-}
-
-/* Lightened so the links stay readable on the dark background. */
-.dark {
-  --vp-c-brand-3: #003F5F;
-  --vp-c-brand-2: #05668D;
-  --vp-c-brand-1: #C0D6DF;
-  --vp-c-brand-soft: rgba(5, 102, 141, 0.22);
-  /* Brand buttons use the light-mode colors with default and hover swapped. */
-  --vp-button-brand-bg: #05668D;
-  --vp-button-brand-text: #ffffff;
-  --vp-button-brand-hover-bg: #C0D6DF;
-  --vp-button-brand-hover-text: #003f5f;
-  --vp-button-brand-active-bg: #003F5F;
-  --vp-button-brand-active-text: #ffffff;
-}
-
-h1,
-h2 {
-  color: var(--vp-c-brand-2);
-}
-
-/* Links in brand 2; VitePress's brand-1 / brand-2 hover pair is swapped. */
-:root {
-  --vp-code-link-color: var(--vp-c-brand-2);
-  --vp-code-link-hover-color: var(--vp-c-brand-1);
-}
-
-.vp-doc a {
-  color: var(--vp-c-brand-2);
-}
-
-.vp-doc a:hover {
-  color: var(--vp-c-brand-1);
-}
 
 /* Home page hero: the project name in brand 2, the rest black (white in dark
    mode). */
@@ -148,91 +98,6 @@ h2 {
   pointer-events: auto;
 }
 
-.feature-card {
-  display: flex;
-  align-items: stretch;
-  max-width: 1152px;
-  margin: 16px auto;
-  padding: 0;
-  border: 1px solid var(--vp-c-bg-soft);
-  border-radius: 12px;
-  background-color: var(--vp-c-bg-soft);
-}
-
-.feature-card img {
-  flex: 0 0 50%;
-  width: 50%;
-  border-radius: 11px 0 0 11px;
-  object-fit: cover;
-}
-
-/* A figure with labels and a legend is shown whole, centered beside the text. */
-.feature-card.figure-card img {
-  align-self: center;
-  height: auto;
-  object-fit: contain;
-}
-
-.feature-card>div {
-  padding: 24px;
-}
-
-.feature-card h2 {
-  margin: 0;
-  padding-top: 0;
-  border-top: 0;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 24px;
-}
-
-.benchmark-card>div {
-  flex: 1;
-  min-width: 0;
-}
-
-.feature-card h2 a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.feature-card p,
-.feature-card ul {
-  margin: 8px 0 0;
-  color: var(--vp-c-text-2);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 24px;
-}
-
-.feature-card ul {
-  padding-left: 20px;
-  list-style: disc;
-}
-
-.feature-card li + li {
-  margin-top: 4px;
-}
-
-@media (max-width: 639px) {
-  .feature-card {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .feature-card img {
-    flex-basis: auto;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 9;
-    border-radius: 11px 11px 0 0;
-  }
-
-  .feature-card.figure-card img {
-    aspect-ratio: auto;
-  }
-}
-
 /**
  * Doc pages are wider than the VitePress defaults by the width of the
  * "On this page" aside (224 px + 32 px gap), so the content column grows
@@ -276,62 +141,6 @@ h2 {
   max-width: calc(832px + var(--doc-aside-width));
 }
 
-/* Benchmark tables: compact, so seven numeric columns fit next to the aside;
-   a value with its interval underneath, never broken inside a number. */
-.benchmark-page .vp-doc table {
-  font-size: 13px;
-}
-
-.benchmark-page .vp-doc th,
-.benchmark-page .vp-doc td {
-  padding: 6px 10px;
-}
-
-.benchmark-page .vp-doc td {
-  white-space: nowrap;
-}
-
-.benchmark-page .vp-doc td:first-child {
-  white-space: normal;
-}
-
-/* Illustrative dummy button: shows what a control looks like without being clickable. */
-.vp-doc .dummy-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25em;
-  padding: 0.1em 0.45em;
-  border: 2px solid var(--vp-c-divider);
-  border-radius: 6px;
-  background-color: var(--vp-c-bg-soft);
-  color: var(--vp-c-text-1);
-  font-size: inherit;
-  line-height: 1.4;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
-/* Keep the Font Awesome icon inline in the flex row instead of letting it
-   shrink or wrap. */
-.vp-doc .dummy-button .fas {
-  flex: none;
-  vertical-align: middle;
-}
-
-/* A row of buttons under a page title (e.g. models/index.md.j2), like the
-   process graph's toolbar. Its links sit in the page content, which VitePress
-   underlines. */
-.page-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin: 16px 0;
-}
-
-.page-toolbar a.VPButton {
-  text-decoration: none;
-}
 /* VitePress draws the down chevron of the nav dropdowns (Guide, version
    switcher) as a right chevron rotated by 90 degrees; some browsers then show
    the edge of the rotated mask as a thin vertical bar next to it. Draw a down

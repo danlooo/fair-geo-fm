@@ -1,10 +1,10 @@
 <script setup>
 // The land-cover map behind the home page (home-map.svg), inlined so that
-// hovering a class colors it (custom.css) and names it in a label next to the
+// hovering a class colors it (landCover.css) and names it in a label next to the
 // pointer.
 import { computed, ref } from "vue";
-import map from "./home-map.svg?raw";
-import { activeClasses, labels } from "./landCover.mjs";
+import map from "../../lib/home-map.svg?raw";
+import { activeClasses, labels } from "../../lib/landCover.mjs";
 
 const layer = ref(null);
 const hovered = ref(null);

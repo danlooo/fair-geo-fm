@@ -5,7 +5,7 @@
 // URL with this build's base, which belongs to the current version only.
 import { computed, ref } from "vue";
 import VPFlyout from "vitepress/dist/client/theme-default/components/VPFlyout.vue";
-import { useVersions } from "./versions.mjs";
+import { useVersions } from "../../lib/versions.mjs";
 
 defineProps({
   // Set by VitePress when the item is rendered in the mobile screen menu.

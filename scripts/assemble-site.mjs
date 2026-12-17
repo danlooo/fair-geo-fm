@@ -9,7 +9,7 @@
 // This script adds what belongs to no single version, at the site root:
 //
 //   versions.json   the latest release and the versions in menu order, read
-//                   at runtime by every version (theme/versions.mjs)
+//                   at runtime by every version (theme/lib/versions.mjs)
 //   index.html      redirect to the latest release
 //   <page>          a redirect to the latest release for each of its pages, so
 //                   unversioned URLs such as /fair-geo-fm/models/ keep working

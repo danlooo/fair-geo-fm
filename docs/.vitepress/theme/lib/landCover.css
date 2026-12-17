@@ -9,7 +9,7 @@
 /* Opaque colors instead of a translucent map, so that a highlighted class
    looks the same in light and dark mode: each grey is a share of ink mixed
    into the page, scaled by --lc-opacity. On the root, so that the rest of the
-   site can use them too (the footer: custom.css). */
+   site can use them too (the footer: Footer.vue). */
 :root {
   --lc-opacity: 75%;
   --lc-paper: #ffffff;

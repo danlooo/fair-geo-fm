@@ -122,7 +122,7 @@ by external standards keep their published spelling even when that differs
   The same entry also carries the filterable properties `type`, `architecture`,
   `spatial_resolution`, `temporal_resolution`, `embedding_size` (the largest
   value of `dimensions`) and `multimodal`; they become `data-*` attributes on
-  the card and are read by `docs/.vitepress/theme/ModelFilter.vue`, so the
+  the card and are read by `docs/.vitepress/theme/components/content/ModelFilter.vue`, so the
   catalogue can be narrowed by e.g. 10 m resolution without a second source of
   truth. It also exposes
   <code v-pre>{{ stac_catalog_url }}</code> and
@@ -438,10 +438,21 @@ the harvester needs on top of it (`repository-code`, and `type`, `title` and
 ## Documentation site
 
 The documentation is a VitePress site under `docs/`.
-`scripts/prepare-docs.mjs` generates the pages; the theme —
-`docs/.vitepress/config.mjs`, `theme/` and `theme/custom.css` — is maintained by
-hand. Components in `docs/.vitepress/theme/` are registered globally in
-`theme/index.mjs`, so a page uses them as plain tags without an import.
+`scripts/prepare-docs.mjs` generates the pages; `docs/.vitepress/config.mjs`,
+the theme in `docs/.vitepress/theme/` and the images and icons in
+`docs/assets/` (copied to the site root of the version) are maintained by
+hand. VitePress loads the theme from `theme/index.mjs`; below it:
+
+- `components/content/`, `nav/`, `maps/`, `charts/`: registered globally under
+  their file name, so a page (or the nav bar in `config.mjs`) uses them as
+  plain tags without an import.
+- `components/layout/`: placed in the layout's slots by `index.mjs`, and the
+  footer that `config.mjs` swaps in.
+- `lib/`: modules and data the components import (`versions.mjs`,
+  `landCover.mjs`, `home-map.svg`).
+- `styles/`: `palette.css` (brand colors), `vitepress.css` (overrides of
+  VitePress's own elements) and `content.css` (the Markdown blocks of the page
+  templates).
 
 Every version of the site is its own VitePress build, served under
 `/fair-geo-fm/<version>/`, and keeps its own pages, navigation and theme:
@@ -494,7 +505,7 @@ from the former single build by the one-off `freeze-legacy-docs.yml` with
 - `VersionSwitcher.vue` (navbar) and `VersionBanner.vue` (above the `h1` of
   every page that is not the latest release: outdated on an older release,
   preview on main) read `versions.json` from the site root at runtime through
-  `theme/versions.mjs`, so a frozen release still lists, and links to, the
+  `theme/lib/versions.mjs`, so a frozen release still lists, and links to, the
   releases published after it. Both open the same page in the other version,
   or its home page when a `HEAD` request finds no such page there. `index.mjs`
   mounts the banner in VitePress's `doc-before` slot, which the home layout
@@ -528,13 +539,12 @@ from the former single build by the one-off `freeze-legacy-docs.yml` with
   stretches each band to its 2nd–98th percentile and warps the raster to Web
   Mercator with `proj4`. Without previews the map's card is left out.
 - `HomeMap.vue` is the fictional land-cover map behind the home page
-  (`theme/home-map.svg`, drawn by `scripts/build-home-map.py`). Hovering a
+  (`theme/lib/home-map.svg`, drawn by `scripts/build-home-map.py`). Hovering a
   class colors it and names it. `MapBanner.vue` shows a grey strip of the same
   map behind the top of every doc page. Both take the map's colors from
-  `theme/landCover.css`.
-- A component keeps its own styles in its `<style>` block; `custom.css` holds
-  the brand palette, overrides of VitePress's own elements and the styles of
-  the Markdown blocks of the page templates. `config.mjs` adds the `model-page`
+  `theme/lib/landCover.css`.
+- A component keeps its own styles in its `<style>` block; `styles/` holds
+  the rest (see above). `config.mjs` adds the `model-page`
   class to model pages, which widens the content column for the graph viewer.
 - `Card.vue` is a card linking to a page, in a `CardGrid.vue`, on the
   Models, Benchmarks and Tutorials pages:
@@ -1012,7 +1022,7 @@ gh workflow run "publish-release" -f tag=v0.2 -F dry_run=false
   is not the current release shows a notice above its heading: older tags an
   outdated-version banner and branches an unreleased-preview banner. Both link
   to the same page in the current version, or to its home page when the page
-  does not exist there (`docs/.vitepress/theme/VersionBanner.vue`).
+  does not exist there (`docs/.vitepress/theme/components/layout/VersionBanner.vue`).
 - A released tag's model page links to that tag's Zenodo version record and shows
   that version's DOI; a branch page (`main`) has no DOI, so it carries no release
   header at all. The docs build resolves the version records and DOIs from the

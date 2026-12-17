@@ -19,7 +19,7 @@
 //   docs/public/              files served next to the pages, below the
 //                             version's base: model and benchmark files, the
 //                             site mark, images and icons (copied from
-//                             docs/.vitepress/theme/), the openEO ModelBuilder
+//                             docs/assets/), the openEO ModelBuilder
 //                             web component and Font Awesome (docs/public/vendor/)
 //   docs/public/models/<model>/process_graph.json
 //                             main: the staging graphs; a release: its own
@@ -46,6 +46,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -57,7 +58,8 @@ const sourcesDir = join(docsRoot, "src");
 // benchmark files end up next to their pages.
 const publicDir = join(docsRoot, "public");
 const siteRootDir = join(docsRoot, ".vitepress", "site-root");
-const themeDir = join(docsRoot, ".vitepress", "theme");
+// Site visuals and icons, tracked in the repository, copied to docs/public/.
+const assetsDir = join(docsRoot, "assets");
 
 function git(args) {
   return execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" }).trim();
@@ -233,7 +235,7 @@ function modelCards(root) {
       description: escapeHtml(description),
       tags,
       // Structured properties become data attributes on the card for the
-      // catalogue filter (docs/.vitepress/theme/ModelFilter.vue). They are
+      // catalogue filter (docs/.vitepress/theme/components/content/ModelFilter.vue). They are
       // escaped like the display values above because the template writes
       // them into markup too.
       type: text(config.type),
@@ -493,22 +495,13 @@ function writeFontAwesome() {
   );
 }
 
-// Site visuals and icons are tracked with the theme sources. Copy them to the
-// site root so the hero, home-page card and browser chrome can load them.
+// Copy the site visuals and icons (docs/assets/) to the version's root, so the
+// hero, the home page's cards, the pages' figures and the browser chrome can
+// load them.
 function writeThemeAssets() {
   mkdirSync(publicDir, { recursive: true });
-  const files = [
-    "logo.svg",
-    "false-color-fm.svg",
-    "alphaearth-false-color.png",
-    "openeo-graph.png",
-    "jena-artificial-turf.png",
-    "favicon.svg",
-    "favicon.ico",
-    "apple-touch-icon.png",
-    "nfdi4earth-logo.png",
-  ];
-  for (const file of files) cpSync(join(themeDir, file), join(publicDir, file));
+  const files = readdirSync(assetsDir).filter((file) => statSync(join(assetsDir, file)).isFile());
+  for (const file of files) cpSync(join(assetsDir, file), join(publicDir, file));
   console.log(`prepare-docs: wrote ${files.join(", ")}`);
 }
 

@@ -4,28 +4,20 @@ import { enhanceAppWithTabs } from "vitepress-plugin-tabs/client";
 import "@fontsource-variable/open-sans";
 import "@fontsource-variable/open-sans/wght-italic.css";
 import "@fortawesome/fontawesome-free/css/all.min.css";
-import "./custom.css";
-import StacCatalogLink from "./StacCatalogLink.vue";
-import StacNavLink from "./StacNavLink.vue";
-import VersionBanner from "./VersionBanner.vue";
-import PageKicker from "./PageKicker.vue";
-import ZenodoLink from "./ZenodoLink.vue";
-import ZenodoNavLink from "./ZenodoNavLink.vue";
-import ProcessGraph from "./ProcessGraph.vue";
-import ModelFilter from "./ModelFilter.vue";
-import SortableTable from "./SortableTable.vue";
-import BenchmarkScatter from "./BenchmarkScatter.vue";
-import BenchmarkBars from "./BenchmarkBars.vue";
-import BenchmarkMap from "./BenchmarkMap.vue";
-import BenchmarkSites from "./BenchmarkSites.vue";
-import EmbeddingMap from "./EmbeddingMap.vue";
-import CoverageMap from "./CoverageMap.vue";
-import HomeMap from "./HomeMap.vue";
-import MapBanner from "./MapBanner.vue";
-import VersionSwitcher from "./VersionSwitcher.vue";
-import TutorialFigure from "./TutorialFigure.vue";
-import Card from "./Card.vue";
-import CardGrid from "./CardGrid.vue";
+import "./styles/palette.css";
+import "./styles/vitepress.css";
+import "./styles/content.css";
+import HomeMap from "./components/layout/HomeMap.vue";
+import MapBanner from "./components/layout/MapBanner.vue";
+import PageKicker from "./components/layout/PageKicker.vue";
+import VersionBanner from "./components/layout/VersionBanner.vue";
+
+// Components a page or the nav bar (config.mjs) uses as a plain tag, registered
+// globally under their file name. components/layout/ holds the ones placed in
+// the layout's slots below, and the footer that config.mjs swaps in.
+const globalComponents = import.meta.glob("./components/{content,nav,maps,charts}/*.vue", {
+  eager: true,
+});
 
 // Also installs the components for the `::: tabs` blocks enabled in config.mjs,
 // so a page can show e.g. the web-editor and Python variants of one example.
@@ -48,23 +40,9 @@ export default {
       app.config.throwUnhandledErrorInProduction = true;
     }
     app.use(enhanceAppWithTabs);
-    app.component("StacCatalogLink", StacCatalogLink);
-    app.component("StacNavLink", StacNavLink);
-    app.component("ZenodoLink", ZenodoLink);
-    app.component("ZenodoNavLink", ZenodoNavLink);
-    app.component("VersionSwitcher", VersionSwitcher);
-    app.component("ProcessGraph", ProcessGraph);
-    app.component("ModelFilter", ModelFilter);
-    app.component("SortableTable", SortableTable);
-    app.component("BenchmarkScatter", BenchmarkScatter);
-    app.component("BenchmarkBars", BenchmarkBars);
-    app.component("BenchmarkMap", BenchmarkMap);
-    app.component("BenchmarkSites", BenchmarkSites);
-    app.component("EmbeddingMap", EmbeddingMap);
-    app.component("CoverageMap", CoverageMap);
-    app.component("TutorialFigure", TutorialFigure);
-    app.component("Card", Card);
-    app.component("CardGrid", CardGrid);
+    for (const [path, module] of Object.entries(globalComponents)) {
+      app.component(path.split("/").pop().replace(/\.vue$/, ""), module.default);
+    }
     // Toolbar buttons in page templates (e.g. models/index.md.j2).
     app.component("VPButton", VPButton);
     // Every version is a separate build (config.mjs), and this build's router
