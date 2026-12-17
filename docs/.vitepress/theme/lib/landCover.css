@@ -58,7 +58,7 @@
 }
 
 .land-cover.is-meadow .home-map {
-  --lc-meadow: #ceefa9;
+  --lc-meadow: #a7de38;
 }
 
 .land-cover.is-field .home-map {
@@ -66,7 +66,7 @@
 }
 
 .land-cover.is-wood .home-map {
-  --lc-wood: #a5db8d;
+  --lc-wood: #70975f;
 }
 
 .land-cover.is-city .home-map {
@@ -74,7 +74,7 @@
 }
 
 .land-cover.is-rock .home-map {
-  --lc-rock: #ebd2b5;
+  --lc-rock: #69553f;
 }
 
 .land-cover .lc {
