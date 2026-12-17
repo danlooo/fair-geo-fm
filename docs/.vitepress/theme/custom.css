@@ -328,7 +328,7 @@ h2 {
 }
 
 .model-card:hover {
-  border-color: var(--vp-c-brand-1);
+  border-color: var(--vp-c-brand-2);
   box-shadow: var(--vp-shadow-2);
 }
 
@@ -350,7 +350,7 @@ h2 {
 }
 
 .vp-doc .model-card-link:hover .model-card-title {
-  color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-2);
 }
 
 .vp-doc .model-card-description {
