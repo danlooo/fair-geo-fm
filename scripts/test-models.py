@@ -61,7 +61,7 @@ every model in CI (``benchmark.yml``), so one model is enough here.
 
 ``--guide`` (with ``--client``) tests the guide's "Reduce costs" examples
 instead (``guide/optimization.md.j2``): a job that saves TESSERA v1 embeddings
-as GeoTIFF, then a second job that loads them with ``load_result`` and reduces
+as GeoTIFF, then a second job that loads them with ``load_stac`` and reduces
 the bands. The Web editor tab has two process graphs; the second one's
 ``<job id>`` is replaced with the first job's id, as users are told to do. The
 analysis must be a NetCDF result with finite values.
@@ -757,6 +757,10 @@ def run_snippet(
         append_new_job_statistics(connection, before, stats_file, client)
     if completed.stdout:
         print(completed.stdout)
+    # The R client reports a failed request (e.g. a 403 from CDSE's firewall)
+    # as a message and carries on, so show stderr even when the script exits 0.
+    if completed.stderr and completed.returncode == 0:
+        print(completed.stderr)
     if completed.returncode != 0:
         raise RuntimeError(
             f"the {client} example exited with {completed.returncode}:\n"

@@ -925,7 +925,9 @@ process, which the viewer offers as a download.
   exactly the options `benchmark.py` submits (`merge_job_options` in
   `scripts/benchmark_classifier.py`).
 - Synchronous processing does not load `udf-dependency-archives`, so the R tab
-  runs a batch job instead of the model page's `compute_result`.
+  runs a batch job, like the model page's R tab. A batch job also passes CDSE's
+  firewall, which rejects some synchronous requests carrying an inlined UDF
+  (HTTP 403, "rejected due to a violation").
 - `prepare-docs.mjs` derives each model's archive list from its `config.json`
   (`benchmarkDependencyArchives`); `build-benchmark-classifier.py --check`
   fails when that derivation no longer matches a rendered graph.

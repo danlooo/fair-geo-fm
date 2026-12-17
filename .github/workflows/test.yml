@@ -270,7 +270,7 @@ jobs:
 
   # The guide's "Reduce costs" examples (guide/optimization.md.j2): one job
   # saves TESSERA v1 embeddings as GeoTIFF, a second one loads them with
-  # load_result and runs a small analysis. The examples name their model, so
+  # load_stac and runs a small analysis. The examples name their model, so
   # they run once per client, against the staging site like the docs examples.
   guide-clients:
     name: guide example (${{ matrix.client }})

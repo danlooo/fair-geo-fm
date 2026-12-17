@@ -111,9 +111,9 @@ download_results(job, folder = "embeddings")
 Job options apply to the whole job. If the analysis after the embeddings needs
 less memory than the model, or you want to reuse the embeddings in other
 projects over the next days, compute them in a job of their own and run the
-analysis in a second job that loads them with `load_result`. The second job
+analysis in a second job that loads them with `load_stac`. The second job
 does not call the model's process, so the back-end's smaller default job
-options apply. Save the embeddings as GeoTIFF, the format `load_result` reads
+options apply. Save the embeddings as GeoTIFF, the format `load_stac` reads
 on CDSE. CDSE keeps job results for
 [90 days](https://dataspace.copernicus.eu/news/2025-5-6-important-change-retention-period-openeo-job-results),
 so download embeddings you need longer. Each job costs
@@ -163,8 +163,10 @@ Second job, also days later with the job id: the analysis.
 {
   "process_graph": {
     "load1": {
-      "process_id": "load_result",
-      "arguments": { "id": "<job id>" }
+      "process_id": "load_stac",
+      "arguments": {
+        "url": "https://openeo.dataspace.copernicus.eu/openeo/1.2/jobs/<job id>/results"
+      }
     },
     "reduce1": {
       "process_id": "reduce_dimension",
@@ -221,7 +223,7 @@ job.start_and_wait()
 print(f"embeddings job: {job.job_id}")
 
 # Second job, also days later with the printed id: the analysis.
-cube = connection.load_result(job.job_id)
+cube = connection.load_stac_from_job(job.job_id)
 analysis = cube.reduce_dimension(dimension="bands", reducer="mean")
 analysis.execute_batch("analysis.nc", out_format="NETCDF")
 ```
@@ -267,7 +269,11 @@ job <- run_job(embeddings)
 message("embeddings job: ", job$id)
 
 # Second job, also days later with the printed id: the analysis.
-cube <- p$load_result(id = job$id)
+cube <- p$load_stac(url = paste0(
+  "https://openeo.dataspace.copernicus.eu/openeo/1.2/jobs/",
+  job$id,
+  "/results"
+))
 analysis <- p$reduce_dimension(
   data = cube,
   dimension = "bands",
