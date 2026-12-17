@@ -121,6 +121,9 @@ jobs:
           ref: ${{ needs.resolve.outputs.sha }}
 
       - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          # Keep the Python 3.11 interpreter of .venv-export.
+          cache-python: true
 
       - name: Restore exported model archives
         id: cache
@@ -184,6 +187,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
         with:
           enable-cache: true
+          # Keep the runtimes' interpreters of the smoke test.
+          cache-python: true
           cache-dependency-glob: |
             runtimes/*/requirements.txt
             runtimes/*/platform.txt
