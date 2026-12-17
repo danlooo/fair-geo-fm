@@ -36,14 +36,11 @@ No benchmark results to compare yet.
 
 ## Benchmarks
 
-<div class="model-grid">
+<CardGrid>
 {% for benchmark in benchmarks %}
-  <a class="model-card-link" href="./{{ benchmark.id }}/">
-    <div class="model-card">
-      <h3 class="model-card-title">{{ benchmark.name }}</h3>
-      <p class="model-card-description">{{ benchmark.summary }}</p>
-      <p class="model-card-badges"><Badge text="{{ benchmark.type_name }}" type="info" /></p>
-    </div>
-  </a>
+  <Card href="./{{ benchmark.id }}/" title="{{ benchmark.name }}">
+    {{ benchmark.summary }}
+    <template #badges><Badge text="{{ benchmark.type_name }}" type="info" /></template>
+  </Card>
 {% endfor %}
-</div>
+</CardGrid>

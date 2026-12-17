@@ -536,6 +536,11 @@ from the former single build by the one-off `freeze-legacy-docs.yml` with
   the brand palette, overrides of VitePress's own elements and the styles of
   the Markdown blocks of the page templates. `config.mjs` adds the `model-page`
   class to model pages, which widens the content column for the graph viewer.
+- `Card.vue` is a card linking to a page, in a `CardGrid.vue`, on the
+  Models, Benchmarks and Tutorials pages:
+  `<Card href="./<page>/" title="...">description<template #badges><Badge ... /></template></Card>`.
+  Keep `href` relative; other attributes (the `data-*` that
+  `ModelFilter.vue` filters on) land on the card's link.
 - `PageKicker.vue` shows the page's type (Tutorial, Guide, Model,
   Benchmark, Benchmark result) above its h1, so the h1 is only the page's
   name. `config.mjs` sets it by path as the `kicker` frontmatter.

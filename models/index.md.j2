@@ -14,18 +14,15 @@ List of all geospatial foundation models available.
 
 ## Results
 
-<div class="model-grid">
+<CardGrid>
     {% for model in models %}
-        <a class="model-card-link" href="./{{ model.slug }}/" data-model="{{ model.slug }}" data-type="{{ model.type }}" data-architecture="{{ model.architecture }}" data-spatial-resolution="{{ model.spatial_resolution }}" data-temporal-resolution="{{ model.temporal_resolution }}" data-dimensions="{{ model.embedding_size }}" data-multimodal="{{ model.multimodal }}">
-        <div class="model-card">
-        <h3 class="model-card-title">{{ model.name }}</h3>
+        <Card href="./{{ model.slug }}/" title="{{ model.name }}" data-model="{{ model.slug }}" data-type="{{ model.type }}" data-architecture="{{ model.architecture }}" data-spatial-resolution="{{ model.spatial_resolution }}" data-temporal-resolution="{{ model.temporal_resolution }}" data-dimensions="{{ model.embedding_size }}" data-multimodal="{{ model.multimodal }}">
         {% if model.description %}
-            <p class="model-card-description">{{ model.description }}</p>
+            {{ model.description }}
         {% endif %}
         {% if model.tags %}
-            <p class="model-card-badges">{% for tag in model.tags %}<Badge text="{{ tag }}" type="info" /> {% endfor %}</p>
+            <template #badges>{% for tag in model.tags %}<Badge text="{{ tag }}" type="info" /> {% endfor %}</template>
         {% endif %}
-        </div>
-        </a>
+        </Card>
     {% endfor %}
-</div>
+</CardGrid>

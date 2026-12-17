@@ -52,7 +52,7 @@ import { onMounted, ref } from "vue";
 
 const props = defineProps({
   // Cards to filter. Keep in sync with the selector in models/index.md.j2.
-  selector: { type: String, default: ".model-card-link[data-model]" },
+  selector: { type: String, default: ".card[data-model]" },
 });
 
 // data-* attributes are read camelCase from element.dataset.
@@ -141,8 +141,8 @@ function apply() {
       if (!chosen || !chosen.length) return true;
       return chosen.includes(card.dataset[key] || "");
     });
-    // .model-card-link sets display: block, which outranks the UA [hidden]
-    // rule; custom.css restores display: none for [hidden] here.
+    // Card.vue restores display: none for [hidden], which its display
+    // would outrank.
     card.hidden = !visible;
     if (visible) shown += 1;
   }
