@@ -132,27 +132,27 @@ function modelConfig(dir) {
     ) {
       throw new Error("expected a JSON object");
     }
+    if (Array.isArray(config.parameters)) {
+      config.parameters = config.parameters.map((parameter) =>
+        parameter && typeof parameter === "object"
+          ? { ...parameter, default: displayDefault(parameter) }
+          : parameter,
+      );
+    }
     return config;
   } catch (error) {
     throw new Error(`prepare-docs: ${file}: ${error.message}`);
   }
 }
 
-// The model's STAC metadata is optional for the docs build: a directory
-// without stac.json simply gets no STAC links. Its `id` names the generated
-// Item, so the docs link to the same file build-stac.py writes.
-function stacConfig(dir) {
-  const file = join(dir, "stac.json");
-  if (!existsSync(file)) return {};
-  try {
-    const stac = JSON.parse(readFileSync(file, "utf8"));
-    if (stac === null || typeof stac !== "object" || Array.isArray(stac)) {
-      throw new Error("expected a JSON object");
-    }
-    return stac;
-  } catch (error) {
-    throw new Error(`prepare-docs: ${file}: ${error.message}`);
-  }
+// The Markdown in a parameter table's Default column, derived from
+// default_value. Mirrors display_default in scripts/process_graphs.py.
+function displayDefault(parameter) {
+  if (!("default_value" in parameter)) return "\u2014";
+  const value = parameter.default_value;
+  return (Array.isArray(value) ? value : [value])
+    .map((item) => `\`${typeof item === "string" ? item : JSON.stringify(item)}\``)
+    .join(", ");
 }
 
 // Badge tags derived from the model properties, so the catalogue card and the
@@ -624,7 +624,7 @@ function stacBrowserUrl(url) {
   return `${stacBrowserBase}${url.replace(/^https?:\/\//, "")}`;
 }
 
-function modelTemplateValues(version, model, stacItemId = model) {
+function modelTemplateValues(version, model) {
   const isRelease = /^v\d+(?:\.\d+)*$/.test(version);
   const releaseVersion = isRelease ? version : newestTag() || version;
   const release = zenodoReleases.get(releaseVersion);
@@ -645,7 +645,7 @@ function modelTemplateValues(version, model, stacItemId = model) {
     stac_item_url: stacBrowserUrl(
       stacDocumentUrl(
         version,
-        `collections/fair-geo-fm-models/items/${stacItemId}.json`,
+        `collections/fair-geo-fm-models/items/${model}.json`,
       ),
     ),
     release_version: releaseVersion,
@@ -727,12 +727,10 @@ function rName(key) {
   return /^[A-Za-z.][A-Za-z0-9._]*$/.test(key) ? key : `\`${key}\``;
 }
 
-function renderModelTemplate(text, version, model, source, config, stac, benchmarks) {
+function renderModelTemplate(text, version, model, source, config, benchmarks) {
   // config.json is the model's single source of truth; the page reads e.g.
   // config.name, config.description, config.parameters and config.links from
-  // it instead of duplicating them. stac.json names the generated Item so the
-  // page links the same file build-stac.py writes.
-  const itemId = typeof stac?.id === "string" && stac.id ? stac.id : model;
+  // it instead of duplicating them.
   // The usage examples show the required parameters only, filled with the
   // example value from config.json, so the page stays in sync with the
   // parameter table instead of hardcoding a model's arguments.
@@ -755,7 +753,7 @@ function renderModelTemplate(text, version, model, source, config, stac, benchma
       };
     });
   const values = {
-    ...modelTemplateValues(version, model, itemId),
+    ...modelTemplateValues(version, model),
     // ``warning``, ``dimensions_label``, ``multimodal``,
     // ``sar_backscatter_coefficient`` and ``sar_backscatter_elevation_model``
     // are optional in config.json, but the page
@@ -2187,10 +2185,9 @@ function writeTree(root, pages, destination, version) {
           const model = to.split("/")[1];
           const dir = join(root, "models", model);
           const config = modelConfig(dir);
-          const stac = stacConfig(dir);
           const has = (page) => pages.has(page);
           const benchmarks = modelBenchmarks(root, version, has, model);
-          text = renderModelTemplate(text, version, model, from, config, stac, benchmarks);
+          text = renderModelTemplate(text, version, model, from, config, benchmarks);
         }
       }
       writeFileSync(target, text);

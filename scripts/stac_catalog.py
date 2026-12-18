@@ -267,7 +267,7 @@ def _item(
         }
 
     properties: dict[str, Any] = {
-        "title": stac.get("title", config["name"]),
+        "title": config["name"],
         "description": config["description"],
         "datetime": datetime_value or stac.get("datetime"),
         "version": version,
@@ -352,12 +352,15 @@ def _item(
     if doi:
         properties["sci:doi"] = doi
 
-    bbox = stac.get("bbox") or [-180.0, -90.0, 180.0, 90.0]
+    # Identity and extent come from the model directory and config.json;
+    # stac.json must not repeat them (validate_model_config rejects it).
+    bbox = config.get("spatial_extent")
     if not isinstance(bbox, list) or len(bbox) != 4:
         raise SystemExit(
-            f"{stac_path}: bbox must be a 2-D [west, south, east, north] array"
+            f"{process_dir / 'config.json'}: spatial_extent must be a 2-D "
+            "[west, south, east, north] array"
         )
-    item_id = stac.get("id") or model
+    item_id = model
 
     assets: dict[str, Any] = {
         "process_graph": {

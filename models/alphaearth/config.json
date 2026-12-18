@@ -41,7 +41,6 @@
         {
             "name": "spatial_extent",
             "required": true,
-            "default": "—",
             "description": "Area to load embeddings for (WGS84 bounding box).",
             "schema": {
                 "type": "object",
@@ -57,7 +56,6 @@
         {
             "name": "temporal_extent",
             "required": true,
-            "default": "—",
             "description": "Period whose annual embeddings to read. Only the start year is used; 2017 to 2025 are available.",
             "schema": {
                 "type": "array",
@@ -71,7 +69,6 @@
         {
             "name": "projection",
             "required": true,
-            "default": "—",
             "description": "EPSG code of the target UTM zone, e.g. `32632` for UTM 32N. Output pixels are 10 m in this CRS; each pixel is read from the tiles of the UTM zone its longitude falls in, so areas crossing a zone boundary are covered.",
             "schema": {
                 "type": "integer",
@@ -84,7 +81,6 @@
         {
             "name": "index_url",
             "required": false,
-            "default": "`https://data.source.coop/tge-labs/aef/v1/annual/aef_index.gpkg`",
             "default_value": "https://data.source.coop/tge-labs/aef/v1/annual/aef_index.gpkg",
             "description": "HTTPS URL of the GeoPackage index of the AlphaEarth Cloud-Optimized GeoTIFFs. Override it to read from a mirror with the same layout.",
             "schema": {
@@ -95,7 +91,6 @@
         {
             "name": "dummy_collection",
             "required": false,
-            "default": "`COPERNICUS_30`",
             "default_value": "COPERNICUS_30",
             "description": "Collection used only to define the output grid and provide a temporal dimension for the UDF trigger; its pixel values are ignored. Override it when another backend names the static reference collection differently.",
             "schema": {
@@ -106,7 +101,6 @@
         {
             "name": "dummy_band",
             "required": false,
-            "default": "`DEM`",
             "default_value": "DEM",
             "description": "Band of `dummy_collection` used only to define the output grid and trigger the UDF; its values are ignored. Override it when another backend names the band of the static reference collection differently.",
             "schema": {

@@ -30,7 +30,6 @@
         {
             "name": "spatial_extent",
             "required": true,
-            "default": "—",
             "description": "Area to compute embeddings for (WGS84 bounding box).",
             "schema": {
                 "type": "object",
@@ -46,7 +45,6 @@
         {
             "name": "temporal_extent",
             "required": true,
-            "default": "—",
             "description": "Period to compute embeddings for. The window is split into four equal date bins, matching Prithvi's 4-timestep pretraining; empty bins repeat the whole window.",
             "schema": {
                 "type": "array",
@@ -60,7 +58,6 @@
         {
             "name": "projection",
             "required": true,
-            "default": "—",
             "description": "EPSG code of the UTM zone containing the area, e.g. `32632` for UTM 32N. Used as the output CRS; Prithvi's location encoding uses the center of `spatial_extent`.",
             "schema": {
                 "type": "integer",
@@ -73,7 +70,6 @@
         {
             "name": "target_resolution",
             "required": false,
-            "default": "`30`",
             "default_value": 30,
             "description": "Output grid resolution in metres. `30` matches Prithvi's HLS pretraining; `10` is the native CDSE Sentinel-2 grid but is off-distribution and more expensive.",
             "schema": {
@@ -85,7 +81,6 @@
         {
             "name": "s2_collection_id",
             "required": false,
-            "default": "`SENTINEL2_L2A`",
             "default_value": "SENTINEL2_L2A",
             "description": "Sentinel-2 L2A collection id.",
             "schema": {
@@ -96,7 +91,6 @@
         {
             "name": "s2_bands",
             "required": false,
-            "default": "`B02`, `B03`, `B04`, `B8A`, `B11`, `B12`",
             "default_value": [
                 "B02",
                 "B03",
@@ -117,7 +111,6 @@
         {
             "name": "scl_band",
             "required": false,
-            "default": "`SCL`",
             "default_value": "SCL",
             "description": "Scene classification band used for per-pixel cloud masking; loaded separately because it is categorical.",
             "schema": {
@@ -128,7 +121,6 @@
         {
             "name": "max_cloud_cover",
             "required": false,
-            "default": "`50`",
             "default_value": 50,
             "description": "Maximum scene-level cloud cover (percent) for scenes used in the temporal composites.",
             "schema": {

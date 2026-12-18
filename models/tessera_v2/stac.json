@@ -1,6 +1,4 @@
 {
-  "id": "tessera_v2",
-  "title": "TESSERA v2",
   "license": "CC0-1.0",
   "keywords": [
     "embeddings",
@@ -10,7 +8,6 @@
     "ONNX"
   ],
   "datetime": "2026-11-12T00:00:00Z",
-  "bbox": [-180.0, -90.0, 180.0, 90.0],
   "properties": {
     "mlm:architecture": "Transformer",
     "mlm:tasks": ["representation-learning"],

@@ -34,7 +34,6 @@
         {
             "name": "spatial_extent",
             "required": true,
-            "default": "—",
             "description": "Area to compute embeddings for (WGS84 bounding box).",
             "schema": {
                 "type": "object",
@@ -50,7 +49,6 @@
         {
             "name": "temporal_extent",
             "required": true,
-            "default": "—",
             "description": "Period to reduce to one composite before inference, e.g. one calendar year.",
             "schema": {
                 "type": "array",
@@ -64,7 +62,6 @@
         {
             "name": "s2_collection_id",
             "required": false,
-            "default": "`SENTINEL2_L1C`",
             "default_value": "SENTINEL2_L1C",
             "description": "Sentinel-2 L1C collection id.",
             "schema": {
@@ -75,7 +72,6 @@
         {
             "name": "s2_bands",
             "required": false,
-            "default": "`B01`, `B02`, `B03`, `B04`, `B05`, `B06`, `B07`, `B08`, `B8A`, `B09`, `B10`, `B11`, `B12`",
             "default_value": [
                 "B01",
                 "B02",
@@ -103,7 +99,6 @@
         {
             "name": "s1_collection_id",
             "required": false,
-            "default": "`SENTINEL1_GRD`",
             "default_value": "SENTINEL1_GRD",
             "description": "Sentinel-1 GRD collection id.",
             "schema": {
@@ -114,7 +109,6 @@
         {
             "name": "s1_bands",
             "required": false,
-            "default": "`VV`, `VH`",
             "default_value": [
                 "VV",
                 "VH"
@@ -131,7 +125,6 @@
         {
             "name": "dem_collection_id",
             "required": false,
-            "default": "`COPERNICUS_30`",
             "default_value": "COPERNICUS_30",
             "description": "Copernicus DEM collection id.",
             "schema": {
@@ -142,7 +135,6 @@
         {
             "name": "dem_band",
             "required": false,
-            "default": "`DEM`",
             "default_value": "DEM",
             "description": "Digital elevation model band name, in metres.",
             "schema": {
@@ -153,7 +145,6 @@
         {
             "name": "max_cloud_cover",
             "required": false,
-            "default": "`50`",
             "default_value": 50,
             "description": "Maximum scene-level cloud cover (percent) for Sentinel-2 scenes used in the temporal composite.",
             "schema": {

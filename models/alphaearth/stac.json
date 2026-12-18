@@ -1,6 +1,4 @@
 {
-    "id": "alphaearth",
-    "title": "AlphaEarth",
     "license": "CC-BY-4.0",
     "keywords": [
         "embeddings",
@@ -16,12 +14,6 @@
         "GRACE"
     ],
     "datetime": "2026-11-18T00:00:00Z",
-    "bbox": [
-        -180.0,
-        -90.0,
-        180.0,
-        90.0
-    ],
     "properties": {
         "mlm:architecture": "AlphaEarth Foundations",
         "mlm:tasks": [

@@ -1,6 +1,4 @@
 {
-  "id": "olmoearth_v1_3",
-  "title": "OlmoEarth v1.3",
   "license": "other",
   "keywords": [
     "embeddings",
@@ -14,7 +12,6 @@
     "Landsat 8/9"
   ],
   "datetime": "2026-10-22T00:00:00Z",
-  "bbox": [-180.0, -59.5, 180.0, 83.6],
   "properties": {
     "mlm:architecture": "Vision Transformer",
     "mlm:tasks": ["representation-learning"],

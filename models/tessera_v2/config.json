@@ -36,7 +36,6 @@
         {
             "name": "spatial_extent",
             "required": true,
-            "default": "—",
             "description": "Area to compute embeddings for (WGS84 bounding box).",
             "schema": {
                 "type": "object",
@@ -52,7 +51,6 @@
         {
             "name": "temporal_extent",
             "required": true,
-            "default": "—",
             "description": "Period to compute embeddings for, e.g. one calendar year.",
             "schema": {
                 "type": "array",
@@ -66,7 +64,6 @@
         {
             "name": "s2_collection_id",
             "required": false,
-            "default": "`SENTINEL2_L2A`",
             "default_value": "SENTINEL2_L2A",
             "description": "Sentinel-2 L2A collection id.",
             "schema": {
@@ -77,7 +74,6 @@
         {
             "name": "s1_collection_id",
             "required": false,
-            "default": "`SENTINEL1_GRD`",
             "default_value": "SENTINEL1_GRD",
             "description": "Sentinel-1 GRD collection id.",
             "schema": {
@@ -88,7 +84,6 @@
         {
             "name": "s2_bands",
             "required": false,
-            "default": "`B04`, `B02`, `B03`, `B08`, `B8A`, `B05`, `B06`, `B07`, `B11`, `B12`, `SCL`",
             "default_value": [
                 "B04",
                 "B02",
@@ -114,7 +109,6 @@
         {
             "name": "s1_bands",
             "required": false,
-            "default": "`VV`, `VH`",
             "default_value": [
                 "VV",
                 "VH"
@@ -131,7 +125,6 @@
         {
             "name": "embedding_length",
             "required": false,
-            "default": "`128`",
             "default_value": 128,
             "description": "Embedding length: one of the Matryoshka prefixes `16`, `32`, `64` or `128`. Shorter prefixes trade a little accuracy for substantially less storage.",
             "schema": {

@@ -31,7 +31,6 @@
         {
             "name": "spatial_extent",
             "required": true,
-            "default": "—",
             "description": "Area to read embeddings for (WGS84 bounding box).",
             "schema": {
                 "type": "object",
@@ -47,7 +46,6 @@
         {
             "name": "temporal_extent",
             "required": true,
-            "default": "—",
             "description": "Period whose annual embeddings to read. Only the start year is used.",
             "schema": {
                 "type": "array",
@@ -61,7 +59,6 @@
         {
             "name": "projection",
             "required": true,
-            "default": "—",
             "description": "EPSG code of the target UTM zone, e.g. `32632` for UTM 32N. Output pixels are 10 m in this CRS.",
             "schema": {
                 "type": "integer",
@@ -74,7 +71,6 @@
         {
             "name": "dummy_collection",
             "required": false,
-            "default": "`COPERNICUS_30`",
             "default_value": "COPERNICUS_30",
             "description": "Collection used only to define the output grid and provide a temporal dimension for the UDF trigger; its pixel values are ignored. Override it when another backend names the static reference collection differently.",
             "schema": {
@@ -85,7 +81,6 @@
         {
             "name": "dummy_band",
             "required": false,
-            "default": "`DEM`",
             "default_value": "DEM",
             "description": "Band of `dummy_collection` used only to define the output grid and trigger the UDF; its values are ignored. Override it when another backend names the band of the static reference collection differently.",
             "schema": {

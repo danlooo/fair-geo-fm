@@ -1,6 +1,4 @@
 {
-  "id": "tessera_v1",
-  "title": "TESSERA v1",
   "license": "MIT",
   "keywords": [
     "embeddings",
@@ -10,7 +8,6 @@
     "precomputed"
   ],
   "datetime": "2025-06-25T00:00:00Z",
-  "bbox": [-180.0, -90.0, 180.0, 90.0],
   "properties": {
     "mlm:architecture": "Transformer",
     "mlm:tasks": ["representation-learning"],

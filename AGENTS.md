@@ -195,7 +195,11 @@ The build rejects most of these, so a violation fails CI rather than shipping:
 - Zenodo metadata and the concept DOI live only in the root `CITATION.cff`;
   never put them in a script or workflow. `README.md` and
   `guide/background.md` repeat the DOI, checked by `build-citation.py --check`.
-- Process ids must match `^\w+$`, are model-first and end in `_embeddings`.
+- Process ids must match `^\w+$`, are model-first and end in `_embeddings`;
+  templates write `"id": "{{ model }}_embeddings"`.
+- Derived fields are never written by hand: `stac.json` has no `id`, `title`
+  or `bbox` (directory name, `config.json` `name` and `spatial_extent`), and
+  `config.json` parameters have no `default` (derived from `default_value`).
 - `config.json` has no `tags` key (badges are derived) and every declared
   parameter must be referenced from a process node via `from_parameter`.
 - `spatial_extent` / `temporal_extent` examples must match `SHARED_EXAMPLES` in

@@ -1,6 +1,4 @@
 {
-    "id": "prithvi_eo_v2",
-    "title": "Prithvi-EO-2.0",
     "license": "Apache-2.0",
     "keywords": [
         "embeddings",
@@ -10,7 +8,6 @@
         "Prithvi"
     ],
     "datetime": "2024-12-03T00:00:00Z",
-    "bbox": [-180.0, -90.0, 180.0, 90.0],
     "properties": {
         "mlm:architecture": "Vision Transformer",
         "mlm:tasks": ["representation-learning"],

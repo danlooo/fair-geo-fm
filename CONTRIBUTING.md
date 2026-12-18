@@ -27,7 +27,9 @@ by external standards keep their published spelling even when that differs
   in the `type` of its `config.json` (`"frozen embeddings"` or `"weights"`).
 - One embedding per process graph: do not pack several models into one UDP.
 - Use openEO-friendly file names with underscores. Process ids must match
-  `^\w+$`, so no hyphens or dots.
+  `^\w+$`, so no hyphens or dots. The id is the directory name plus
+  `_embeddings`: templates write `"id": "{{ model }}_embeddings"`, and the
+  build rejects anything else.
 - Inside a version directory, use role names rather than repeating the id:
   - `process_graph.json.j2` — the Jinja2 template, maintained by hand; source of
     truth for the graph structure and its published URLs
@@ -84,7 +86,9 @@ by external standards keep their published spelling even when that differs
     both templates receive it as `config`, and
     the docs build renders the model cards and page sections from it. Each
     parameter also carries an openEO `schema`; required parameters carry an
-    `example` value (plain JSON), optional ones a `default_value`. The usage
+    `example` value (plain JSON), optional ones a `default_value`. The
+    Default column of the parameter table is derived from `default_value`
+    (`—` without one); do not write a `default` key, the build rejects it. The usage
     examples render one argument per required parameter, formatting that
     value as a JSON, Python and R literal, and ignore optional parameters.
     The `spatial_extent` and `temporal_extent` examples must match
@@ -257,7 +261,9 @@ Every model directory with a `process_graph.json.j2` also needs a `stac.json`.
 scientific and version extensions) inside the `fair-geo-fm-models` Collection;
 `stac.json` supplies what cannot be derived:
 
-- `id`, `title`, `datetime`, `bbox`, `keywords` — Item identity and extent
+- `datetime`, `keywords` — the Item's id (the directory name), title
+  (`config.json` `name`) and bbox (`config.json` `spatial_extent`) are
+  derived; the build rejects them here
 - `properties` — MLM fields: `mlm:architecture`, `mlm:tasks`, `mlm:framework`,
   `mlm:framework_version`, `mlm:input`, `mlm:output`
 - `processing` — `lineage` and `software` for the processing extension

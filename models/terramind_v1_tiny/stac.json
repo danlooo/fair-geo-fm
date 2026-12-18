@@ -1,6 +1,4 @@
 {
-  "id": "terramind_v1_tiny",
-  "title": "TerraMind 1.0 Tiny",
   "license": "Apache-2.0",
   "keywords": [
     "embeddings",
@@ -12,7 +10,6 @@
     "ONNX"
   ],
   "datetime": "2026-11-24T00:00:00Z",
-  "bbox": [-180.0, -90.0, 180.0, 90.0],
   "properties": {
     "mlm:architecture": "Vision Transformer",
     "mlm:tasks": ["representation-learning"],

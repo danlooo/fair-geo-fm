@@ -160,7 +160,46 @@ def model_config(process_dir: Path) -> dict:
         raise SystemExit(f"{config_file}: invalid JSON: {error}") from error
     if not isinstance(config, dict):
         raise SystemExit(f"{config_file}: expected a JSON object")
+    if isinstance(config.get("parameters"), list):
+        config["parameters"] = [
+            with_display_default(parameter) if isinstance(parameter, dict) else parameter
+            for parameter in config["parameters"]
+        ]
     return config
+
+
+def display_default(parameter: dict) -> str:
+    """The Markdown shown in a parameter table's Default column.
+
+    Derived from ``default_value``: ``—`` without one, each list item in
+    backticks, otherwise the value in backticks. Mirrors ``displayDefault``
+    in ``scripts/prepare-docs.mjs``.
+    """
+    if "default_value" not in parameter:
+        return "\u2014"
+    value = parameter["default_value"]
+    items = value if isinstance(value, list) else [value]
+    return ", ".join(
+        f"`{item}`" if isinstance(item, str) else f"`{json.dumps(item)}`"
+        for item in items
+    )
+
+
+def with_display_default(parameter: dict) -> dict:
+    """``parameter`` with its derived ``default`` after ``required``.
+
+    The key sits where config.json used to spell it out by hand, so the
+    ``model`` entry the graph embeds keeps its layout.
+    """
+    result = {}
+    for key, value in parameter.items():
+        if key == "default":
+            continue
+        result[key] = value
+        if key == "required":
+            result["default"] = display_default(parameter)
+    result.setdefault("default", display_default(parameter))
+    return result
 
 
 def model_tags(config: dict, *, include_multimodal: bool = True) -> list[str]:
@@ -290,6 +329,18 @@ def documented_parameters(config: dict) -> list[dict]:
         entry["schema"] = schema
         parameters.append(entry)
     return parameters
+
+
+def validate_process_id(process_dir: Path, graph: dict) -> list[str]:
+    """The graph's id must be ``<model>_embeddings``; templates write it as
+    ``{{ model }}_embeddings`` rather than spelling it out."""
+    expected = f"{process_dir.name}_embeddings"
+    if graph.get("id") != expected:
+        return [
+            f"{process_dir / 'process_graph.json.j2'}: id must be {expected!r} "
+            '(write "{{ model }}_embeddings")'
+        ]
+    return []
 
 
 def validate_parameter_usage(graph: dict) -> list[str]:
@@ -426,6 +477,18 @@ def validate_model_config(process_dir: Path) -> list[str]:
         problems.append(
             f"{config_file}: 'warning' must be a non-empty string when set"
         )
+    raw = json.loads(config_file.read_text(encoding="utf-8"))
+    for index, parameter in enumerate(raw.get("parameters") or []):
+        if isinstance(parameter, dict) and "default" in parameter:
+            problems.append(
+                f"{config_file}: parameters[{index}].default is derived from "
+                "default_value; remove it"
+            )
+    if not re.fullmatch(r"\w+", process_dir.name):
+        problems.append(
+            f"{process_dir}: the directory name is the model id and must "
+            "match ^\\w+$ (it names the process <model>_embeddings)"
+        )
     if "tags" in config:
         problems.append(
             f"{config_file}: 'tags' is generated from the model properties; "
@@ -509,6 +572,15 @@ def validate_model_config(process_dir: Path) -> list[str]:
             stac = json.loads(stac_file.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             stac = {}
+        for key, source in (
+            ("id", "the directory name"),
+            ("title", "config.json name"),
+            ("bbox", "config.json spatial_extent"),
+        ):
+            if key in stac:
+                problems.append(
+                    f"{stac_file}: '{key}' is derived from {source}; remove it"
+                )
         expected = (stac.get("properties") or {}).get("mlm:architecture")
         if expected is not None and expected != architecture:
             problems.append(
@@ -903,24 +975,6 @@ def stac_document_url(base_url: str, path: str) -> str:
     return f"{base_url}/stac/{path}"
 
 
-def stac_item_id(process_dir: Path) -> str:
-    """The STAC Item id for a model directory.
-
-    ``stac.json`` names the generated Item; without it, the directory name is
-    the fallback. Kept in sync with ``prepare-docs.mjs``, which reads the same
-    field for the documentation links.
-    """
-    stac_file = process_dir / "stac.json"
-    if not stac_file.is_file():
-        return process_dir.name
-    try:
-        stac = json.loads(stac_file.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        raise SystemExit(f"{stac_file}: invalid JSON: {error}") from None
-    item_id = stac.get("id") if isinstance(stac, dict) else None
-    return item_id if isinstance(item_id, str) and item_id else process_dir.name
-
-
 def render_readme(
     process_dir: Path,
     base_url: str,
@@ -947,7 +1001,7 @@ def render_readme(
     defaults to the branch (preview) rendering.
     The page also links the generated STAC catalog and collection (raw JSON)
     and the Item through the external STAC browser; all live under
-    ``base_url``/stac, and the Item id comes from ``stac.json``.
+    ``base_url``/stac, and the Item id is the model id.
     Returns ``(text, readme_url)``. Unknown template variables are an error.
     """
     process_dir = process_dir.resolve()
@@ -962,7 +1016,6 @@ def render_readme(
     # The STAC tree lives next to the model files in the same publication
     # target, so the page's STAC links follow the process-graph base URL.
     stac_base = f"{base_url.rstrip('/')}/stac"
-    item_id = stac_item_id(process_dir)
     environment = template_env(
         # Match scripts/prepare-docs.mjs, which renders the same template and
         # drops the lines that hold a block tag. Without this, a conditional
@@ -1029,7 +1082,7 @@ def render_readme(
         stac_item_url=stac_browser_url(
             stac_document_url(
                 base_url,
-                f"collections/fair-geo-fm-models/items/{item_id}.json",
+                f"collections/fair-geo-fm-models/items/{model}.json",
             )
         ),
         # Only a release has a DOI; a preview build gets no release header.
