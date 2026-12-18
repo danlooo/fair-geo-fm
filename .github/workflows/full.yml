@@ -38,6 +38,16 @@ name: full
 #   - schedule (weekly): the coverage maps only, because the products' tile
 #     indexes change without a release of this repository.
 #
+# Unchanged items are skipped: every model example, client example, benchmark
+# source, preview and tutorial has a fingerprint of the files its CDSE job
+# reads, computed per model by .github/actions/ci-inputs (changing one model
+# reruns only that model). A fingerprint counts as passed when it is recorded
+# with the published output on the orphan branch (benchmark, previews,
+# tutorials) or, for the examples, as an Actions cache entry of the default
+# branch. Only runs of the default branch record passes, since the examples
+# and archives of the other refs come from the staging site. A release runs
+# everything; `force` does too.
+#
 # Zenodo: the record's metadata (title, description, creators, license,
 # keywords, concept DOI) is CITATION.cff at the repository root. The record
 # layout (process graphs, UDFs, READMEs, CITATION files, runtime and model
@@ -104,6 +114,11 @@ on:
         required: false
         type: string
         default: ""
+      force:
+        description: "Run every example, benchmark source, preview and tutorial, also unchanged ones"
+        required: false
+        type: boolean
+        default: false
       publish:
         description: "Commit results to the orphan branches and rebuild the site (auto = default branch and tags, not with a Zenodo dry run)"
         required: false
@@ -138,6 +153,8 @@ jobs:
       ref: ${{ steps.plan.outputs.ref }}
       default_branch: ${{ steps.plan.outputs.default_branch }}
       publish: ${{ steps.plan.outputs.publish }}
+      force: ${{ steps.plan.outputs.force }}
+      record: ${{ steps.plan.outputs.record }}
       zenodo: ${{ steps.plan.outputs.zenodo }}
       test: ${{ steps.plan.outputs.test }}
       tutorials: ${{ steps.plan.outputs.tutorials }}
@@ -152,6 +169,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.event.release.tag_name || inputs.ref || github.ref_name }}
           PUBLISH: ${{ inputs.publish }}
+          FORCE: ${{ inputs.force }}
           ZENODO: ${{ inputs.zenodo }}
           TEST: ${{ inputs.test }}
           TUTORIALS: ${{ inputs.tutorials }}
@@ -172,12 +190,14 @@ jobs:
             release)
               for suite in "${suites[@]}"; do run[$suite]=true; done
               publish=true
+              force=true
               zenodo=publish
               ;;
             schedule)
               for suite in "${suites[@]}"; do run[$suite]=false; done
               run[coverage]=true
               publish=true
+              force=false
               zenodo=none
               ;;
             workflow_dispatch)
@@ -186,6 +206,7 @@ jobs:
                 run[$suite]="${!var}"
               done
               zenodo="$ZENODO"
+              force="$FORCE"
               case "$PUBLISH" in
                 always) publish=true ;;
                 never) publish=false ;;
@@ -209,10 +230,20 @@ jobs:
               exit 1
               ;;
           esac
+          # Passes are recorded only by runs that test the default branch
+          # from the default branch: the examples and the runtime and model
+          # archives come from its staging site, and the Actions cache
+          # entries of other refs are not read.
+          record=false
+          if [ "$REF" = "$default_branch" ] && [ "$GITHUB_REF" = "refs/heads/$default_branch" ]; then
+            record=true
+          fi
           {
             echo "ref=$REF"
             echo "default_branch=$default_branch"
             echo "publish=$publish"
+            echo "force=$force"
+            echo "record=$record"
             echo "zenodo=$zenodo"
             for suite in "${suites[@]}"; do echo "$suite=${run[$suite]}"; done
           } | tee -a "$GITHUB_OUTPUT"
@@ -223,7 +254,7 @@ jobs:
             echo "| --- | --- |"
             for suite in "${suites[@]}"; do echo "| $suite | ${run[$suite]} |"; done
             echo
-            echo "Publish results: $publish. Zenodo: $zenodo."
+            echo "Publish results: $publish. Run unchanged items: $force. Record passes: $record. Zenodo: $zenodo."
           } >> "$GITHUB_STEP_SUMMARY"
 
   test:
@@ -232,10 +263,16 @@ jobs:
     # tutorials and the Zenodo upload.
     needs: plan
     if: needs.plan.outputs.test == 'true'
+    permissions:
+      contents: read
+      # List the Actions caches that record passed examples.
+      actions: read
     uses: ./.github/workflows/_test.yml
     with:
       ref: ${{ needs.plan.outputs.ref }}
       models: ${{ inputs.models || '' }}
+      force: ${{ needs.plan.outputs.force == 'true' }}
+      record: ${{ needs.plan.outputs.record == 'true' }}
     secrets:
       OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
       OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
@@ -254,6 +291,8 @@ jobs:
     with:
       ref: ${{ needs.plan.outputs.ref }}
       publish: ${{ needs.plan.outputs.publish == 'true' }}
+      force: ${{ needs.plan.outputs.force == 'true' }}
+      record: ${{ needs.plan.outputs.record == 'true' }}
     secrets:
       OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
       OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
@@ -272,6 +311,8 @@ jobs:
       ref: ${{ needs.plan.outputs.ref }}
       models: ${{ inputs.models || '' }}
       benchmarks: ${{ inputs.benchmarks || '' }}
+      force: ${{ needs.plan.outputs.force == 'true' }}
+      record: ${{ needs.plan.outputs.record == 'true' }}
       publish: >-
         ${{ needs.plan.outputs.publish == 'true'
         && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
@@ -292,6 +333,8 @@ jobs:
     with:
       ref: ${{ needs.plan.outputs.ref }}
       models: ${{ inputs.models || '' }}
+      force: ${{ needs.plan.outputs.force == 'true' }}
+      record: ${{ needs.plan.outputs.record == 'true' }}
       publish: >-
         ${{ needs.plan.outputs.publish == 'true'
         && (needs.test.result == 'success' || needs.test.result == 'skipped') }}

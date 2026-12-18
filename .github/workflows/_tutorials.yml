@@ -18,6 +18,11 @@ name: tutorials
 # A failed tutorial keeps its previous figures on the branch; the figures of
 # the tutorials that passed are still published.
 #
+# Unchanged tutorials are skipped (see full.yml): a tutorial's fingerprint
+# (.github/actions/ci-inputs: its directory and the models and benchmarks it
+# names) is published as tutorials/<id>/inputs next to its figures, and a
+# tutorial whose published fingerprint is current does not run.
+#
 # Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
 # repository secrets also used by _test.yml.
 on:
@@ -33,6 +38,16 @@ on:
         required: false
         type: boolean
         default: true
+      force:
+        description: "Run every tutorial, also unchanged ones"
+        required: false
+        type: boolean
+        default: false
+      record:
+        description: "Publish the tutorials' fingerprints with their figures (runs of the default branch only)"
+        required: false
+        type: boolean
+        default: false
     outputs:
       changed:
         description: "Whether the tutorial-figures branch changed"
@@ -53,11 +68,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      ids: ${{ steps.tutorials.outputs.ids }}
+      run: ${{ steps.plan.outputs.run }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
+
+      # The action comes from the commit this workflow runs from, not from
+      # the checked-out ref: an older tag predates it.
+      - name: Check out the CI actions
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: .github/actions
 
       - name: Find tutorial directories
         id: tutorials
@@ -81,9 +105,19 @@ jobs:
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
           echo "tutorials: $ids"
 
+      - name: Skip unchanged tutorials
+        id: plan
+        uses: ./.ci/.github/actions/ci-inputs
+        with:
+          suite: tutorials
+          items: ${{ steps.tutorials.outputs.ids }}
+          force: ${{ inputs.force }}
+          branch: tutorial-figures
+
   tutorial:
     name: tutorial ${{ matrix.id }}
     needs: discover
+    if: needs.discover.outputs.run != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -93,7 +127,8 @@ jobs:
       # and with the benchmark module, which runs at the same time.
       max-parallel: 1
       matrix:
-        id: ${{ fromJSON(needs.discover.outputs.ids) }}
+        # {id, key}: the tutorials whose inputs changed.
+        include: ${{ fromJSON(needs.discover.outputs.run) }}
     # Never run the same tutorial twice at once.
     concurrency:
       group: tutorial-${{ matrix.id }}
@@ -113,6 +148,12 @@ jobs:
           TUTORIAL: ${{ matrix.id }}
         run: uv run scripts/test-tutorials.py --tutorial "$TUTORIAL" --output-dir tutorials-output
 
+      - name: Record the tutorial's inputs
+        if: inputs.record
+        run: |
+          mkdir -p "tutorials-output/${{ matrix.id }}"
+          echo "${{ matrix.key }}" > "tutorials-output/${{ matrix.id }}/inputs"
+
       # A failed tutorial keeps no figures (test-tutorials.py), so only the
       # figures of a passed tutorial are uploaded and published.
       - name: Upload figures
@@ -120,7 +161,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tutorial-figures-${{ matrix.id }}
-          path: tutorials-output/*/*.png
+          path: |
+            tutorials-output/*/*.png
+            tutorials-output/*/inputs
           if-no-files-found: ignore
           retention-days: 30
 
@@ -185,6 +228,9 @@ jobs:
               rm -rf "$worktree/tutorials/$tutorial"
               mkdir -p "$worktree/tutorials/$tutorial"
               cp "$folder"*.png "$worktree/tutorials/$tutorial/"
+              # The fingerprint of a passed tutorial (record), so the next
+              # run skips it while its inputs are unchanged.
+              [ -f "${folder}inputs" ] && cp "${folder}inputs" "$worktree/tutorials/$tutorial/"
               tutorials+=("$tutorial")
             done
             message="Update tutorial figures ${tutorials[*]} ($REF)"

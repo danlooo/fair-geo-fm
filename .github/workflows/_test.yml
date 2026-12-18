@@ -9,6 +9,11 @@ name: test
 # run is never uploaded. Start full.yml by hand to test a branch or tag
 # without releasing it.
 #
+# Unchanged examples are skipped (see full.yml): `discover` drops every model
+# and client example whose fingerprint (.github/actions/ci-inputs) is an Actions
+# cache entry of the default branch, and a passing example records its
+# fingerprint as one when `record` is set.
+#
 # Authentication uses OIDC client credentials (the only non-interactive option
 # on CDSE). The OPENEO_AUTH_CLIENT_ID and OPENEO_AUTH_CLIENT_SECRET repository
 # secrets belong to a CDSE service account or Sentinel Hub OAuth client;
@@ -27,6 +32,16 @@ on:
         required: false
         type: string
         default: ""
+      force:
+        description: "Run every example, also those whose inputs already passed"
+        required: false
+        type: boolean
+        default: false
+      record:
+        description: "Record passed examples as Actions cache entries (runs of the default branch only)"
+        required: false
+        type: boolean
+        default: false
     secrets:
       OPENEO_AUTH_CLIENT_ID:
         required: true
@@ -35,6 +50,8 @@ on:
 
 permissions:
   contents: read
+  # List the Actions caches that record passed examples.
+  actions: read
 
 concurrency:
   group: test-${{ inputs.ref || github.ref }}
@@ -47,10 +64,21 @@ jobs:
     timeout-minutes: 5
     outputs:
       models: ${{ steps.models.outputs.models }}
+      examples: ${{ steps.examples.outputs.run }}
+      clients: ${{ steps.clients.outputs.run }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
+
+      # The action comes from the commit this workflow runs from, not from
+      # the checked-out ref: an older tag predates it.
+      - name: Check out the CI actions
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: .github/actions
 
       - name: Find model directories
         id: models
@@ -83,11 +111,28 @@ jobs:
           print(f"models={json.dumps(selected if names else known)}")
           PY
 
+      - name: Skip unchanged model examples
+        id: examples
+        uses: ./.ci/.github/actions/ci-inputs
+        with:
+          suite: examples
+          items: ${{ steps.models.outputs.models }}
+          force: ${{ inputs.force }}
+          cache: "true"
+
+      - name: Skip unchanged client examples
+        id: clients
+        uses: ./.ci/.github/actions/ci-inputs
+        with:
+          suite: clients
+          force: ${{ inputs.force }}
+          cache: "true"
+
   # One job per model example.
   examples:
     name: ${{ matrix.model }}
     needs: discover
-    if: needs.discover.outputs.models != '[]'
+    if: needs.discover.outputs.examples != '[]'
     runs-on: ubuntu-latest
     # One model per job so a slow model does not use up another model's time
     # and a failure in one model does not hide the results of the others.
@@ -99,7 +144,8 @@ jobs:
       # rate-limited (429).
       max-parallel: 3
       matrix:
-        model: ${{ fromJSON(needs.discover.outputs.models) }}
+        # {model, key}: the models whose inputs have not passed yet.
+        include: ${{ fromJSON(needs.discover.outputs.examples) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -119,6 +165,16 @@ jobs:
           --version "${{ inputs.ref || github.ref_name }}"
           --timeout-minutes 150
           --stats-file job-statistics.csv
+
+      - name: Record the pass
+        if: inputs.record
+        run: mkdir -p .ci-pass && echo "${{ matrix.key }}" > .ci-pass/key
+      - name: Save the pass
+        if: inputs.record
+        uses: actions/cache/save@v6
+        with:
+          path: .ci-pass
+          key: ${{ matrix.key }}
 
       # Keep one CSV per matrix job and merge them in the statistics job. No
       # retention-days here: the artifact lives as long as the repository
@@ -158,23 +214,18 @@ jobs:
   clients:
     name: ${{ matrix.suite }} example (${{ matrix.client }})
     needs: discover
+    if: needs.discover.outputs.clients != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        suite: [docs, benchmark, guide]
-        client: [web, python, r]
-        include:
-          - suite: docs
-            args: --model alphaearth
-          - suite: benchmark
-            args: >-
-              --model tessera_v1 --benchmark
-              --benchmark-id treesatai_de --benchmark-id forest_volume_fi
-          - suite: guide
-            args: --guide
+        # {suite, client, args, key}: every suite (docs, benchmark, guide)
+        # for every client (web, python, r) whose inputs have not passed yet,
+        # with its test-models.py arguments, defined in CLIENTS of
+        # .github/actions/ci-inputs/ci_inputs.py.
+        include: ${{ fromJSON(needs.discover.outputs.clients) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -227,6 +278,16 @@ jobs:
           --version "${{ inputs.ref || github.ref_name }}"
           --timeout-minutes 150
           --stats-file job-statistics.csv
+
+      - name: Record the pass
+        if: inputs.record
+        run: mkdir -p .ci-pass && echo "${{ matrix.key }}" > .ci-pass/key
+      - name: Save the pass
+        if: inputs.record
+        uses: actions/cache/save@v6
+        with:
+          path: .ci-pass
+          key: ${{ matrix.key }}
 
       - name: Upload job statistics
         if: always()

@@ -911,6 +911,10 @@ results and shrink `spatial_extent` if a run costs more.
   Rerun it after changing the area, filters or thresholds in `config.json`.
 - The workflow commits `results/<run-id>.json` to the orphan
   `benchmark-results` branch, and `full` then redeploys the site.
+  On the default branch, `full` skips a benchmark whose newest result was
+  computed from the same inputs (`run.inputs`, one fingerprint per source);
+  otherwise only its changed sources get a new CDSE job and every source is
+  rescored. Start `full` with `force` to rerun everything.
   `prepare-docs.mjs` renders those runs into the benchmark pages:
   - `/benchmarks/` (`benchmarks/index.md.j2`): what the benchmarks measure,
     the run they come from, described once (`benchmarks/run.md.j2`, since all

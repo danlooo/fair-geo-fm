@@ -1,0 +1,83 @@
+name: Plan the unchanged items of a suite
+description: >-
+  Fingerprint what each item of a full.yml suite reads (ci_inputs.py) and keep
+  only the items whose fingerprint has not passed yet: per model, so changing
+  one model reruns only that model. Run from the root of the checked-out ref.
+
+inputs:
+  suite:
+    description: examples, clients, benchmark, previews or tutorials.
+    required: true
+  items:
+    description: JSON list of the selected ids (models, benchmarks, tutorials); unused for clients.
+    default: ""
+  force:
+    description: "`true` to run every item."
+    default: "false"
+  branch:
+    description: The suite's orphan branch, holding the fingerprints of published outputs.
+    default: ""
+  cache:
+    description: "`true` when passes are recorded as Actions cache entries of the default branch (examples, clients)."
+    default: "false"
+  token:
+    description: "Token that may list the repository's Actions caches (`actions: read`)."
+    default: ${{ github.token }}
+
+outputs:
+  run:
+    description: JSON list of the items to run, each with its fingerprint.
+    value: ${{ steps.plan.outputs.run }}
+  skipped:
+    description: Number of selected items skipped as unchanged.
+    value: ${{ steps.plan.outputs.skipped }}
+
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        SUITE: ${{ inputs.suite }}
+        ITEMS: ${{ inputs.items }}
+        FORCE: ${{ inputs.force }}
+        BRANCH: ${{ inputs.branch }}
+        CACHE: ${{ inputs.cache }}
+        GH_TOKEN: ${{ inputs.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+      run: |
+        set -euo pipefail
+        args=(plan "$SUITE")
+        [ -n "$ITEMS" ] && args+=(--items "$ITEMS")
+        if [ "$FORCE" = true ]; then
+          args+=(--force)
+        else
+          # Without the branch or the cache list nothing counts as passed:
+          # every item runs.
+          if [ -n "$BRANCH" ] \
+            && git fetch --quiet --depth=1 origin "+refs/heads/$BRANCH:refs/ci-inputs/$BRANCH"; then
+            args+=(--published "refs/ci-inputs/$BRANCH")
+          fi
+          if [ "$CACHE" = true ]; then
+            keys="$RUNNER_TEMP/ci-inputs-cache-keys"
+            if gh cache list --repo "$GITHUB_REPOSITORY" --ref "refs/heads/$DEFAULT_BRANCH" \
+                --key ci- --limit 1000 --json key --jq '.[].key' > "$keys"; then
+              args+=(--cache-keys "$keys")
+            else
+              echo "::warning::cannot list the Actions caches; running every item"
+            fi
+          fi
+        fi
+        plan="$(python3 -I "$GITHUB_ACTION_PATH/ci_inputs.py" "${args[@]}")"
+        PLAN="$plan" python3 - <<'PY' >> "$GITHUB_OUTPUT"
+        import json, os
+        plan = json.loads(os.environ["PLAN"])
+        print(f"run={json.dumps(plan['run'], separators=(',', ':'))}")
+        print(f"skipped={plan['total'] - len(plan['run'])}")
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            print(f"### {os.environ['SUITE']}: {len(plan['run'])} to run, "
+                  f"{plan['total'] - len(plan['run'])} unchanged\n", file=summary)
+            for item in plan["run"]:
+                name = item.get("model") or item.get("id") or f"{item['suite']} ({item['client']})"
+                print(f"- {name}", file=summary)
+        PY

@@ -19,6 +19,10 @@ name: previews
 # ref. A failed model keeps its previous preview on the branch; the previews
 # that were rendered are still published.
 #
+# Unchanged previews are skipped (see full.yml): each model's fingerprint
+# (.github/actions/ci-inputs) is published as `inputs` in previews/<model>.json,
+# and a model whose published fingerprint is current is not rendered.
+#
 # Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
 # repository secrets also used by _test.yml.
 on:
@@ -39,6 +43,16 @@ on:
         required: false
         type: boolean
         default: true
+      force:
+        description: "Render every selected model, also unchanged ones"
+        required: false
+        type: boolean
+        default: false
+      record:
+        description: "Publish the models' fingerprints with their previews (runs of the default branch only)"
+        required: false
+        type: boolean
+        default: false
     outputs:
       changed:
         description: "Whether the embedding-previews branch changed"
@@ -59,21 +73,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  previews:
+  discover:
+    name: select models
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 5
     outputs:
-      changed: ${{ steps.commit.outputs.changed }}
+      # Space-separated: the models to render, and every model of the ref.
+      selected: ${{ steps.selected.outputs.selected }}
+      all: ${{ steps.models.outputs.all }}
+      # JSON: {model: fingerprint} of the models to render.
+      keys: ${{ steps.selected.outputs.keys }}
     env:
-      REF: ${{ inputs.ref || github.ref_name }}
       MODELS: ${{ inputs.models }}
-      BRANCH: embedding-previews
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
 
-      - uses: astral-sh/setup-uv@v10.3.3
+      # The action comes from the commit this workflow runs from, not from
+      # the checked-out ref: an older tag predates it.
+      - name: Check out the CI actions
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: .github/actions
 
       - name: Select models
         id: models
@@ -82,33 +106,87 @@ jobs:
           # Every model with a graph template, or those named in the `models`
           # input (an unknown name fails here rather than rendering nothing).
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import glob, os, sys
+          import glob, json, os, sys
           known = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob("models/*/process_graph.json.j2"))
           known.append("s2_baseline")  # the Sentinel-2 true-color baseline
           selected = [s.strip() for s in os.environ["MODELS"].split(",") if s.strip()]
           unknown = sorted(set(selected) - set(known))
           if unknown:
               sys.exit(f"unknown models {unknown}; known: {known}")
-          print(f"selected={' '.join(selected or known)}")
+          print(f"selected={json.dumps(selected or known)}")
           print(f"all={' '.join(known)}")
           PY
+
+      - name: Skip unchanged previews
+        id: plan
+        uses: ./.ci/.github/actions/ci-inputs
+        with:
+          suite: previews
+          items: ${{ steps.models.outputs.selected }}
+          force: ${{ inputs.force }}
+          branch: embedding-previews
+
+      - name: List the models to render
+        id: selected
+        env:
+          RUN: ${{ steps.plan.outputs.run }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          run = json.loads(os.environ["RUN"])
+          print(f"selected={' '.join(item['model'] for item in run)}")
+          print(f"keys={json.dumps({item['model']: item['key'] for item in run})}")
+          PY
+
+  previews:
+    needs: discover
+    if: needs.discover.outputs.selected != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    env:
+      REF: ${{ inputs.ref || github.ref_name }}
+      BRANCH: embedding-previews
+      SELECTED: ${{ needs.discover.outputs.selected }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: astral-sh/setup-uv@v10.3.3
 
       - name: Render the previews
         env:
           OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
           OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
           OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
-          SELECTED: ${{ steps.models.outputs.selected }}
         run: |
           set -euo pipefail
           args=(--version "$REF")
           for model in $SELECTED; do args+=(--model "$model"); done
           uv run scripts/render-previews.py --output-dir previews-output "${args[@]}"
 
-      - name: Check every selected model has a preview
-        if: always() && steps.models.outcome == 'success'
+      # The fingerprint each preview was rendered from: the next run skips a
+      # model while it is unchanged.
+      - name: Record the models' inputs
+        if: always() && inputs.record
         env:
-          SELECTED: ${{ steps.models.outputs.selected }}
+          KEYS: ${{ needs.discover.outputs.keys }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          for model, key in json.loads(os.environ["KEYS"]).items():
+              meta, tif = Path(f"previews-output/{model}.json"), Path(f"previews-output/{model}.tif")
+              if meta.is_file() and tif.is_file() and tif.stat().st_size:
+                  doc = json.loads(meta.read_text())
+                  doc["inputs"] = key
+                  meta.write_text(json.dumps(doc, indent=2) + "\n")
+          PY
+
+      - name: Check every selected model has a preview
+        if: always()
         run: |
           set -euo pipefail
           missing=()
@@ -260,5 +338,5 @@ jobs:
               models+=("$model")
             done
             message="Update embedding previews ${models[*]} ($REF)"
-          required-ids: ${{ steps.models.outputs.all }}
+          required-ids: ${{ needs.discover.outputs.all }}
           required-files: previews/%s.tif previews/%s.json

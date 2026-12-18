@@ -160,6 +160,8 @@ class Outcome:
     raster: Path | None = None
     statistics: dict = field(default_factory=dict)
     error: str = ""
+    # The raster comes from an earlier run (--reuse), not from a job of this one.
+    reused: bool = False
 
 
 def discover_sources(selected: list[str] | None, baseline: bool) -> list[Source]:
@@ -309,9 +311,15 @@ def run_source(source: Source, bench: dict, classifier: dict, args) -> Outcome:
     """Run one CDSE job and download its NetCDF result."""
     outcome = Outcome(source)
     raster = args.output_dir / f"{source.id}.nc"
+    # The CDSE statistics of the job that made the raster, kept next to it so
+    # a reused raster still reports what it cost.
+    statistics = args.output_dir / f"{source.id}.stats.json"
     if args.reuse and raster.is_file():
         print(f"[{source.id}] reusing {raster}")
         outcome.raster = raster
+        outcome.reused = True
+        if statistics.is_file():
+            outcome.statistics = json.loads(statistics.read_text(encoding="utf-8"))
         return outcome
 
     job = None
@@ -339,6 +347,8 @@ def run_source(source: Source, bench: dict, classifier: dict, args) -> Outcome:
             outcome.statistics = job_statistics(
                 job, "benchmark", source.id, wall_time=time.monotonic() - submitted
             )
+            if outcome.raster:
+                statistics.write_text(json.dumps(outcome.statistics, indent=2) + "\n", encoding="utf-8")
     return outcome
 
 
@@ -756,6 +766,8 @@ def source_entry(outcome: Outcome, sampled: bool) -> dict:
         ),
         "status": "ok" if sampled and not outcome.error else "failed",
         "error": outcome.error,
+        # Its raster comes from an earlier run with the same inputs (--reuse).
+        "reused": outcome.reused,
         "cdse_job_id": outcome.statistics.get("cdse_job_id", ""),
         # CDSE usage as test-models.py records it: credits, CPU and memory in
         # the units the back-end reports, the processing time without

@@ -29,6 +29,14 @@ name: benchmark
 # that release's pages. A failed model still publishes the other models'
 # results and shows up as failed on the page.
 #
+# Unchanged benchmarks are skipped (see full.yml). Every source (model or
+# baseline) of a benchmark has its own fingerprint (.github/actions/ci-inputs),
+# recorded as `run.inputs` in the published results.json; a benchmark whose
+# newest result holds every source, ok, with the current fingerprints is not
+# run. Otherwise only the changed sources get a new CDSE job: each source's
+# CDSE output (<source>.nc) is kept in the Actions cache with its fingerprint,
+# and benchmark.py --reuse rescores every source on the same parcels.
+#
 # Authentication: the OPENEO_AUTH_CLIENT_ID / OPENEO_AUTH_CLIENT_SECRET
 # repository secrets also used by _test.yml.
 on:
@@ -54,6 +62,16 @@ on:
         required: false
         type: boolean
         default: true
+      force:
+        description: "Run every source of every benchmark, also unchanged ones"
+        required: false
+        type: boolean
+        default: false
+      record:
+        description: "Record the sources' fingerprints in the results (runs of the default branch only)"
+        required: false
+        type: boolean
+        default: false
     outputs:
       changed:
         description: "Whether the benchmark-results branch changed"
@@ -74,11 +92,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      ids: ${{ steps.benchmarks.outputs.ids }}
+      run: ${{ steps.plan.outputs.run }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
+
+      # The action comes from the commit this workflow runs from, not from
+      # the checked-out ref: an older tag predates it.
+      - name: Check out the CI actions
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: .github/actions
 
       - name: Find benchmark directories
         id: benchmarks
@@ -101,9 +128,21 @@ jobs:
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
           echo "benchmarks: $ids"
 
+      # A run of selected models publishes a partial result, which never
+      # counts as passed, so it always runs.
+      - name: Skip unchanged benchmarks
+        id: plan
+        uses: ./.ci/.github/actions/ci-inputs
+        with:
+          suite: benchmark
+          items: ${{ steps.benchmarks.outputs.ids }}
+          force: ${{ inputs.force || inputs.models != '' }}
+          branch: benchmark-results
+
   benchmark:
     name: benchmark ${{ matrix.id }}
     needs: discover
+    if: needs.discover.outputs.run != '[]'
     runs-on: ubuntu-latest
     # CDSE queues jobs when busy: wait up to 90 minutes per job.
     timeout-minutes: 120
@@ -115,7 +154,9 @@ jobs:
       # job past the timeout.
       max-parallel: 1
       matrix:
-        id: ${{ fromJSON(needs.discover.outputs.ids) }}
+        # {id, inputs, nc_key, nc_prefix}: the benchmarks to run, with the
+        # fingerprint of every source.
+        include: ${{ fromJSON(needs.discover.outputs.run) }}
     # Never run the same benchmark twice at once.
     concurrency:
       group: benchmark-${{ matrix.id }}
@@ -128,6 +169,34 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
 
       - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Check out the CI actions
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: .github/actions
+
+      # The newest CDSE outputs of this benchmark, of this ref or the default
+      # branch; those of changed sources are deleted, the others reused.
+      - name: Restore the CDSE outputs of unchanged sources
+        if: ${{ !inputs.force }}
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            benchmark-output/${{ matrix.id }}/*.nc
+            benchmark-output/${{ matrix.id }}/*.stats.json
+            benchmark-output/${{ matrix.id }}/inputs.json
+          key: ${{ matrix.nc_key }}
+          restore-keys: ${{ matrix.nc_prefix }}
+      - name: Drop the CDSE outputs of changed sources
+        if: ${{ !inputs.force }}
+        env:
+          INPUTS: ${{ toJSON(matrix.inputs) }}
+        run: |
+          mkdir -p "benchmark-output/${{ matrix.id }}"
+          python3 -I .ci/.github/actions/ci-inputs/ci_inputs.py keep-unchanged \
+            "benchmark-output/${{ matrix.id }}" --inputs "$INPUTS"
 
       - name: Run the benchmark
         env:
@@ -148,7 +217,43 @@ jobs:
             [ -n "$model" ] && [ "$model" != s2_baseline ] && args+=(--model "$model")
           done
           uv run scripts/benchmark.py --benchmark "$BENCHMARK" \
-            --output-dir "benchmark-output/$BENCHMARK" "${args[@]}"
+            --output-dir "benchmark-output/$BENCHMARK" --reuse "${args[@]}"
+
+      # Cached even when a source failed, so the next run reruns only that one.
+      - name: Record the inputs of the CDSE outputs
+        id: outputs
+        if: always()
+        env:
+          INPUTS: ${{ toJSON(matrix.inputs) }}
+          BENCHMARK: ${{ matrix.id }}
+          RECORD: ${{ inputs.record }}
+        run: |
+          set -euo pipefail
+          dir="benchmark-output/$BENCHMARK"
+          mkdir -p "$dir"
+          key="$(python3 -I .ci/.github/actions/ci-inputs/ci_inputs.py record-outputs "$dir" \
+            --benchmark "$BENCHMARK" --inputs "$INPUTS")"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          # The fingerprints the published result was computed from: the
+          # next run skips this benchmark when they are unchanged.
+          if [ "$RECORD" = true ] && [ -f "$dir/results.json" ]; then
+            python3 - "$dir/results.json" <<'PY'
+          import json, os, sys
+          doc = json.load(open(sys.argv[1]))
+          doc["run"]["inputs"] = json.loads(os.environ["INPUTS"])
+          with open(sys.argv[1], "w") as handle:
+              handle.write(json.dumps(doc, indent=2) + "\n")
+          PY
+          fi
+      - name: Cache the CDSE outputs
+        if: always() && steps.outputs.outputs.key != ''
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            benchmark-output/${{ matrix.id }}/*.nc
+            benchmark-output/${{ matrix.id }}/*.stats.json
+            benchmark-output/${{ matrix.id }}/inputs.json
+          key: ${{ steps.outputs.outputs.key }}
 
       - name: Summarize
         if: always() && hashFiles('benchmark-output/*/results.json') != ''
