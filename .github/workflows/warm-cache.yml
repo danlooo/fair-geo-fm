@@ -1,0 +1,77 @@
+name: warm cache
+
+# Keep the benchmarks' cached CDSE outputs (<source>.nc, see _benchmark.yml)
+# from expiring. GitHub deletes an Actions cache entry that has not been
+# restored for 7 days; without them, the next change of one model reruns every
+# source of every benchmark instead of only that model. Restoring the newest
+# entry of each benchmark twice a week keeps them; it uses no CDSE account.
+#
+# The examples' pass markers (_test.yml) are left to expire on purpose: once a
+# week at most, full.yml then reruns the examples, which checks that they still
+# run on CDSE, which changes without a commit here.
+on:
+  schedule:
+    - cron: "23 3 * * 0,3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # List the Actions caches.
+  actions: read
+
+jobs:
+  discover:
+    name: find cached benchmark outputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      entries: ${{ steps.entries.outputs.entries }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+
+      - name: Newest entry of each benchmark
+        id: entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prefix="$(PYTHONPATH=.github/actions/ci-inputs python3 -c \
+            'import ci_inputs; print(f"{ci_inputs.VERSION}-benchmark-nc-")')"
+          gh cache list --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --key "$prefix" \
+            --limit 1000 --sort created_at --order desc --json key > caches.json
+          PREFIX="$prefix" python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          prefix = os.environ["PREFIX"]
+          newest = {}
+          # Keys are <prefix><benchmark>-<32 hex digits>, newest first.
+          for entry in json.load(open("caches.json")):
+              benchmark = entry["key"][len(prefix):-33]
+              newest.setdefault(benchmark, entry["key"])
+          entries = [{"id": b, "key": k} for b, k in sorted(newest.items())]
+          print(f"entries={json.dumps(entries)}")
+          PY
+          echo "### $(jq length caches.json) cached benchmark outputs" >> "$GITHUB_STEP_SUMMARY"
+
+  warm:
+    name: restore ${{ matrix.id }}
+    needs: discover
+    if: needs.discover.outputs.entries != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.entries) }}
+    steps:
+      # The paths must be those _benchmark.yml saves, or the entry is not found.
+      - name: Restore
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            benchmark-output/${{ matrix.id }}/*.nc
+            benchmark-output/${{ matrix.id }}/*.stats.json
+            benchmark-output/${{ matrix.id }}/inputs.json
+          key: ${{ matrix.key }}
+          fail-on-cache-miss: true
