@@ -48,12 +48,12 @@ import json
 import math
 from pathlib import Path
 
-import jinja2
 from process_graphs import (
     SITE_BASE_URL,
     model_config,
     process_graph_url,
     runtime_url,
+    template_env,
     weights_archive_name,
     weights_archive_path,
     weights_archive_url,
@@ -309,8 +309,7 @@ def render(
     ``evaluate=True``.
     """
     bench, parcels = load_benchmark(benchmark_id)
-    environment = jinja2.Environment(keep_trailing_newline=True, autoescape=False)
-    rendered = environment.from_string(TEMPLATE_PATH.read_text(encoding="utf-8")).render(
+    rendered = template_env().from_string(TEMPLATE_PATH.read_text(encoding="utf-8")).render(
         process_id=process_id(bench),
         bench=bench,
         version=version or "main",
@@ -458,8 +457,7 @@ def render_usage(
     bench = load_config(benchmark_id)
     config = model_config(process_dir)
     model = process_dir.name
-    environment = jinja2.Environment(keep_trailing_newline=True, autoescape=False)
-    return environment.from_string(USAGE_TEMPLATE_PATH.read_text(encoding="utf-8")).render(
+    return template_env().from_string(USAGE_TEMPLATE_PATH.read_text(encoding="utf-8")).render(
         model=model,
         config=config,
         process_graph_url=process_graph_url(base_url, model),

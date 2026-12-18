@@ -105,6 +105,22 @@ SAR_BACKSCATTER_COEFFICIENTS = {
     "gamma0-terrain",
 }
 
+def template_env(**options) -> jinja2.Environment:
+    """The Jinja2 environment every repository template is rendered with.
+
+    ``StrictUndefined`` makes a misspelt variable fail the build instead of
+    rendering as an empty string, as ``scripts/prepare-docs.mjs`` does for
+    the templates it renders too. ``options`` add to the defaults, e.g.
+    ``trim_blocks``.
+    """
+    return jinja2.Environment(
+        keep_trailing_newline=True,
+        autoescape=False,
+        undefined=jinja2.StrictUndefined,
+        **options,
+    )
+
+
 RUNTIME_URL_TEMPLATE = jinja2.Template(
     "{{ base_url }}/runtimes/{{ runtime }}.zip#feature_deps"
 )
@@ -806,8 +822,7 @@ def render(
     version = version or "main"
     zenodo_url = zenodo_url or ""
 
-    environment = jinja2.Environment(keep_trailing_newline=True, autoescape=False)
-    rendered = environment.from_string(
+    rendered = template_env().from_string(
         template_path.read_text(encoding="utf-8")
     ).render(
         udf_json=json.dumps(udf_source, ensure_ascii=False),
@@ -948,10 +963,7 @@ def render_readme(
     # target, so the page's STAC links follow the process-graph base URL.
     stac_base = f"{base_url.rstrip('/')}/stac"
     item_id = stac_item_id(process_dir)
-    environment = jinja2.Environment(
-        keep_trailing_newline=True,
-        autoescape=False,
-        undefined=jinja2.StrictUndefined,
+    environment = template_env(
         # Match scripts/prepare-docs.mjs, which renders the same template and
         # drops the lines that hold a block tag. Without this, a conditional
         # table row would be preceded by an empty line and break the table.
