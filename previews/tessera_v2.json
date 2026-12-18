@@ -20,22 +20,22 @@
     "2024-01-01",
     "2025-01-01"
   ],
-  "date": "2026-12-16T11:25:51Z",
+  "date": "2026-12-18T22:13:16Z",
   "version": "main",
-  "commit": "eba3fbdbc87a0f81ff7502cf05b811b3be4336f9",
-  "cdse_job_id": "j-2612161055304ef081c406f4fad61e7d",
-  "credits": 29,
+  "commit": "5e58944aad87a138b7b92d5ec0b8d596b0a523db",
+  "cdse_job_id": "j-26121821480346c3aba19aee7d6040a5",
+  "credits": 26,
   "usage": {
     "cpu": {
-      "value": 3765,
+      "value": 3363,
       "unit": "cpu-seconds"
     },
     "cpu_utilization_ratio": {
-      "value": 0.5518758736495482,
+      "value": 0.5831316152221775,
       "unit": "fraction"
     },
     "duration": {
-      "value": 1759,
+      "value": 1466,
       "unit": "seconds"
     },
     "input_pixel": {
@@ -43,19 +43,19 @@
       "unit": "mega-pixel"
     },
     "max_executor_memory": {
-      "value": 5.229625701904297,
+      "value": 5.1143035888671875,
       "unit": "gb"
     },
     "memory": {
-      "value": 83804160,
+      "value": 75233280,
       "unit": "mb-seconds"
     },
     "memory_requested": {
-      "value": 148254720,
+      "value": 121958400,
       "unit": "mb-seconds"
     },
     "network_received": {
-      "value": 29946978431,
+      "value": 29604122427,
       "unit": "b"
     },
     "orfeo_backscatter_input_pixels": {
@@ -70,5 +70,6 @@
       "value": 0,
       "unit": "count"
     }
-  }
+  },
+  "inputs": "f03697c494d041e8f026ffe6b99b3202"
 }
