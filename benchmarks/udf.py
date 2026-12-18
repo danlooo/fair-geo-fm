@@ -32,7 +32,10 @@ process does not evaluate: users get only the map.
 The probe is linear and the same for every source: median imputation,
 standardization and either a class-balanced L2 logistic regression
 (classification) or an L2 (ridge) linear regression (regression), whose
-regularization strength is chosen by an inner cross-validation.
+regularization strength is chosen by an inner cross-validation. The
+context's ``probe`` holds its settings (``benchmarks/protocol.json``):
+``inner_folds``, the grids ``logistic_C`` and ``ridge_alpha``, and
+``logistic_max_iter``.
 
 Do not add ``from __future__ import annotations``: openEO finds
 ``apply_datacube`` by comparing its evaluated annotations with
@@ -148,36 +151,39 @@ def parcel_means(features: np.ndarray, ids: np.ndarray, count: int) -> np.ndarra
 # --- Linear probe -----------------------------------------------------------
 
 
-def classifier(seed: int, inner_folds: int = 5):
+def classifier(probe: dict, seed: int, inner_folds: int):
     return make_pipeline(
         SimpleImputer(strategy="median", keep_empty_features=True),
         StandardScaler(),
         LogisticRegressionCV(
-            Cs=np.logspace(-3, 2, 6),
+            Cs=np.asarray(probe["logistic_C"], dtype=float),
             cv=StratifiedKFold(inner_folds, shuffle=True, random_state=seed),
             scoring="balanced_accuracy",
             class_weight="balanced",
-            max_iter=5000,
+            max_iter=int(probe["logistic_max_iter"]),
         ),
     )
 
 
-def regressor(seed: int, inner_folds: int = 5):
+def regressor(probe: dict, seed: int, inner_folds: int):
     return make_pipeline(
         SimpleImputer(strategy="median", keep_empty_features=True),
         StandardScaler(),
         RidgeCV(
-            alphas=np.logspace(-2, 4, 7),
+            alphas=np.asarray(probe["ridge_alpha"], dtype=float),
             cv=KFold(inner_folds, shuffle=True, random_state=seed),
         ),
     )
 
 
-def fit(features: np.ndarray, y: np.ndarray, seed: int, regression: bool = False):
+def fit(features: np.ndarray, y: np.ndarray, probe: dict, seed: int, regression: bool = False):
+    """The probe, with at most ``inner_folds`` inner folds (fewer when there
+    are fewer parcels, or parcels of the smallest class)."""
+    limit = int(probe["inner_folds"])
     if regression:
-        return regressor(seed, inner_folds=max(2, min(5, len(y)))).fit(features, y)
+        return regressor(probe, seed, max(2, min(limit, len(y)))).fit(features, y)
     smallest = int(np.bincount(y).min())
-    return classifier(seed, inner_folds=max(2, min(5, smallest))).fit(features, y)
+    return classifier(probe, seed, max(2, min(limit, smallest))).fit(features, y)
 
 
 def predict(model, features: np.ndarray, regression: bool = False) -> np.ndarray:
@@ -207,7 +213,7 @@ def subsample(indices: np.ndarray, y: np.ndarray, fraction: float, rng) -> np.nd
     return np.sort(np.concatenate(kept))
 
 
-def out_of_fold(features, y, groups, folds, fraction, seed, regression=False) -> np.ndarray:
+def out_of_fold(features, y, groups, folds, fraction, probe, seed, regression=False) -> np.ndarray:
     """Prediction for every parcel (probability of the positive class, or the
     target), made by the fold that held out its spatial block and trained on
     ``fraction`` of the other parcels. The same seed draws the same parcels
@@ -219,7 +225,7 @@ def out_of_fold(features, y, groups, folds, fraction, seed, regression=False) ->
             bins = np.zeros(len(y), dtype=int)
             bins[train] = strata(y[train], regression)
             train = subsample(train, bins, fraction, rng)
-        model = fit(features[train], y[train], seed, regression)
+        model = fit(features[train], y[train], probe, seed, regression)
         prediction[test] = predict(model, features[test], regression)
     return prediction
 
@@ -284,7 +290,7 @@ def apply_datacube(cube: XarrayDataCube, context: dict) -> XarrayDataCube:
             task_features = means[members]
             seed = int(context["seed"])
 
-            model = fit(task_features, y, seed, regression)
+            model = fit(task_features, y, context["probe"], seed, regression)
             layers.append(predict_pixels(model, features, regression))
             if draws:
                 groups = np.array([parcels[index]["block"] for index in members])
@@ -295,6 +301,7 @@ def apply_datacube(cube: XarrayDataCube, context: dict) -> XarrayDataCube:
                     groups,
                     int(context["folds"]),
                     float(context["train_fraction"]),
+                    context["probe"],
                     seed + draw,
                     regression,
                 )

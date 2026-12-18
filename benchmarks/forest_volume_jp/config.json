@@ -43,10 +43,5 @@
       "unit": "m³/ha"
     }
   ],
-  "interior_buffer_m": 0,
-  "block_size_m": 1000,
-  "folds": 5,
-  "train_fraction": 0.2,
-  "label_draws": 20,
-  "seed": 0
+  "interior_buffer_m": 0
 }

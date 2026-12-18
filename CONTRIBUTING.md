@@ -929,7 +929,11 @@ results and shrink `spatial_extent` if a run costs more.
   Each benchmark has its own directory `benchmarks/<id>/` (`config.json`,
   `labels.geojson` and the rendered `process_graph.json`). The directory name
   is the benchmark id; `config.json` must not carry an `id`; the templates, `udf.py` and `process_graph.json.j2`
-  in `benchmarks/` are shared. Each run records its `benchmark.id`; runs from
+  in `benchmarks/` are shared, and so is the evaluation protocol,
+  `benchmarks/protocol.json`: spatial blocks (`block_size_m`), `folds`,
+  `train_fraction`, `label_draws`, `seed` and the probe's inner
+  cross-validation (`probe`). A `config.json` key overrides it; each result
+  records the values it ran with. Each run records its `benchmark.id`; runs from
   before that are assigned to the first benchmark.
   Each result records its trigger: a manual run
   (`workflow_dispatch`) appears on `main` only, a run started by a published

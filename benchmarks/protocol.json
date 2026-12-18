@@ -1,0 +1,13 @@
+{
+  "block_size_m": 1000,
+  "folds": 5,
+  "train_fraction": 0.2,
+  "label_draws": 20,
+  "seed": 0,
+  "probe": {
+    "inner_folds": 5,
+    "logistic_C": [0.001, 0.01, 0.1, 1, 10, 100],
+    "logistic_max_iter": 5000,
+    "ridge_alpha": [0.01, 0.1, 1, 10, 100, 1000, 10000]
+  }
+}

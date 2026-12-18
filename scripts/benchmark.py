@@ -866,16 +866,16 @@ def classifier_description(bench: dict, regression: bool) -> str:
         "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and "
         + (
             "L2 (ridge) linear regression (alpha from an inner cross-validation), trained on "
-            f"{bench.get('train_fraction', 1.0):.0%} of each fold's training parcels, "
+            f"{bench['train_fraction']:.0%} of each fold's training parcels, "
             "drawn per quantile bin of the target; "
             if regression
             else "L2 logistic regression (class-balanced, C from an inner cross-validation), "
-            f"trained on {bench.get('train_fraction', 1.0):.0%} of each fold's training "
+            f"trained on {bench['train_fraction']:.0%} of each fold's training "
             "parcels, drawn per class; "
         )
         + f"outer cross-validation over {bench['folds']} folds of "
         f"{bench['block_size_m']} m spatial blocks, repeated with "
-        f"{bench.get('label_draws', 1)} random draws of the training parcels"
+        f"{bench['label_draws']} random draws of the training parcels"
     )
 
 
@@ -894,8 +894,10 @@ def benchmark_metadata(bench: dict) -> dict:
         "interior_buffer_m": bench["interior_buffer_m"],
         "block_size_m": bench["block_size_m"],
         "folds": bench["folds"],
-        "train_fraction": bench.get("train_fraction", 1.0),
-        "label_draws": bench.get("label_draws", 1),
+        "train_fraction": bench["train_fraction"],
+        "label_draws": bench["label_draws"],
+        "seed": bench["seed"],
+        "probe": bench["probe"],
     }
 
 

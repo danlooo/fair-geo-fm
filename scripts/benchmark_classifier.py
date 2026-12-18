@@ -58,6 +58,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BENCHMARK_DIR = REPO_ROOT / "benchmarks"
 TEMPLATE_PATH = BENCHMARK_DIR / "process_graph.json.j2"
 UDF_PATH = BENCHMARK_DIR / "udf.py"
+# How every benchmark is evaluated (spatial blocks, folds, label draws, seed)
+# and the probe's inner cross-validation. A benchmark's config.json may
+# override any of it.
+PROTOCOL_PATH = BENCHMARK_DIR / "protocol.json"
 USAGE_TEMPLATE_PATH = BENCHMARK_DIR / "usage.md.j2"
 
 # The runtime archive that provides scikit-learn in the classifier UDF. It is
@@ -93,8 +97,18 @@ def benchmark_dir(benchmark_id: str | None = None) -> Path:
     return path
 
 
+def with_protocol(bench: dict, protocol: dict) -> dict:
+    """``bench`` over ``protocol``; a dict value (``probe``) is merged key by key."""
+    merged = {**protocol, **bench}
+    for key, value in protocol.items():
+        if isinstance(value, dict) and isinstance(bench.get(key), dict):
+            merged[key] = {**value, **bench[key]}
+    return merged
+
+
 def load_config(benchmark_id: str | None = None) -> dict:
-    """The benchmark's ``config.json`` with its ``id``, the directory name.
+    """The benchmark's ``config.json`` with its ``id``, the directory name,
+    over the shared evaluation protocol (``benchmarks/protocol.json``).
 
     The directory name is the only source of the id; an ``id`` key in
     ``config.json`` is rejected so the two cannot drift apart.
@@ -126,7 +140,8 @@ def load_config(benchmark_id: str | None = None) -> dict:
             raise SystemExit(f"{path}: a regression has no classes; remove {', '.join(extra)}")
     if missing:
         raise SystemExit(f"{path}: missing {', '.join(missing)}")
-    return {"id": path.parent.name, **bench}
+    protocol = json.loads(PROTOCOL_PATH.read_text(encoding="utf-8"))
+    return {"id": path.parent.name, **with_protocol(bench, protocol)}
 
 
 def is_regression(bench: dict) -> bool:
@@ -258,12 +273,13 @@ def classifier_context(bench: dict, parcels, *, evaluate: bool) -> dict:
             }
             for task in bench["tasks"]
         ],
-        "seed": int(bench.get("seed", 0)),
+        "seed": int(bench["seed"]),
+        "probe": bench["probe"],
     }
     if evaluate:
         context["folds"] = int(bench["folds"])
-        context["train_fraction"] = float(bench.get("train_fraction", 1.0))
-        context["label_draws"] = int(bench.get("label_draws", 1))
+        context["train_fraction"] = float(bench["train_fraction"])
+        context["label_draws"] = int(bench["label_draws"])
     # GeoJSON mappings hold tuples; plain JSON types keep the graph comparable.
     return json.loads(json.dumps(context))
 
