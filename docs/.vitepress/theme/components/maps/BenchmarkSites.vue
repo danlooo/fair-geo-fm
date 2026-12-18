@@ -14,6 +14,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vitepress";
 import "leaflet/dist/leaflet.css";
+import { osmLayer } from "../../lib/osm.mjs";
 
 const props = defineProps({
   data: { type: String, required: true },
@@ -41,10 +42,7 @@ onMounted(async () => {
     zoomSnap: 0,
     worldCopyJump: true,
   });
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  osmLayer(L).addTo(map);
   const escape = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   for (const site of sites.value) {
     L.circleMarker([site.lat, site.lon], {

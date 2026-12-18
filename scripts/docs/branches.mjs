@@ -25,6 +25,74 @@ import {
 import { isNumber } from "./format.mjs";
 import { state } from "./state.mjs";
 
+// CI output kept on an orphan branch, below `dir`, or a local directory
+// instead: the one the environment variable `env` names, or, when there is no
+// branch, `local` (where a local run of the script writes) if it exists.
+// `topLevel` reads only the top level of a local directory. Returns null, after
+// warning that the site goes without `missing`, when there is neither. Paths
+// are relative to `dir`; `label` names one in a warning.
+function ciOutput({ branch, dir, env, local, topLevel = false, what, missing }) {
+  const ref = [`origin/${branch}`, branch].find(hasRef);
+  const localDir = local ? join(repoRoot, local) : "";
+  const directory =
+    process.env[env] || (!ref && localDir && existsSync(localDir) ? localDir : "");
+  if (directory) {
+    if (!process.env[env]) {
+      warn(`no ${branch} branch; reading ${what} from ${relative(repoRoot, localDir)}/`);
+    }
+    const root = resolve(directory);
+    const files = topLevel ? (existsSync(root) ? readdirSync(root) : []) : filesBelow(root);
+    return {
+      files,
+      label: (file) => file,
+      read: (file) => {
+        const path = join(root, file);
+        return existsSync(path) ? readFileSync(path) : null;
+      },
+    };
+  }
+  if (!ref) {
+    warn(`no ${branch} branch; ${missing}`);
+    return null;
+  }
+  const files = git(["ls-tree", "-r", "--name-only", ref, "--", dir])
+    .split("\n")
+    .filter(Boolean)
+    .map((path) => relative(dir, path));
+  const known = new Set(files);
+  return {
+    files,
+    label: (file) => `${dir}/${file}`,
+    read: (file) =>
+      known.has(file)
+        ? execFileSync("git", ["show", `${ref}:${dir}/${file}`], {
+            cwd: repoRoot,
+            maxBuffer: 256 * 1024 * 1024,
+          })
+        : null,
+  };
+}
+
+// The JSON documents of `source` that name a model, each with the file its
+// `file` field names next to it (a preview's GeoTIFF, a coverage map's PNG).
+function metaWithFile(source, kind) {
+  const loaded = [];
+  for (const file of source.files.filter((name) => name.endsWith(".json"))) {
+    try {
+      const meta = JSON.parse(source.read(file).toString("utf8"));
+      if (!/^\w+$/.test(meta?.model ?? "") || typeof meta.file !== "string") {
+        throw new Error(`not ${kind}`);
+      }
+      const data = source.read(join(dirname(file), meta.file));
+      if (!data) throw new Error(`${meta.file} is missing`);
+      loaded.push({ meta, data });
+    } catch (error) {
+      warn(`skipping ${kind.replace(/^an? /, "")} ${source.label(file)}: ${error.message}`);
+    }
+  }
+  return loaded;
+}
+
 // Benchmark runs are written by .github/workflows/_benchmark.yml as
 // results/<run-id>.json on this orphan branch, which holds no site. Manual
 // runs appear on main only; a release tag's page shows the run its release
@@ -34,33 +102,16 @@ import { state } from "./state.mjs";
 export const benchmarkBranch = "benchmark-results";
 
 export function loadBenchmarkRuns() {
-  const documents = [];
-  const directory = process.env.DOCS_BENCHMARK_RESULTS_DIR;
-  if (directory) {
-    const root = resolve(directory);
-    for (const file of filesBelow(root)) {
-      if (file.endsWith(".json")) {
-        documents.push([file, readFileSync(join(root, file), "utf8")]);
-      }
-    }
-  } else {
-    const ref = [`origin/${benchmarkBranch}`, benchmarkBranch].find(hasRef);
-    if (!ref) {
-      warn(`no ${benchmarkBranch} branch; the Benchmarks page lists no runs`);
-      return [];
-    }
-    const files = git(["ls-tree", "-r", "--name-only", ref, "--", "results"])
-      .split("\n")
-      .filter((file) => file.endsWith(".json"));
-    for (const file of files) {
-      documents.push([file, git(["show", `${ref}:${file}`])]);
-    }
-  }
-
+  const source = ciOutput({
+    branch: benchmarkBranch,
+    dir: "results",
+    env: "DOCS_BENCHMARK_RESULTS_DIR",
+    missing: "the Benchmarks page lists no runs",
+  });
   const runs = [];
-  for (const [file, text] of documents) {
+  for (const file of source?.files.filter((name) => name.endsWith(".json")) ?? []) {
     try {
-      const run = JSON.parse(text);
+      const run = JSON.parse(source.read(file).toString("utf8"));
       if (
         typeof run?.run?.date !== "string" ||
         !(Array.isArray(run.tasks) || Array.isArray(run.results))
@@ -69,7 +120,7 @@ export function loadBenchmarkRuns() {
       }
       runs.push(normalizeRun(run));
     } catch (error) {
-      warn(`skipping benchmark result ${file}: ${error.message}`);
+      warn(`skipping benchmark result ${source.label(file)}: ${error.message}`);
     }
   }
   runs.sort((a, b) => b.run.date.localeCompare(a.run.date));
@@ -86,56 +137,17 @@ export function loadBenchmarkRuns() {
 export const previewsBranch = "embedding-previews";
 
 export function loadEmbeddingPreviews() {
-  const read = [];
-  const ref = [`origin/${previewsBranch}`, previewsBranch].find(hasRef);
-  const local = join(repoRoot, "previews-output");
-  const directory =
-    process.env.DOCS_EMBEDDING_PREVIEWS_DIR || (!ref && existsSync(local) ? local : "");
-  if (directory) {
-    if (!process.env.DOCS_EMBEDDING_PREVIEWS_DIR) {
-      warn(`no ${previewsBranch} branch; reading embedding previews from ${relative(repoRoot, local)}/`);
-    }
-    // Only the top level: render-previews.py keeps raw job downloads below.
-    const root = resolve(directory);
-    for (const file of existsSync(root) ? readdirSync(root) : []) {
-      if (!file.endsWith(".json")) continue;
-      read.push([file, () => readFileSync(join(root, file), "utf8"), (name) => {
-        const path = join(root, name);
-        return existsSync(path) ? readFileSync(path) : null;
-      }]);
-    }
-  } else {
-    if (!ref) {
-      warn(`no ${previewsBranch} branch; the home page shows no embedding map`);
-      return [];
-    }
-    const files = git(["ls-tree", "-r", "--name-only", ref, "--", "previews"]).split("\n");
-    for (const file of files.filter((name) => name.endsWith(".json"))) {
-      read.push([file, () => git(["show", `${ref}:${file}`]), (name) => {
-        const path = join(dirname(file), name);
-        if (!files.includes(path)) return null;
-        return execFileSync("git", ["show", `${ref}:${path}`], {
-          cwd: repoRoot,
-          maxBuffer: 256 * 1024 * 1024,
-        });
-      }]);
-    }
-  }
-
-  const previews = [];
-  for (const [file, text, binary] of read) {
-    try {
-      const meta = JSON.parse(text());
-      if (!/^\w+$/.test(meta?.model ?? "") || typeof meta.file !== "string") {
-        throw new Error("not an embedding preview");
-      }
-      const tif = binary(meta.file);
-      if (!tif) throw new Error(`${meta.file} is missing`);
-      previews.push({ meta, tif });
-    } catch (error) {
-      warn(`skipping embedding preview ${file}: ${error.message}`);
-    }
-  }
+  const source = ciOutput({
+    branch: previewsBranch,
+    dir: "previews",
+    env: "DOCS_EMBEDDING_PREVIEWS_DIR",
+    local: "previews-output",
+    // render-previews.py keeps raw job downloads below the top level.
+    topLevel: true,
+    what: "embedding previews",
+    missing: "the home page shows no embedding map",
+  });
+  const previews = source ? metaWithFile(source, "an embedding preview") : [];
   // Models by name, then the Sentinel-2 baseline, as on the Benchmarks page.
   const rank = ({ meta }) => (meta.kind === "baseline" ? 1 : 0);
   previews.sort((a, b) => rank(a) - rank(b) || a.meta.name.localeCompare(b.meta.name));
@@ -150,8 +162,8 @@ export function writeEmbeddingPreviews() {
   rmSync(target, { recursive: true, force: true });
   if (state.allEmbeddingPreviews.length === 0) return;
   mkdirSync(target, { recursive: true });
-  for (const { meta, tif } of state.allEmbeddingPreviews) {
-    writeFileSync(join(target, `${meta.model}.tif`), tif);
+  for (const { meta, data } of state.allEmbeddingPreviews) {
+    writeFileSync(join(target, `${meta.model}.tif`), data);
   }
   console.log(`prepare-docs: wrote ${state.allEmbeddingPreviews.length} embedding preview(s) under ${relative(repoRoot, target)}`);
 }
@@ -166,35 +178,22 @@ export function writeEmbeddingPreviews() {
 export const tutorialFiguresBranch = "tutorial-figures";
 
 export function writeTutorialFigures() {
-  const ref = [`origin/${tutorialFiguresBranch}`, tutorialFiguresBranch].find(hasRef);
-  const local = join(repoRoot, "tutorials-output");
-  const directory =
-    process.env.DOCS_TUTORIAL_FIGURES_DIR || (!ref && existsSync(local) ? local : "");
-  const figures = [];
-  if (directory) {
-    if (!process.env.DOCS_TUTORIAL_FIGURES_DIR) {
-      warn(`no ${tutorialFiguresBranch} branch; reading tutorial figures from ${relative(repoRoot, local)}/`);
-    }
-    for (const file of filesBelow(resolve(directory))) {
-      figures.push([file, () => readFileSync(join(resolve(directory), file))]);
-    }
-  } else if (ref) {
-    for (const path of git(["ls-tree", "-r", "--name-only", ref, "--", "tutorials"]).split("\n")) {
-      if (!path) continue;
-      figures.push([relative("tutorials", path), () =>
-        execFileSync("git", ["show", `${ref}:${path}`], { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 })]);
-    }
-  } else {
-    warn(`no ${tutorialFiguresBranch} branch; the tutorial pages show no figures`);
-    return;
-  }
+  const source = ciOutput({
+    branch: tutorialFiguresBranch,
+    dir: "tutorials",
+    env: "DOCS_TUTORIAL_FIGURES_DIR",
+    local: "tutorials-output",
+    what: "tutorial figures",
+    missing: "the tutorial pages show no figures",
+  });
+  if (!source) return;
   let count = 0;
-  for (const [file, read] of figures) {
+  for (const file of source.files) {
     const match = /^([\w-]+)\/(figure_\d+\.png)$/.exec(file.split("\\").join("/"));
     if (!match) continue;
     const target = join(publicDir, "guide", "tutorials", match[1], "figures", match[2]);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, read());
+    writeFileSync(target, source.read(file));
     count += 1;
   }
   console.log(`prepare-docs: wrote ${count} tutorial figure(s)`);
@@ -209,55 +208,16 @@ export function writeTutorialFigures() {
 export const coverageBranch = "embedding-coverage";
 
 export function loadEmbeddingCoverage() {
-  const read = [];
-  const ref = [`origin/${coverageBranch}`, coverageBranch].find(hasRef);
-  const local = join(repoRoot, "coverage-output");
-  const directory =
-    process.env.DOCS_EMBEDDING_COVERAGE_DIR || (!ref && existsSync(local) ? local : "");
-  if (directory) {
-    if (!process.env.DOCS_EMBEDDING_COVERAGE_DIR) {
-      warn(`no ${coverageBranch} branch; reading coverage maps from ${relative(repoRoot, local)}/`);
-    }
-    const root = resolve(directory);
-    for (const file of existsSync(root) ? readdirSync(root) : []) {
-      if (!file.endsWith(".json")) continue;
-      read.push([file, () => readFileSync(join(root, file), "utf8"), (name) => {
-        const path = join(root, name);
-        return existsSync(path) ? readFileSync(path) : null;
-      }]);
-    }
-  } else {
-    if (!ref) {
-      warn(`no ${coverageBranch} branch; model pages show no coverage map`);
-      return [];
-    }
-    const files = git(["ls-tree", "-r", "--name-only", ref, "--", "coverage"]).split("\n");
-    for (const file of files.filter((name) => name.endsWith(".json"))) {
-      read.push([file, () => git(["show", `${ref}:${file}`]), (name) => {
-        const path = join(dirname(file), name);
-        if (!files.includes(path)) return null;
-        return execFileSync("git", ["show", `${ref}:${path}`], {
-          cwd: repoRoot,
-          maxBuffer: 64 * 1024 * 1024,
-        });
-      }]);
-    }
-  }
-
-  const coverage = [];
-  for (const [file, text, binary] of read) {
-    try {
-      const meta = JSON.parse(text());
-      if (!/^\w+$/.test(meta?.model ?? "") || typeof meta.file !== "string") {
-        throw new Error("not a coverage map");
-      }
-      const png = binary(meta.file);
-      if (!png) throw new Error(`${meta.file} is missing`);
-      coverage.push({ meta, png });
-    } catch (error) {
-      warn(`skipping coverage map ${file}: ${error.message}`);
-    }
-  }
+  const source = ciOutput({
+    branch: coverageBranch,
+    dir: "coverage",
+    env: "DOCS_EMBEDDING_COVERAGE_DIR",
+    local: "coverage-output",
+    topLevel: true,
+    what: "coverage maps",
+    missing: "model pages show no coverage map",
+  });
+  const coverage = source ? metaWithFile(source, "a coverage map") : [];
   console.log(`prepare-docs: read ${coverage.length} coverage map(s)`);
   return coverage;
 }
@@ -269,9 +229,9 @@ export function writeEmbeddingCoverage() {
   rmSync(target, { recursive: true, force: true });
   if (state.allEmbeddingCoverage.length === 0) return;
   mkdirSync(target, { recursive: true });
-  for (const { meta, png } of state.allEmbeddingCoverage) {
+  for (const { meta, data } of state.allEmbeddingCoverage) {
     writeFileSync(join(target, `${meta.model}.json`), `${JSON.stringify(meta, null, 2)}\n`);
-    writeFileSync(join(target, `${meta.model}.png`), png);
+    writeFileSync(join(target, `${meta.model}.png`), data);
   }
   console.log(`prepare-docs: wrote ${state.allEmbeddingCoverage.length} coverage map(s) under ${relative(repoRoot, target)}`);
 }

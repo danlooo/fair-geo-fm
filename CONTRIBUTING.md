@@ -484,7 +484,8 @@ hand. VitePress loads the theme from `theme/index.mjs`; below it:
 - `components/layout/`: placed in the layout's slots by `index.mjs`, and the
   footer that `config.mjs` swaps in.
 - `lib/`: modules and data the components import (`versions.mjs`,
-  `landCover.mjs`, `home-map.svg`).
+  `landCover.mjs`, `home-map.svg`; `colormaps.mjs`, the acton and vik ramps
+  of every map; `osm.mjs`, the OpenStreetMap layer).
 - `styles/`: `palette.css` (brand colors), `vitepress.css` (overrides of
   VitePress's own elements) and `content.css` (the Markdown blocks of the page
   templates).
@@ -585,6 +586,10 @@ from the former single build by the one-off `freeze-legacy-docs.yml` with
   `<Card href="./<page>/" title="...">description<template #badges><Badge ... /></template></Card>`.
   Keep `href` relative; other attributes (the `data-*` that
   `ModelFilter.vue` filters on) land on the card's link.
+- `FeatureCard.vue` is a card of the home page (`index.md.j2`): an image
+  beside its text, or a map or chart.
+- `ChartSelect.vue` is the menu of the charts (`BenchmarkBars.vue`,
+  `BenchmarkScatter.vue`).
 - `PageKicker.vue` shows the page's type (Tutorial, Guide, Model,
   Benchmark, Benchmark result) above its h1, so the h1 is only the page's
   name. `config.mjs` sets it by path as the `kicker` frontmatter.

@@ -104,7 +104,7 @@ import {
 // Map canonical repository paths to site paths for one version.
 // The shared model template is the source of truth for every model page, so it
 // becomes each model's index.md; VitePress serves them as directory indexes.
-function sitePages(root, version) {
+function sitePages(root) {
   const pages = new Map();
   const add = (from, to) => {
     const file = join(root, from);
@@ -238,7 +238,7 @@ writeFileSync(
 );
 
 rmSync(publicDir, { recursive: true, force: true });
-writeTree(repoRoot, sitePages(repoRoot, siteVersion), sourcesDir, siteVersion);
+writeTree(repoRoot, sitePages(repoRoot), sourcesDir, siteVersion);
 writeTree(repoRoot, siteAssets(repoRoot), publicDir, siteVersion);
 console.log(`prepare-docs: wrote ${siteVersion} to docs/src and docs/public`);
 
@@ -247,7 +247,7 @@ if (isReleaseVersion(siteVersion)) {
 } else {
   writeStagingFiles();
 }
-writeBenchmarkGraphs();
+writeBenchmarkGraphs(repoRoot, siteVersion);
 writeVueComponents();
 writeFontAwesome();
 writeThemeAssets();

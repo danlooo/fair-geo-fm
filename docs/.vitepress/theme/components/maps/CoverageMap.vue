@@ -40,6 +40,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useData } from "vitepress";
 import "leaflet/dist/leaflet.css";
+import { ACTON, colormap } from "../../lib/colormaps.mjs";
+import { osmLayer } from "../../lib/osm.mjs";
 
 const { theme } = useData();
 
@@ -47,25 +49,11 @@ const props = defineProps({
   model: { type: String, required: true },
 });
 
-// acton (Crameri, Scientific colour maps, https://doi.org/10.5281/zenodo.1243862),
-// the palette of the benchmark maps (BenchmarkMap.vue) without its darkest
-// 30 %, reversed so that a little coverage is light and full coverage dark.
-// Stops are evenly spaced, sampled from cmcrameri 1.8; colors in between are
-// interpolated.
-const RAMP = [
-  "#f0eafa", "#eee2f3", "#ebd8ec", "#e8cde4", "#e5c1db", "#e2b5d1", "#dfa8c7",
-  "#db9bbc", "#d78eb1", "#d381a6", "#cd749b", "#c26b94", "#b46791", "#a56690",
-  "#97658f", "#8a648e", "#7e638e", "#72628d", "#665e8a",
-];
-const RAMP_RGB = RAMP.map((hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)));
-// Lookup table from percent (0-100) to RGB.
-const LUT = Array.from({ length: 101 }, (_, value) => {
-  const scaled = (value / 100) * (RAMP.length - 1);
-  const index = Math.min(Math.floor(scaled), RAMP.length - 2);
-  const fraction = scaled - index;
-  const [a, b] = [RAMP_RGB[index], RAMP_RGB[index + 1]];
-  return a.map((channel, i) => Math.round(channel + (b[i] - channel) * fraction));
-});
+// acton (lib/colormaps.mjs), the palette of the benchmark maps
+// (BenchmarkMap.vue), reversed so that a little coverage is light and full
+// coverage dark. Lookup table from percent (0-100) to RGB.
+const RAMP = colormap([...ACTON].reverse());
+const LUT = Array.from({ length: 101 }, (_, value) => RAMP.at(value / 100));
 const MAX_LAT = 85.0511287798;
 // The view spans all longitudes at twice its height, the frame's aspect
 // ratio: in Web Mercator that is π of y from just south of Cape Horn (56° S,
@@ -167,11 +155,7 @@ onMounted(async () => {
     ],
     maxBoundsViscosity: 1,
   });
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    noWrap: true,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  osmLayer(L, { noWrap: true }).addTo(map);
   // The view fills the frame exactly at every width; zooming out stops there.
   const fit = () => {
     map.setMinZoom(0);

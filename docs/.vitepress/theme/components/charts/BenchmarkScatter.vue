@@ -5,23 +5,23 @@
       <span id="benchmark-scatter-view" class="benchmark-scatter-legend-title">View</span>
       <div class="benchmark-scatter-controls" role="group" aria-labelledby="benchmark-scatter-view">
         <label for="benchmark-scatter-type">Task type</label>
-        <select id="benchmark-scatter-type" v-model="typeKey">
-          <option v-for="type in types" :key="type.id" :value="type.id">
-            {{ type.name }}
-          </option>
-        </select>
+        <ChartSelect
+          id="benchmark-scatter-type"
+          v-model="typeKey"
+          :options="types.map(({ id: value, name: label }) => ({ value, label }))"
+        />
         <label for="benchmark-scatter-x">X axis</label>
-        <select id="benchmark-scatter-x" v-model="xKey">
-          <option v-for="metric in metrics" :key="metric.key" :value="metric.key">
-            {{ metric.label }}
-          </option>
-        </select>
+        <ChartSelect
+          id="benchmark-scatter-x"
+          v-model="xKey"
+          :options="metricOptions"
+        />
         <label for="benchmark-scatter-y">Y axis</label>
-        <select id="benchmark-scatter-y" v-model="yKey">
-          <option v-for="metric in metrics" :key="metric.key" :value="metric.key">
-            {{ metric.label }}
-          </option>
-        </select>
+        <ChartSelect
+          id="benchmark-scatter-y"
+          v-model="yKey"
+          :options="metricOptions"
+        />
       </div>
       <span id="benchmark-scatter-models" class="benchmark-scatter-legend-title">Models</span>
       <ul class="benchmark-scatter-models" aria-labelledby="benchmark-scatter-models">
@@ -228,6 +228,7 @@
 // Links are relative to the overview page.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vitepress";
+import ChartSelect from "./ChartSelect.vue";
 
 const props = defineProps({
   data: { type: String, required: true },
@@ -331,6 +332,9 @@ const typeKey = ref(
 );
 const metrics = computed(() =>
   METRICS.filter((metric) => !metric.type || metric.type === typeKey.value),
+);
+const metricOptions = computed(() =>
+  metrics.value.map(({ key: value, label }) => ({ value, label })),
 );
 
 const known = (key, fallback) =>
@@ -684,26 +688,6 @@ html.dark .benchmark-scatter {
 .benchmark-scatter-plot svg {
   display: block;
   overflow: visible;
-}
-
-/* Menus show a downward triangle at their right end. */
-.benchmark-scatter select {
-  padding: 2px 22px 2px 6px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 6px;
-  background: var(--vp-c-bg)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E")
-    no-repeat right 6px center / 10px 6px;
-  appearance: none;
-  color: var(--vp-c-text-1);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.benchmark-scatter select:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 1px;
 }
 
 /* The View section: one row per menu, its name beside it. */

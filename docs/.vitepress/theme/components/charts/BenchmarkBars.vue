@@ -2,11 +2,11 @@
   <figure class="benchmark-bars">
     <div class="benchmark-bars-controls">
       <label for="benchmark-bars-metric">Resource</label>
-      <select id="benchmark-bars-metric" v-model="key">
-        <option v-for="metric in metrics" :key="metric.key" :value="metric.key">
-          {{ metric.label }}
-        </option>
-      </select>
+      <ChartSelect
+        id="benchmark-bars-metric"
+        v-model="key"
+        :options="metrics.map(({ key: value, label }) => ({ value, label }))"
+      />
     </div>
     <ol class="benchmark-bars-list" :aria-label="`${metric.label} per model`">
       <li v-for="bar in shown" :key="bar.id" :class="{ 'is-baseline': bar.baseline }">
@@ -36,6 +36,7 @@
 //   { bars: [{ id, name, baseline, link, values: { <metric>: n } }] }
 // Links are relative to the page.
 import { computed, ref } from "vue";
+import ChartSelect from "./ChartSelect.vue";
 
 const props = defineProps({
   data: { type: String, required: true },
@@ -89,7 +90,7 @@ const shown = computed(() => {
 </script>
 
 <style scoped>
-/* Bars in acton, the site's palette (BenchmarkMap.vue); the baseline gray. */
+/* Bars in acton, the site's palette (lib/colormaps.mjs); the baseline gray. */
 .benchmark-bars {
   --bb-bar: #665e8a;
   --bb-baseline: #a3a3a3;
@@ -111,26 +112,6 @@ html.dark .benchmark-bars {
 
 .benchmark-bars-controls label {
   color: var(--vp-c-text-2);
-}
-
-/* Menus show a downward triangle at their right end (as BenchmarkScatter.vue). */
-.benchmark-bars select {
-  padding: 2px 22px 2px 6px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 6px;
-  background: var(--vp-c-bg)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E")
-    no-repeat right 6px center / 10px 6px;
-  appearance: none;
-  color: var(--vp-c-text-1);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.benchmark-bars select:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 1px;
 }
 
 /* One row per model: its name, then the bar with the value at its end. */

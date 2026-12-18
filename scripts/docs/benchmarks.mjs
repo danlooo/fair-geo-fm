@@ -303,10 +303,9 @@ export function classifierPath(id) {
   return `benchmarks/${id}/process_graph.json`;
 }
 
-// Per benchmark, the models whose classification graph their page shows, with
-// the embedding node's namespace and arguments (see writeBenchmarkGraphs).
-export const benchmarkGraphModels = new Map();
-export const benchmarkModelCache = new Map();
+// benchmarkModelEntries by root, version and benchmark: the overview, each
+// benchmark page and writeBenchmarkGraphs all read them.
+const benchmarkModelCache = new Map();
 
 export function benchmarkModelIds(root) {
   const models = join(root, "models");
@@ -324,7 +323,8 @@ export function benchmarkModelIds(root) {
 
 // Every model of a benchmark's model pages, with its "Run the classifier" tabs
 // rendered from benchmarks/usage.md.j2 (mirrors render_usage in
-// scripts/benchmark_classifier.py, which test-models.py runs).
+// scripts/benchmark_classifier.py, which test-models.py runs) and the
+// embedding node's namespace and arguments of its classification graph.
 export function benchmarkModelEntries(root, version, bench) {
   const key = `${root}\0${version}\0${bench.id}`;
   if (benchmarkModelCache.has(key)) return benchmarkModelCache.get(key);
@@ -385,9 +385,6 @@ export function benchmarkModelEntries(root, version, bench) {
         },
       };
     });
-  if (entries.length > 0) {
-    benchmarkGraphModels.set(bench.id, entries.map((entry) => entry.graph));
-  }
   benchmarkModelCache.set(key, entries);
   return entries;
 }
@@ -635,10 +632,9 @@ export function renderBenchmarkPage(text, from, to, root, version, pages) {
 
   if (!id) {
     // One card per benchmark, linking to its page, where its results are.
-    const benchmarks = benchmarkConfigs(root).map((bench) => {
-      benchmarkModelEntries(root, version, bench);
-      return benchmarkValues(bench, version, modelPage, () => true);
-    });
+    const benchmarks = benchmarkConfigs(root).map((bench) =>
+      benchmarkValues(bench, version, modelPage, () => true),
+    );
     // All benchmarks run together for one ref, so the run is described once,
     // by the most recent run shown.
     const [latest] = benchmarks
@@ -760,9 +756,12 @@ export function benchmarkGraph(classifier, entry) {
 // benchmark, from the classifier process served next to it (writeStagingFiles,
 // writeReleaseProcessGraphs), and the classifier's UDF as
 // benchmarks/<id>/classifier-udf.py.
-export function writeBenchmarkGraphs() {
+export function writeBenchmarkGraphs(root, version) {
   let count = 0;
-  for (const [id, entries] of benchmarkGraphModels) {
+  for (const bench of benchmarkConfigs(root)) {
+    const { id } = bench;
+    const entries = benchmarkModelEntries(root, version, bench).map((entry) => entry.graph);
+    if (entries.length === 0) continue;
     const directory = join(publicDir, "benchmarks", id);
     const classifierFile = join(publicDir, classifierPath(id));
     if (!existsSync(classifierFile)) {

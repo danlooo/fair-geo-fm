@@ -58,6 +58,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useData } from "vitepress";
 import { VPButton } from "vitepress/theme";
 import "leaflet/dist/leaflet.css";
+import { ACTON, VIK, colormap } from "../../lib/colormaps.mjs";
+import { OSM_ATTRIBUTION, osmLayer } from "../../lib/osm.mjs";
 
 const props = defineProps({
   data: { type: String, required: true },
@@ -74,40 +76,13 @@ const config = computed(() => {
 });
 const tasks = computed(() => config.value.tasks ?? []);
 const regression = computed(() => config.value.type === "regression");
-// A regression's target is colored with acton (Crameri, Scientific colour
-// maps, https://doi.org/10.5281/zenodo.1243862): perceptually uniform,
-// readable with color-vision deficiencies, and muted. It has no greens, so
-// samples do not blend into vegetation; its darkest 30 % are left out, so low
-// values do not vanish on dark imagery. Stops are evenly spaced, sampled from
-// cmcrameri 1.8; colors in between are interpolated.
-const ACTON = [
-  "#665e8a", "#72628d", "#7e638e", "#8a648e", "#97658f", "#a56690", "#b46791",
-  "#c26b94", "#cd749b", "#d381a6", "#d78eb1", "#db9bbc", "#dfa8c7", "#e2b5d1",
-  "#e5c1db", "#e8cde4", "#ebd8ec", "#eee2f3", "#f0eafa",
-];
-// Targets with both signs (e.g. a carbon flux) are colored with the diverging
-// vik instead (same source), centered on 0: blue below, brown above, near
-// white at 0. Its darkest 10 % at both ends are left out, for the same reason.
-const VIK = [
-  "#243c5b", "#304f6e", "#3d6381", "#487493", "#5484a3", "#6996b1", "#85aac0",
-  "#a2becf", "#bfd2de", "#dee8ee", "#f7f5f4", "#eee1db", "#e1cabf", "#d4b4a3",
-  "#c89e89", "#bb876d", "#ad7459", "#9b654d", "#885542", "#724235", "#5d3028",
-];
-const toRgb = (hex) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
-const RAMPS = {
-  acton: { colors: ACTON, rgb: ACTON.map(toRgb) },
-  vik: { colors: VIK, rgb: VIK.map(toRgb) },
-};
+// A regression's target is colored with acton, targets with both signs (e.g.
+// a carbon flux) with the diverging vik, centered on 0 (lib/colormaps.mjs).
+const RAMPS = { acton: colormap(ACTON), vik: colormap(VIK) };
 
 // The color at position t (0 to 1) of the ramp.
 function rampColor(t) {
-  const { rgb } = ramp.value;
-  const scaled = Math.min(Math.max(t, 0), 1) * (rgb.length - 1);
-  const index = Math.min(Math.floor(scaled), rgb.length - 2);
-  const fraction = scaled - index;
-  const [a, b] = [rgb[index], rgb[index + 1]];
-  const channels = a.map((value, channel) => Math.round(value + (b[channel] - value) * fraction));
-  return `rgb(${channels.join(", ")})`;
+  return `rgb(${ramp.value.at(t).join(", ")})`;
 }
 const taskIndex = ref(0);
 const task = computed(() => tasks.value[taskIndex.value] ?? null);
@@ -382,10 +357,7 @@ onMounted(async () => {
 
     },
   );
-  const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  });
+  const streets = osmLayer(L);
   imagery.addTo(map);
   L.control.layers({ "Sentinel-2": imagery, OpenStreetMap: streets }, null, { position: "topright" }).addTo(map);
   addLegend();
@@ -479,11 +451,12 @@ function addLocator(bounds) {
   // width, centered on the samples, or farther out if their box would not fit.
   // Leaflet scales the nearest tiles rather than hide the layer between whole
   // zoom levels.
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  osmLayer(L, {
     minZoom: -2,
     minNativeZoom: 0,
     maxNativeZoom: 2,
     maxZoom: 2,
+    attribution: "",
   }).addTo(locator);
   const center = bounds.getCenter();
   const regionZoom = Math.log2((div.clientWidth / 256) * 2 * 1.2 * 1.3 * 1.3);
@@ -497,9 +470,7 @@ function addLocator(bounds) {
     ? L.circleMarker(center, { ...style, radius: 4, color: "#ffffff", fillOpacity: 1 })
     : L.rectangle(bounds, { ...style, color: "#d6336c", fillOpacity: 0.2 });
   mark.addTo(locator);
-  map.attributionControl.addAttribution(
-    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  );
+  map.attributionControl.addAttribution(OSM_ATTRIBUTION);
 }
 
 watch([taskIndex, isDark], restyle, { flush: "post" });
@@ -537,7 +508,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* The classes take the hues and lightness of the regression's ramp (ACTON):
+/* The classes take the hues and lightness of the regression's ramp (acton):
    negative its purple low end, positive its pink middle, as 0 and 1 of a
    target would, with about twice their chroma so they stand out on imagery,
    which looks the same in either theme. */

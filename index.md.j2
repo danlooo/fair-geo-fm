@@ -24,7 +24,7 @@ features:
     details: We ensure that all models are findable, accessible, interoperable, and reusable.
 ---
 
-<div class="feature-card">
+<FeatureCard>
   <img src="/tessera-v2-false-color.png" style="height:20rem;" alt="TESSERA v2 embeddings of Jena, first three principal components as RGB" />
   <div>
     <h2>Geospatial foundation models</h2>
@@ -32,9 +32,9 @@ features:
       Foundation models are large neural networks pretrained on broad data. They learn from satellite imagery, radar, elevation and climate data. Their main output is an embedding: a short list of numbers per pixel or area (e.g. 64 or 128 values) summarizing vegetation, water, built-up land or seasonality — far smaller than the source imagery. Training is already done, so embeddings can be reused for land cover, crops, habitats, change detection or disaster response, and are most valuable where labelled data are scarce.
     </p>
   </div>
-</div>
+</FeatureCard>
 
-<div class="feature-card figure-card">
+<FeatureCard class="figure-card">
   <div>
     <h2>Ready to use in openEO</h2>
     <p>
@@ -42,15 +42,15 @@ features:
     </p>
   </div>
   <img src="/openeo-graph.png" alt="openEO process graph for tessera embeddings" />
-</div>
+</FeatureCard>
 {% if previews.has_models %}
 
-<div class="feature-card embedding-card">
+<FeatureCard class="embedding-card">
   <EmbeddingMap data="{{ previews.data }}" default-model="tessera_v1" />
-</div>
+</FeatureCard>
 {% endif %}
 
-<div class="feature-card figure-card">
+<FeatureCard class="figure-card">
   <img src="/jena-artificial-turf.png" alt="Sports fields in Jena: artificial turf and natural grass, classified from Sentinel-2 grayscale, RGB and AlphaEarth embeddings" />
   <div>
     <h2><a href="./guide/background.html#why-use-geospatial-foundation-models">Why or why not use geospatial foundation models?</a></h2>
@@ -69,13 +69,13 @@ features:
       <li><strong>No single best model:</strong> scores vary by benchmark task</li>
     </ul>
   </div>
-</div>
+</FeatureCard>
 {% if overview.has_points %}
 
-<div class="feature-card benchmark-card">
+<FeatureCard class="benchmark-card">
   <div>
     <h2><a href="./benchmarks/">Benchmarks</a></h2>
     <BenchmarkScatter data="{{ overview.data }}" x="credits" y="roc_auc" />
   </div>
-</div>
+</FeatureCard>
 {% endif %}
