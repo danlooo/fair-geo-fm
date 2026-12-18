@@ -105,6 +105,7 @@ SAR_BACKSCATTER_COEFFICIENTS = {
     "gamma0-terrain",
 }
 
+
 def template_env(**options) -> jinja2.Environment:
     """The Jinja2 environment every repository template is rendered with.
 
@@ -166,6 +167,63 @@ def model_config(process_dir: Path) -> dict:
             for parameter in config["parameters"]
         ]
     return config
+
+
+def discover_models(repo_root: Path, selected: list[str] | None) -> list[Path]:
+    """Model directories that have both a config and a graph template."""
+    models = [
+        path
+        for path in sorted((repo_root / "models").iterdir())
+        if path.is_dir()
+        and (path / "config.json").is_file()
+        and (path / "process_graph.json.j2").is_file()
+    ]
+    if selected:
+        known = {path.name for path in models}
+        unknown = sorted(set(selected) - known)
+        if unknown:
+            raise SystemExit(f"unknown model(s): {', '.join(unknown)}")
+        models = [path for path in models if path.name in selected]
+    if not models:
+        raise SystemExit("no model directories with a process graph template found")
+    return models
+
+
+def parameter_values(config: dict) -> dict:
+    """The example values the documentation shows for a model.
+
+    Required parameters carry an ``example``; optional ones a
+    ``default_value``. The values are published in the process graph's
+    parameter schemas as well, but reading them from ``config.json`` keeps the
+    smoke test on the same values a user copies from the model page.
+    """
+    values = {}
+    for parameter in config.get("parameters", []):
+        name = parameter["name"]
+        if "example" in parameter:
+            values[name] = parameter["example"]
+        elif "default_value" in parameter:
+            values[name] = parameter["default_value"]
+        elif parameter.get("required"):
+            raise ValueError(f"required parameter {name!r} has no example")
+    return values
+
+
+def substitute_parameters(node, values: dict):
+    """Replace ``from_parameter`` nodes for the process's own parameters.
+
+    ``from_parameter`` is also used inside callback process graphs, where it
+    refers to the callback's ``x``/``value``/``data`` argument rather than a
+    process parameter. Only names present in ``values`` are substituted, so
+    those callback references are left untouched.
+    """
+    if isinstance(node, dict):
+        if set(node) == {"from_parameter"} and node["from_parameter"] in values:
+            return copy.deepcopy(values[node["from_parameter"]])
+        return {key: substitute_parameters(value, values) for key, value in node.items()}
+    if isinstance(node, list):
+        return [substitute_parameters(value, values) for value in node]
+    return node
 
 
 def display_default(parameter: dict) -> str:
@@ -755,8 +813,6 @@ def readme_url(base_url: str, model: str) -> str:
     )
 
 
-
-
 def validate_runtime_reference(
     process_dir: Path, graph: dict, expected_archive_url: str | None = None
 ) -> list[str]:
@@ -919,6 +975,24 @@ def render(
     graph = json.loads(rendered)
     text = json.dumps(graph, indent=2, ensure_ascii=False) + "\n"
     return text, graph, graph_url, archive_url
+
+
+def git_commit(repo_root: Path = Path(__file__).resolve().parent.parent) -> str:
+    """The checked-out commit of ``repo_root``, or ``""`` outside a git tree.
+
+    Recorded next to benchmark results and previews, so a result names the
+    code that produced it.
+    """
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
 
 
 def latest_release(repo_root: Path) -> str:

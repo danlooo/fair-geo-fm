@@ -86,10 +86,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -102,7 +100,6 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
-import openeo
 import pandas as pd
 import rasterio.features
 import requests
@@ -118,7 +115,26 @@ from benchmark_classifier import (
     task_labels,
 )
 from benchmark_classifier import render as render_classifier
-from process_graphs import DEFAULT_BASE_URL, render
+from cdse import (
+    BASELINE_ID,
+    BASELINE_NAME,
+    DEFAULT_BACKEND,
+    TERMINAL_STATUSES,
+    connect,
+    download_results,
+    job_statistics,
+    load_masked_sentinel2,
+    wait_for_job,
+)
+from process_graphs import (
+    DEFAULT_BASE_URL,
+    discover_models,
+    git_commit,
+    model_config,
+    parameter_values,
+    render,
+    substitute_parameters,
+)
 from pyproj import CRS
 from scipy.stats import pearsonr, spearmanr
 from sklearn.metrics import r2_score, roc_auc_score
@@ -128,27 +144,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 
 
-def _load_test_models():
-    """Import ``test-models.py`` (not a valid module name) for its CDSE helpers.
-
-    Sharing connect/wait/download/statistics keeps the benchmark on exactly the
-    code path the release smoke test exercises.
-    """
-    path = Path(__file__).resolve().parent / "test-models.py"
-    spec = importlib.util.spec_from_file_location("test_models", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-test_models = _load_test_models()
-
-BASELINE_ID = "s2_baseline"
-BASELINE_NAME = "Baseline Sentinel 2"
 BASELINE_BANDS = ["B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B11", "B12"]
-# SCL classes masked before compositing: no data, saturated, cloud shadow,
-# cloud medium/high probability, thin cirrus, snow.
-BASELINE_MASKED_SCL = [0, 1, 3, 8, 9, 10, 11]
 CLASSIFICATION_METRICS = ["accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc"]
 REGRESSION_METRICS = ["rmse", "r2", "spearman", "pearson"]
 SPATIAL_DIMENSIONS = {"x", "y", "lon", "lat"}
@@ -175,8 +171,8 @@ class Outcome:
 
 def discover_sources(selected: list[str] | None, baseline: bool) -> list[Source]:
     sources = []
-    for process_dir in test_models.discover_models(REPO_ROOT, selected):
-        config = json.loads((process_dir / "config.json").read_text(encoding="utf-8"))
+    for process_dir in discover_models(REPO_ROOT, selected):
+        config = model_config(process_dir)
         sources.append(
             Source(process_dir.name, config["name"], "model", process_dir, config)
         )
@@ -187,7 +183,7 @@ def discover_sources(selected: list[str] | None, baseline: bool) -> list[Source]
 
 def model_parameters(config: dict, bench: dict) -> dict:
     """The documented example values, with the benchmark area and year."""
-    values = test_models.parameter_values(config)
+    values = parameter_values(config)
     values["spatial_extent"] = bench["spatial_extent"]
     values["temporal_extent"] = bench["temporal_extent"]
     if "projection" in values:
@@ -226,7 +222,7 @@ def embedding_graph(source: Source, bench: dict, args) -> tuple[dict, dict | Non
     """A model's published process graph with the benchmark's parameters, as a
     flat graph ending in its ``save_result``, and the graph's job options."""
     _text, graph, _url, _archive = render(source.process_dir, args.base_url, version=args.version)
-    flat = test_models.substitute_parameters(
+    flat = substitute_parameters(
         graph["process_graph"], model_parameters(source.config, bench)
     )
     return flat, graph.get("default_job_options")
@@ -236,18 +232,9 @@ def baseline_cube(connection, bench: dict):
     """Quarterly cloud-masked median reflectances on the benchmark's 10 m UTM
     grid, one band per band and quarter (40 bands, no time dimension). Building
     it needs no login, so the graph can be inspected with ``cube.to_json()``."""
-    cube = connection.load_collection(
-        "SENTINEL2_L2A",
-        spatial_extent=bench["spatial_extent"],
-        temporal_extent=bench["temporal_extent"],
-        bands=[*BASELINE_BANDS, "SCL"],
-        max_cloud_cover=80,
+    cube = load_masked_sentinel2(
+        connection, bench["spatial_extent"], bench["temporal_extent"], BASELINE_BANDS
     )
-    scl = cube.band("SCL")
-    cloudy = scl == BASELINE_MASKED_SCL[0]
-    for value in BASELINE_MASKED_SCL[1:]:
-        cloudy = cloudy | (scl == value)
-    cube = cube.filter_bands(BASELINE_BANDS).mask(cloudy)
     year = int(bench["temporal_extent"][0][:4])
     quarters = [
         [f"{year}-01-01", f"{year}-04-01"],
@@ -306,7 +293,7 @@ def prune_jobs(connection, titles: set[str], keep: int) -> None:
     for title, group in sorted(by_title.items()):
         group.sort(key=lambda job: job.get("created") or "", reverse=True)
         for job in group[keep:]:
-            if job.get("status") not in test_models.TERMINAL_STATUSES:
+            if job.get("status") not in TERMINAL_STATUSES:
                 continue
             try:
                 connection.job(job["id"]).delete()
@@ -337,13 +324,13 @@ def run_source(source: Source, bench: dict, classifier: dict, args) -> Outcome:
     job = None
     submitted = time.monotonic()
     try:
-        connection = test_models.connect(args.backend)
+        connection = connect(args.backend)
         job = create_job(connection, source, bench, classifier, args)
         print(f"[{source.id}] created job {job.job_id}")
-        test_models.wait_for_job(job, args.timeout_minutes * 60, args.poll_interval)
+        wait_for_job(job, args.timeout_minutes * 60, args.poll_interval)
         download_dir = args.output_dir / "downloads" / source.id
         download_dir.mkdir(parents=True, exist_ok=True)
-        files = test_models.download_results(job, download_dir)
+        files = download_results(job, download_dir)
         netcdf = [path for path in files if path.suffix.lower() in {".nc", ".nc4"}]
         if len(netcdf) != 1:
             raise RuntimeError(f"expected one NetCDF result, got {files}")
@@ -356,7 +343,7 @@ def run_source(source: Source, bench: dict, classifier: dict, args) -> Outcome:
         traceback.print_exc()
     finally:
         if job is not None:
-            outcome.statistics = test_models.job_statistics(
+            outcome.statistics = job_statistics(
                 job, "benchmark", source.id, wall_time=time.monotonic() - submitted
             )
     return outcome
@@ -563,17 +550,6 @@ def oof_columns(table: pd.DataFrame, task_id: str) -> pd.DataFrame:
 # --- Run -------------------------------------------------------------------
 
 
-def git_commit() -> str:
-    try:
-        return subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return ""
 
 
 def run_metadata(args, bench: dict) -> dict:
@@ -617,8 +593,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--backend",
-        default=os.environ.get("OPENEO_BACKEND", test_models.DEFAULT_BACKEND),
-        help=f"openEO back-end URL (default: {test_models.DEFAULT_BACKEND})",
+        default=os.environ.get("OPENEO_BACKEND", DEFAULT_BACKEND),
+        help=f"openEO back-end URL (default: {DEFAULT_BACKEND})",
     )
     parser.add_argument(
         "--base-url",
@@ -735,7 +711,7 @@ def main() -> None:
             for source in discover_sources(None, baseline=True)
         }
         try:
-            prune_jobs(test_models.connect(args.backend), titles, max(args.keep_runs, 1))
+            prune_jobs(connect(args.backend), titles, max(args.keep_runs, 1))
         except Exception as error:  # noqa: BLE001 - housekeeping must not fail the run
             print(f"could not prune old jobs: {error}")
 

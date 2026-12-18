@@ -53,9 +53,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
-import subprocess
 import sys
 import time
 import traceback
@@ -66,7 +64,26 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
-from process_graphs import DEFAULT_BASE_URL, SHARED_EXAMPLES, render
+from cdse import (
+    BASELINE_ID,
+    BASELINE_NAME,
+    DEFAULT_BACKEND,
+    connect,
+    download_results,
+    job_statistics,
+    load_masked_sentinel2,
+    wait_for_job,
+)
+from process_graphs import (
+    DEFAULT_BASE_URL,
+    SHARED_EXAMPLES,
+    discover_models,
+    git_commit,
+    model_config,
+    parameter_values,
+    render,
+    substitute_parameters,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BANDS = 3
@@ -74,12 +91,7 @@ BANDS = 3
 # fixed seed so that every model on the same grid uses the same pixels.
 PCA_SAMPLES = 200_000
 PCA_SEED = 1337
-BASELINE_ID = "s2_baseline"
-BASELINE_NAME = "Baseline Sentinel 2"
 BASELINE_BANDS = ["B04", "B03", "B02"]
-# SCL classes masked before compositing, as in scripts/benchmark.py: no data,
-# saturated, cloud shadow, cloud medium/high probability, thin cirrus, snow.
-BASELINE_MASKED_SCL = [0, 1, 3, 8, 9, 10, 11]
 
 
 @dataclass
@@ -95,19 +107,7 @@ class Source:
     def extents(self) -> dict:
         if self.kind == "baseline":
             return SHARED_EXAMPLES
-        return test_models.parameter_values(self.config)
-
-
-def _load_test_models():
-    """Import ``test-models.py`` (not a valid module name) for its CDSE helpers."""
-    path = Path(__file__).resolve().parent / "test-models.py"
-    spec = importlib.util.spec_from_file_location("test_models", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-test_models = _load_test_models()
+        return parameter_values(self.config)
 
 
 def without_save_result(flat: dict) -> dict:
@@ -129,8 +129,8 @@ def discover_sources(selected: list[str] | None) -> list[Source]:
     models = [name for name in selected or [] if name != BASELINE_ID]
     sources = []
     if not selected or models:
-        for process_dir in test_models.discover_models(REPO_ROOT, models or None):
-            config = json.loads((process_dir / "config.json").read_text(encoding="utf-8"))
+        for process_dir in discover_models(REPO_ROOT, models or None):
+            config = model_config(process_dir)
             sources.append(Source(process_dir.name, config["name"], "model", process_dir, config))
     if not selected or BASELINE_ID in selected:
         sources.append(Source(BASELINE_ID, BASELINE_NAME, "baseline"))
@@ -141,7 +141,7 @@ def model_cube(connection, source: Source, args):
     """The model's example embeddings, all dimensions, and the job options the
     model's graph declares."""
     _text, graph, _url, _archive = render(source.process_dir, args.base_url, version=args.version)
-    flat = test_models.substitute_parameters(graph["process_graph"], source.extents())
+    flat = substitute_parameters(graph["process_graph"], source.extents())
     cube = connection.datacube_from_flat_graph(without_save_result(flat))
     return cube, graph.get("default_job_options")
 
@@ -149,18 +149,9 @@ def model_cube(connection, source: Source, args):
 def baseline_cube(connection, source: Source):
     """Cloud-masked yearly median of the Sentinel-2 red, green and blue bands."""
     extents = source.extents()
-    cube = connection.load_collection(
-        "SENTINEL2_L2A",
-        spatial_extent=extents["spatial_extent"],
-        temporal_extent=extents["temporal_extent"],
-        bands=[*BASELINE_BANDS, "SCL"],
-        max_cloud_cover=80,
+    cube = load_masked_sentinel2(
+        connection, extents["spatial_extent"], extents["temporal_extent"], BASELINE_BANDS
     )
-    scl = cube.band("SCL")
-    cloudy = scl == BASELINE_MASKED_SCL[0]
-    for value in BASELINE_MASKED_SCL[1:]:
-        cloudy = cloudy | (scl == value)
-    cube = cube.filter_bands(BASELINE_BANDS).mask(cloudy)
     return cube.reduce_dimension(dimension="t", reducer="median"), None
 
 
@@ -295,7 +286,7 @@ def run_source(source: Source, args) -> bool:
     submitted = time.monotonic()
     succeeded = False
     try:
-        connection = test_models.connect(args.backend)
+        connection = connect(args.backend)
         cube, options = preview_cube(connection, source, args)
         job = cube.create_job(
             title=f"ci_preview_{model}",
@@ -303,12 +294,12 @@ def run_source(source: Source, args) -> bool:
             job_options=options,
         )
         print(f"[{model}] created job {job.job_id}")
-        test_models.wait_for_job(job, args.timeout_minutes * 60, args.poll_interval)
+        wait_for_job(job, args.timeout_minutes * 60, args.poll_interval)
         download_dir = args.output_dir / "downloads" / model
         download_dir.mkdir(parents=True, exist_ok=True)
         files = sorted(
             path
-            for path in test_models.download_results(job, download_dir)
+            for path in download_results(job, download_dir)
             if path.suffix.lower() in {".tif", ".tiff"}
         )
         if not files:
@@ -324,7 +315,7 @@ def run_source(source: Source, args) -> bool:
             shares = ", ".join(f"{ratio:.1%}" for ratio in pca["explained_variance"])
             print(f"[{model}] PC1-3 of {pca['dimensions']} dimensions explain {shares}")
         verify(target)
-        statistics = test_models.job_statistics(
+        statistics = job_statistics(
             job, "preview", model, wall_time=time.monotonic() - submitted
         )
         values = source.extents()
@@ -366,15 +357,6 @@ def run_source(source: Source, args) -> bool:
     return succeeded
 
 
-def git_commit() -> str:
-    try:
-        return subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return ""
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
@@ -383,7 +365,7 @@ def main() -> None:
         help=f"model directory or {BASELINE_ID} (repeatable; default: all and the baseline)",
     )
     parser.add_argument("--output-dir", type=Path, default=REPO_ROOT / "previews-output")
-    parser.add_argument("--backend", default=test_models.DEFAULT_BACKEND)
+    parser.add_argument("--backend", default=DEFAULT_BACKEND)
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL, help="publication target of the runtime archives")
     parser.add_argument("--version", default="main", help="version label rendered into the graphs")
     parser.add_argument("--timeout-minutes", type=float, default=60)

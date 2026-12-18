@@ -62,7 +62,6 @@ TUTORIALS = REPO_ROOT / "guide" / "tutorials"
 
 BLOCK = re.compile(r"^```(\w+)\n(.*?)^```", re.S | re.M)
 FAILED_JOB = re.compile(r"Batch job '(j-[\w-]+)' didn't finish successfully")
-BACKEND = "https://openeo.dataspace.copernicus.eu"
 VARIABLE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 STAGING_URL = "https://danlooo.github.io/fair-geo-fm/main"
 INCLUDE = re.compile(r"^<<< \./([\w./-]+?)(?:\{\w+\})?$", re.M)
@@ -215,15 +214,10 @@ def run_and_echo(command: list[str], folder: Path, environment: dict) -> str | N
 
 def print_job_logs(job_id: str) -> None:
     """Every log entry of a failed CDSE job, with the session's credentials."""
-    import openeo
+    from cdse import DEFAULT_BACKEND, connect
 
     try:
-        connection = openeo.connect(BACKEND)
-        connection.authenticate_oidc_client_credentials(
-            client_id=os.environ["OPENEO_AUTH_CLIENT_ID"],
-            client_secret=os.environ["OPENEO_AUTH_CLIENT_SECRET"],
-            provider_id=os.environ.get("OPENEO_AUTH_PROVIDER_ID") or None,
-        )
+        connection = connect(DEFAULT_BACKEND)
         job = connection.job(job_id)
         try:
             entries = job.logs(audience="all")

@@ -39,19 +39,13 @@ import sys
 from pathlib import Path
 
 import benchmark_classifier
-from process_graphs import DEFAULT_BASE_URL, render
+from process_graphs import DEFAULT_BASE_URL, discover_models, render
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def model_dirs() -> list[Path]:
-    return sorted(
-        path
-        for path in (REPO_ROOT / "models").iterdir()
-        if path.is_dir()
-        and (path / "config.json").is_file()
-        and (path / "process_graph.json.j2").is_file()
-    )
+    return discover_models(REPO_ROOT, None)
 
 
 def check_models(base_url: str, benchmark_id: str) -> list[str]:
