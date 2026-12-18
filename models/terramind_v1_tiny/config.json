@@ -30,6 +30,7 @@
     ],
     "weights_archive": "terramind_v1_tiny",
     "weights_archive_path": "terramind_onnx",
+    "weights_revision": "2b5ac0a3ed7dd7e922ccfd595b56607f342df343",
     "parameters": [
         {
             "name": "spatial_extent",

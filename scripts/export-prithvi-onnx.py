@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
 """Export the Prithvi-EO-2.0 100M-TL encoder to ONNX for the openEO UDF.
 
-Run once, offline, with pinned torch (see ``_build.yml`` for the CI invocation):
-
-    uv venv .venv-export
-    uv pip install --python .venv-export/bin/python \\
-        --default-index https://download.pytorch.org/whl/cpu "torch==2.7.1+cpu"
-    uv pip install --python .venv-export/bin/python \\
-        "onnx==1.17.0" "onnxruntime==1.20.1" "einops==0.8.2" "huggingface_hub==0.34.4"
-    .venv-export/bin/python scripts/export-prithvi-onnx.py \\
-        --hf-revision 2c84e383194986040f883cc43d7869002c425e1b --out weights
+Run through ``scripts/export-weights.sh prithvi_eo_v2``, which installs the pinned
+environment and passes the checkpoint revision (``weights_revision`` in the model's
+``config.json``) and the torch version from ``scripts/export-pins.sh``.
 
 The exported graph takes three inputs:
 
@@ -220,7 +214,8 @@ def main() -> None:
         help="Hugging Face commit of the weights, not a branch",
     )
     parser.add_argument(
-        "--torch-version", default="2.7.1", help="pinned torch version"
+        "--torch-version", required=True,
+        help="pinned torch version (TORCH_VERSION in scripts/export-pins.sh)"
     )
     parser.add_argument(
         "--out", type=Path, default=Path("dist"), help="output directory"

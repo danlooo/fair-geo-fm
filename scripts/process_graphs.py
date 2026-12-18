@@ -581,6 +581,20 @@ def validate_model_config(process_dir: Path) -> list[str]:
                 f"{config_file}: 'weights_archive_path' requires "
                 "'weights_archive'"
             )
+    # The archive is exported from a Hugging Face checkpoint pinned to a
+    # commit (scripts/export-weights.sh), never a mutable branch.
+    revision = config.get("weights_revision")
+    if "weights_archive" in config and not (
+        isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision)
+    ):
+        problems.append(
+            f"{config_file}: 'weights_revision' must be the 40-character "
+            "Hugging Face commit the archive is exported from"
+        )
+    elif "weights_revision" in config and "weights_archive" not in config:
+        problems.append(
+            f"{config_file}: 'weights_revision' requires 'weights_archive'"
+        )
     # A model that loads Sentinel-1 names the sar_backscatter coefficient in
     # config.json; the graph template and the model page read it from there.
     if "sar_backscatter_coefficient" in config:

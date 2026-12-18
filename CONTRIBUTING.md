@@ -101,8 +101,10 @@ by external standards keep their published spelling even when that differs
     `from_parameter`; the build rejects unused ones.
     A model whose checkpoint is exported to an archive published by this
     repository rather than downloaded from an external host sets
-    `weights_archive` (the zip name under `weights/`) and, optionally,
-    `weights_archive_path` (the extract directory alias, default `weights`).
+    `weights_archive` (the zip name under `weights/`), `weights_revision`
+    (the Hugging Face commit the archive is exported from, required with
+    `weights_archive`) and, optionally, `weights_archive_path` (the extract
+    directory alias, default `weights`).
     The template receives the per-target URL as
     <code v-pre>{{ weights_url }}</code>; see
     [Model archives](#model-archives).
@@ -440,7 +442,11 @@ the harvester needs on top of it (`repository-code`, and `type`, `title` and
   width is missing. The TESSERA export uses the Dynamo exporter (opset 18) so
   both time dimensions stay dynamic; Prithvi and TerraMind use the legacy
   tracer (opset 17).
-- `config.json` declares the archive with `weights_archive` (the zip base name)
+- `scripts/export-weights.sh` exports every archive: the build tool versions
+  (torch, TerraTorch, ONNX) come from `scripts/export-pins.sh`, which are not
+  UDF runtimes, and each checkpoint from the model's `weights_revision`.
+- `config.json` declares the archive with `weights_archive` (the zip base name),
+  its checkpoint commit with `weights_revision`,
   and optionally `weights_archive_path` (the directory the archive extracts to
   in the UDF sandbox, default `weights`). The process graph template references
   <code v-pre>{{ weights_url }}</code> in `udf-dependency-archives`.

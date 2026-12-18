@@ -42,7 +42,8 @@ A model directory with a `process_graph.json.j2` contains:
   architecture, input sources, extents, dimensions and parameters. The build
   validates it and both templates render from it. A model whose checkpoint is
   published by this repository also sets `weights_archive` (zip name under
-  `weights/`) and optionally `weights_archive_path` (extraction alias).
+  `weights/`), `weights_revision` (the Hugging Face commit it is exported
+  from) and optionally `weights_archive_path` (extraction alias).
   A frozen embedding product sets `coverage` (source `type` and `url`).
 - `stac.json` — the MLM/processing/scientific fields that cannot be derived.
 - `process_graph.json` — **generated**, git-ignored. Never edit by hand.
@@ -79,16 +80,11 @@ uv run scripts/create-python-dependency-archive.py \
 # in two versions, no clashing modules, nothing the UDF sandbox provides)
 uv run scripts/check-runtimes.py --require-archives
 
-# Export a model archive (git-ignored output; _build.yml pins the versions)
-uv run --with "torch==2.7.1" --with "terratorch==1.2.1" --with "onnx==1.17.0" \
-    scripts/export-terramind-onnx.py --model terramind_v1_tiny \
-    --hf-revision <commit> --out weights
-uv run --with "torch==2.7.1" --with "onnx==1.17.0" --with "onnxruntime==1.20.1" \
-    --with "einops==0.8.2" --with "huggingface_hub" --with "numpy" \
-    scripts/export-prithvi-onnx.py --hf-revision <commit> --out weights
-uv run --with "torch==2.7.1" --with "onnx==1.17.0" --with "onnxruntime==1.20.1" \
-    --with "onnxscript" --with "huggingface_hub" --with "numpy" \
-    scripts/export-tessera-onnx.py --hf-revision <commit> --out weights
+# Export the model archives (git-ignored output in weights/): build tool
+# versions from scripts/export-pins.sh (not UDF runtimes), checkpoints from
+# each model's weights_revision; the single way to export, CI uses it too
+scripts/export-weights.sh                  # every model
+scripts/export-weights.sh tessera_v2       # one model
 
 # Run a model's documented example on CDSE (needs credentials, see below)
 OPENEO_AUTH_CLIENT_ID=... OPENEO_AUTH_CLIENT_SECRET=... \
@@ -179,7 +175,7 @@ without them, validate with the `--check` commands above.
 | `docs/.vitepress/**` | `docs/src/`, `docs/public/`, `docs/.vitepress/site-root/`, `docs/.vitepress/version.json` |
 | `benchmarks/*/config.json`, `benchmarks/udf.py`, `benchmarks/*.j2` | `benchmarks/*/process_graph.json`, `benchmark-output/`, `previews-output/`, `coverage-output/`, `turf-figure-output/`, `tutorials-output/`, the `benchmark-results`, `embedding-previews`, `embedding-coverage` and `tutorial-figures` branches (written by CI) |
 | `runtimes/*/requirements.txt` | `checksums.sha256` |
-| `scripts/export-*-onnx.py`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |
+| `scripts/export-*-onnx.py`, `scripts/export-pins.sh`, `scripts/vendor/*.py` | `weights/*.zip`, `weights/*.json` |
 
 All the right-hand files are git-ignored build outputs. If one is wrong, fix
 its source and regenerate rather than patching the output.

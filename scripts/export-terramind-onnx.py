@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
 """Export a TerraMind 1.0 encoder to ONNX for the openEO UDF.
 
-Run once, offline, with pinned TerraTorch and torch versions:
-
-    uv venv .venv-export
-    uv pip install --python .venv-export/bin/python \\
-        --extra-index-url https://download.pytorch.org/whl/cpu \\
-        "torch==2.7.1+cpu" "terratorch==1.2.1"
-    .venv-export/bin/python scripts/export-terramind-onnx.py \\
-        --model terramind_v1_tiny \\
-        --hf-revision 2b5ac0a3ed7dd7e922ccfd595b56607f342df343 \\
-        --out weights
+Run through ``scripts/export-weights.sh terramind_v1_tiny``, which installs
+the pinned environment and passes the checkpoint revision (``weights_revision``
+in the model's ``config.json``) and the versions from ``scripts/export-pins.sh``.
 
 The exported graph takes three inputs in their raw value ranges:
 
@@ -195,10 +188,12 @@ def main() -> None:
         help="Hugging Face commit of the weights, not a branch",
     )
     parser.add_argument(
-        "--torch-version", default="2.7.1", help="pinned torch version"
+        "--torch-version", required=True,
+        help="pinned torch version (TORCH_VERSION in scripts/export-pins.sh)"
     )
     parser.add_argument(
-        "--terratorch-version", default="1.2.1", help="pinned TerraTorch version"
+        "--terratorch-version", required=True,
+        help="pinned TerraTorch version (TERRATORCH_VERSION in scripts/export-pins.sh)"
     )
     parser.add_argument(
         "--out", type=Path, default=Path("dist"), help="output directory"

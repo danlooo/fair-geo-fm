@@ -32,6 +32,7 @@
     "dimensions_label": "Matryoshka",
     "weights_archive": "tessera_v2",
     "weights_archive_path": "tessera_onnx",
+    "weights_revision": "bd08c90bf56ca6a1e7609a395cd47115fa12f1d8",
     "parameters": [
         {
             "name": "spatial_extent",

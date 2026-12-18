@@ -26,6 +26,7 @@
     ],
     "weights_archive": "prithvi_eo_v2",
     "weights_archive_path": "prithvi_onnx",
+    "weights_revision": "2c84e383194986040f883cc43d7869002c425e1b",
     "parameters": [
         {
             "name": "spatial_extent",
