@@ -226,7 +226,7 @@ jobs:
     if: always() && inputs.publish && needs.benchmark.result != 'skipped'
     runs-on: ubuntu-latest
     outputs:
-      changed: ${{ steps.commit.outcome == 'success' }}
+      changed: ${{ steps.commit.outputs.changed }}
     # One writer of the benchmark-results branch at a time.
     concurrency:
       group: benchmark-publish
@@ -243,48 +243,37 @@ jobs:
           path: benchmark-output
           merge-multiple: true
 
+      # The action comes from the commit this workflow runs from, not from
+      # the checked-out ref: an older tag predates it.
+      - name: Check out the publish action
+        if: hashFiles('benchmark-output/*/results.json') != ''
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: .github/actions
       - name: Commit results to the benchmark-results branch
         id: commit
         if: hashFiles('benchmark-output/*/results.json') != ''
-        env:
-          BRANCH: benchmark-results
-        run: |
-          set -euo pipefail
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          worktree="$RUNNER_TEMP/benchmark-results"
-          if git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
-            git worktree add --detach "$worktree" "origin/$BRANCH"
-          else
-            # First run: start an orphan branch that only holds results.
-            git worktree add --detach "$worktree" HEAD
-            git -C "$worktree" switch --orphan "$BRANCH"
-            printf '%s\n' \
-              "# Benchmark results" \
-              "" \
-              "Written by \`.github/workflows/_benchmark.yml\` on the default branch," \
-              "one JSON file per run under \`results/\`. Rendered on the Benchmarks" \
-              "page of the documentation site by \`scripts/prepare-docs.mjs\`." \
-              > "$worktree/README.md"
-          fi
-          mkdir -p "$worktree/results"
-          run_ids=()
-          for results in benchmark-output/*/results.json; do
-            run_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run"]["id"])' "$results")"
-            cp "$results" "$worktree/results/$run_id.json"
-            run_ids+=("$run_id")
-          done
-          git -C "$worktree" add README.md results
-          git -C "$worktree" commit -m "Add benchmark results ${run_ids[*]}"
-          for attempt in 1 2 3; do
-            if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
-              exit 0
-            fi
-            git -C "$worktree" fetch origin "$BRANCH"
-            git -C "$worktree" rebase FETCH_HEAD
-          done
-          echo "could not push to $BRANCH" >&2
-          exit 1
+        uses: ./.ci/.github/actions/publish-orphan-branch
+        with:
+          branch: benchmark-results
+          readme: |-
+            # Benchmark results
+
+            Written by `.github/workflows/_benchmark.yml` on the default branch,
+            one JSON file per run under `results/`. Rendered on the Benchmarks
+            page of the documentation site by `scripts/prepare-docs.mjs`.
+          paths: results
+          copy: |
+            mkdir -p "$worktree/results"
+            run_ids=()
+            for results in benchmark-output/*/results.json; do
+              run_id="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run"]["id"])' "$results")"
+              cp "$results" "$worktree/results/$run_id.json"
+              run_ids+=("$run_id")
+            done
+            message="Add benchmark results ${run_ids[*]}"
 
       # The results of the benchmarks that finished are published above; the
       # run still fails when any benchmark (or any source in it) failed.

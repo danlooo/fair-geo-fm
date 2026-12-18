@@ -1,0 +1,114 @@
+name: Publish to an orphan branch
+description: >-
+  Commit CI output to an orphan branch that holds nothing else (benchmark
+  results, embedding previews, coverage maps, tutorial figures), retrying the
+  push when a concurrent run wrote first. The repository must be checked out
+  with credentials that may push. The branch is created with a README on the
+  first run.
+
+inputs:
+  branch:
+    description: The orphan branch to write.
+    required: true
+  readme:
+    description: README.md of the branch, written only when the branch is created.
+    required: true
+  paths:
+    description: Space-separated paths in the branch that `copy` writes; only these and README.md are staged.
+    required: true
+  copy:
+    description: >-
+      Bash run inside this step to copy the output into the branch, with
+      `$worktree` holding the branch's checkout. It sets `message`, the commit
+      message.
+    required: true
+  required-ids:
+    description: >-
+      Optional space-separated ids (e.g. models) that must each have every
+      `required-files` entry on the branch after publishing, including ids
+      this run did not write.
+    default: ""
+  required-files:
+    description: Space-separated printf patterns of the files each required id needs, e.g. `previews/%s.tif previews/%s.json`.
+    default: ""
+
+outputs:
+  changed:
+    description: "`true` when a commit was pushed, `false` when the branch already held the output."
+    value: ${{ steps.publish.outputs.changed }}
+
+runs:
+  using: composite
+  steps:
+    - id: publish
+      shell: bash
+      env:
+        BRANCH: ${{ inputs.branch }}
+        README: ${{ inputs.readme }}
+        PATHS: ${{ inputs.paths }}
+        COPY: ${{ inputs.copy }}
+        REQUIRED_IDS: ${{ inputs.required-ids }}
+        REQUIRED_FILES: ${{ inputs.required-files }}
+      run: |
+        set -euo pipefail
+        git config --global user.name "github-actions[bot]"
+        git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        worktree="$RUNNER_TEMP/$BRANCH"
+        if git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+          git worktree add --detach "$worktree" "origin/$BRANCH"
+        else
+          # First run: start an orphan branch that only holds this output.
+          git worktree add --detach "$worktree" HEAD
+          git -C "$worktree" switch --orphan "$BRANCH"
+          printf '%s\n' "$README" > "$worktree/README.md"
+        fi
+
+        message=""
+        eval "$COPY"
+        if [ -z "$message" ]; then
+          echo "the copy script must set message" >&2
+          exit 1
+        fi
+
+        # shellcheck disable=SC2086 # PATHS is a word list
+        git -C "$worktree" add README.md $PATHS
+        changed=false
+        if git -C "$worktree" diff --cached --quiet; then
+          echo "no changes"
+        else
+          git -C "$worktree" commit -m "$message"
+          pushed=false
+          for _ in 1 2 3; do
+            if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
+              pushed=true
+              break
+            fi
+            git -C "$worktree" fetch origin "$BRANCH"
+            git -C "$worktree" rebase FETCH_HEAD
+          done
+          if [ "$pushed" != true ]; then
+            echo "could not push to $BRANCH" >&2
+            exit 1
+          fi
+          changed=true
+        fi
+        echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+        # The site offers every id, so the branch must hold the files of each,
+        # including those this run did not write.
+        if [ -n "$REQUIRED_IDS" ]; then
+          files="$(git -C "$worktree" ls-tree -r --name-only HEAD)"
+          missing=()
+          for id in $REQUIRED_IDS; do
+            for pattern in $REQUIRED_FILES; do
+              # shellcheck disable=SC2059 # the pattern is the format
+              file="$(printf "$pattern" "$id")"
+              grep -qxF "$file" <<< "$files" || missing+=("$file")
+            done
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "missing on $BRANCH: ${missing[*]}" >&2
+            exit 1
+          fi
+          echo "$BRANCH holds every required file for: $REQUIRED_IDS"
+        fi

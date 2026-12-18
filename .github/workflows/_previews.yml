@@ -224,74 +224,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      # Every page that shows one of these needs it on the branch, so the
+      # action also checks that every model of the ref has its files there,
+      # including those this run did not write.
+      # The action comes from the commit this workflow runs from, not from
+      # the checked-out ref: an older tag predates it.
+      - name: Check out the publish action
+        if: always() && inputs.publish && hashFiles('previews-output/*.json') != ''
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: .github/actions
       - name: Commit previews to the embedding-previews branch
         id: commit
         if: always() && inputs.publish && hashFiles('previews-output/*.json') != ''
-        run: |
-          set -euo pipefail
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          worktree="$RUNNER_TEMP/embedding-previews"
-          if git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
-            git worktree add --detach "$worktree" "origin/$BRANCH"
-          else
-            # First run: start an orphan branch that only holds previews.
-            git worktree add --detach "$worktree" HEAD
-            git -C "$worktree" switch --orphan "$BRANCH"
-            printf '%s\n' \
-              "# Embedding previews" \
-              "" \
-              "Written by \`.github/workflows/_previews.yml\`: the first three principal" \
-              "components of every model's embeddings as \`previews/<model>.tif\`, with its metadata" \
-              "in \`previews/<model>.json\`. Shown on the home page of the documentation" \
-              "site by \`scripts/prepare-docs.mjs\`." \
-              > "$worktree/README.md"
-          fi
-          mkdir -p "$worktree/previews"
-          models=()
-          for meta in previews-output/*.json; do
-            model="$(basename "$meta" .json)"
-            [ -s "previews-output/$model.tif" ] || continue
-            cp "$meta" "previews-output/$model.tif" "$worktree/previews/"
-            models+=("$model")
-          done
-          git -C "$worktree" add README.md previews
-          if git -C "$worktree" diff --cached --quiet; then
-            echo "no changes"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git -C "$worktree" commit -m "Update embedding previews ${models[*]} ($REF)"
-          for attempt in 1 2 3; do
-            if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
-              echo "changed=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            git -C "$worktree" fetch origin "$BRANCH"
-            git -C "$worktree" rebase FETCH_HEAD
-          done
-          echo "could not push to $BRANCH" >&2
-          exit 1
+        uses: ./.ci/.github/actions/publish-orphan-branch
+        with:
+          branch: ${{ env.BRANCH }}
+          readme: |-
+            # Embedding previews
 
-      # The home page offers every model of the ref and the baseline, so the
-      # branch must hold a preview for each, including those this run did not
-      # render.
-      - name: Check the branch has a preview for every model
-        if: always() && steps.commit.outcome == 'success'
-        env:
-          ALL: ${{ steps.models.outputs.all }}
-        run: |
-          set -euo pipefail
-          git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-          files="$(git ls-tree -r --name-only "origin/$BRANCH" -- previews)"
-          missing=()
-          for model in $ALL; do
-            for file in "previews/$model.tif" "previews/$model.json"; do
-              grep -qxF "$file" <<< "$files" || missing+=("$file")
+            Written by `.github/workflows/_previews.yml`: the first three principal
+            components of every model's embeddings as `previews/<model>.tif`, with its metadata
+            in `previews/<model>.json`. Shown on the home page of the documentation
+            site by `scripts/prepare-docs.mjs`.
+          paths: previews
+          copy: |
+            mkdir -p "$worktree/previews"
+            models=()
+            for meta in previews-output/*.json; do
+              model="$(basename "$meta" .json)"
+              [ -s "previews-output/$model.tif" ] || continue
+              cp "$meta" "previews-output/$model.tif" "$worktree/previews/"
+              models+=("$model")
             done
-          done
-          if [ ${#missing[@]} -gt 0 ]; then
-            printf 'missing on %s: %s\n' "$BRANCH" "${missing[@]}" >&2
-            exit 1
-          fi
-          echo "$BRANCH holds a preview for every model: $ALL"
+            message="Update embedding previews ${models[*]} ($REF)"
+          required-ids: ${{ steps.models.outputs.all }}
+          required-files: previews/%s.tif previews/%s.json

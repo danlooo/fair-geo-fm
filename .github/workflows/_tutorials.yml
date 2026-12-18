@@ -153,56 +153,41 @@ jobs:
           path: tutorials-output
           merge-multiple: true
 
+      # The action comes from the commit this workflow runs from, not from
+      # the checked-out ref: an older tag predates it.
+      - name: Check out the publish action
+        if: hashFiles('tutorials-output/*/*.png') != ''
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: .github/actions
       - name: Commit figures to the tutorial-figures branch
         id: commit
         if: hashFiles('tutorials-output/*/*.png') != ''
-        run: |
-          set -euo pipefail
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          worktree="$RUNNER_TEMP/tutorial-figures"
-          if git fetch --depth=1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
-            git worktree add --detach "$worktree" "origin/$BRANCH"
-          else
-            # First run: start an orphan branch that only holds figures.
-            git worktree add --detach "$worktree" HEAD
-            git -C "$worktree" switch --orphan "$BRANCH"
-            printf '%s\n' \
-              "# Tutorial figures" \
-              "" \
-              "Written by \`.github/workflows/_tutorials.yml\`: every figure the code of a" \
-              "tutorial page displays with \`plt.show()\`, as \`tutorials/<id>/figure_<n>.png\`." \
-              "Shown on the tutorial pages of the documentation site by" \
-              "\`scripts/prepare-docs.mjs\`." \
-              > "$worktree/README.md"
-          fi
-          tutorials=()
-          for folder in tutorials-output/*/; do
-            tutorial="$(basename "$folder")"
-            compgen -G "$folder*.png" > /dev/null || continue
-            # Replace the tutorial's figures, so removed figures disappear.
-            rm -rf "$worktree/tutorials/$tutorial"
-            mkdir -p "$worktree/tutorials/$tutorial"
-            cp "$folder"*.png "$worktree/tutorials/$tutorial/"
-            tutorials+=("$tutorial")
-          done
-          git -C "$worktree" add README.md tutorials
-          if git -C "$worktree" diff --cached --quiet; then
-            echo "no changes"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git -C "$worktree" commit -m "Update tutorial figures ${tutorials[*]} ($REF)"
-          for attempt in 1 2 3; do
-            if git -C "$worktree" push origin "HEAD:refs/heads/$BRANCH"; then
-              echo "changed=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            git -C "$worktree" fetch origin "$BRANCH"
-            git -C "$worktree" rebase FETCH_HEAD
-          done
-          echo "could not push to $BRANCH" >&2
-          exit 1
+        uses: ./.ci/.github/actions/publish-orphan-branch
+        with:
+          branch: ${{ env.BRANCH }}
+          readme: |-
+            # Tutorial figures
+
+            Written by `.github/workflows/_tutorials.yml`: every figure the code of a
+            tutorial page displays with `plt.show()`, as `tutorials/<id>/figure_<n>.png`.
+            Shown on the tutorial pages of the documentation site by
+            `scripts/prepare-docs.mjs`.
+          paths: tutorials
+          copy: |
+            tutorials=()
+            for folder in tutorials-output/*/; do
+              tutorial="$(basename "$folder")"
+              compgen -G "$folder*.png" > /dev/null || continue
+              # Replace the tutorial's figures, so removed figures disappear.
+              rm -rf "$worktree/tutorials/$tutorial"
+              mkdir -p "$worktree/tutorials/$tutorial"
+              cp "$folder"*.png "$worktree/tutorials/$tutorial/"
+              tutorials+=("$tutorial")
+            done
+            message="Update tutorial figures ${tutorials[*]} ($REF)"
 
       # The figures of the tutorials that passed are published above; the run
       # still fails when any tutorial failed.
