@@ -26,15 +26,16 @@ integration would use, so the record is self-contained and citable.
 
 That rules out Zenodo's automatic GitHub integration, which only archives a
 repository snapshot under its own paths. This script opens a new version of the
-project's existing concept record (``--concept-doi``, default
-``10.5281/zenodo.24275707``) through Zenodo's InvenioRDM API, reserves the
+project's existing concept record (``--concept-doi``, default: the ``doi``
+of the root ``CITATION.cff``) through Zenodo's InvenioRDM API, reserves the
 version DOI before uploading, renders every process graph and model README
 with the record's file URL as the base URL, uploads all files, and publishes
 the version last so a partially uploaded record never goes live. The concept
 DOI therefore always resolves to the latest release. If Zenodo reports the
 concept record as deleted (HTTP 410 with a tombstone), there is no version to
 add to, so the script creates a new root record; the summary and the
-``concept_doi`` step output carry the new concept DOI to configure.
+``concept_doi`` step output carry the new concept DOI to put in
+``CITATION.cff``.
 
 The old deposition bucket API (``PUT /api/files/<bucket>/<key>``) is no longer
 served by Zenodo; files are uploaded to the draft record instead, as documented
@@ -44,12 +45,13 @@ The token needs the ``deposit:write`` and ``deposit:actions`` scopes and is
 read from ``ZENODO_ACCESS_TOKEN`` by default.
 
 Usage:
-    uv run scripts/publish-release.py --version v0.2 \\
-        --creators-json '[{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'
+    uv run scripts/publish-release.py --version v0.2
 
-The title defaults to ``fair-geo-fm`` (the version is metadata, not part of
-the title) and the description to an HTML blurb linking the project, openEO,
-and the documentation site for that version.
+The record's title, description (the ``abstract``), creators (the ``authors``),
+license, keywords and resource type (``type``) come from ``CITATION.cff`` at
+the repository root (``scripts/project_citation.py``); the version is a
+separate metadata field, and the description links the source code and that
+version's documentation.
 
 Runtime archives (``runtimes/*/dependencies.zip``) must already be built, e.g.
 with ``scripts/create-python-dependency-archive.py``.
@@ -58,7 +60,7 @@ with ``scripts/create-python-dependency-archive.py``.
 from __future__ import annotations
 
 import argparse
-import json
+import html
 import os
 import shutil
 import subprocess
@@ -74,6 +76,7 @@ import requests
 
 import benchmark_classifier
 import citation
+import project_citation
 from process_graphs import (
     CONCEPT_DOI,
     SITE_BASE_URL,
@@ -91,10 +94,9 @@ from process_graphs import (
 from stac_catalog import build_catalog, write_catalog
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_CREATORS = citation.DEFAULT_CREATORS
 # Concept (root) DOI of the fair-geo-fm record. Every release is published as a
 # new version of this record, so this DOI always resolves to the latest version.
-# Defined in scripts/process_graphs.py, which also renders the model READMEs.
+# The doi of CITATION.cff, read by scripts/process_graphs.py.
 DEFAULT_CONCEPT_DOI = CONCEPT_DOI
 # Zenodo serves ``application/json`` in its retired deposition shape by
 # default; this media type selects the native InvenioRDM representation.
@@ -232,44 +234,53 @@ def concept_record_id(doi: str) -> str:
     return recid
 
 
-def release_title() -> str:
-    """Zenodo record title; the version is a separate metadata field."""
-    return "fair-geo-fm"
-
-
-def release_description(version: str) -> str:
-    """Zenodo record description as HTML, linking the project and its docs."""
-    site = f"https://danlooo.github.io/fair-geo-fm/{version}"
+def release_description(cff: dict, version: str) -> str:
+    """Zenodo record description as HTML: the CFF ``abstract``, then links to
+    the source code and the version's documentation."""
+    site = f"{SITE_BASE_URL}/{version}/"
+    code = cff["repository-code"]
     return (
-        '<p><a href="https://github.com/danlooo/fair-geo-fm">'
-        "FAIR geospatial foundation models</a>, ready to use in "
-        '<a href="https://openeo.org">openEO</a>. '
-        "This dataset contains openEO process graphs, runtimes and code used at "
-        f'<a href="{site}">{site}</a>.</p>'
+        f"<p>{html.escape(cff['abstract'])}</p>"
+        f'<p>Source code: <a href="{code}">{code}</a>. '
+        f'Documentation of this version: <a href="{site}">{site}</a>.</p>'
     )
 
 
-def creators_metadata(creators: list[dict]) -> list[dict]:
-    """Translate ``[{name: "Loos, Daniel", orcid: "..."}]`` to the InvenioRDM shape.
+def license_ids(cff: dict) -> list[dict]:
+    """Zenodo rights of the CFF ``license``: SPDX ids, lowercased as Zenodo's
+    license vocabulary spells them (``CC0-1.0`` -> ``cc0-1.0``)."""
+    licenses = cff["license"] if isinstance(cff["license"], list) else [cff["license"]]
+    return [{"id": license.lower()} for license in licenses]
 
-    ``orcid`` is optional and becomes a creator identifier, so Zenodo links the
-    record to the ORCID profile.
+
+def creators_metadata(authors: list[dict]) -> list[dict]:
+    """Translate CFF authors to InvenioRDM creators.
+
+    A person (``family-names``, ``given-names``) becomes a personal creator,
+    an entity (``name``) an organizational one. ``orcid`` (a URL in CFF)
+    becomes a creator identifier, so Zenodo links the record to the ORCID
+    profile; ``affiliation`` is optional.
     """
     translated = []
-    for creator in creators:
-        if "person_or_org" in creator:
-            translated.append(creator)
-            continue
-        person = {"type": "personal", "name": creator["name"]}
-        if ", " in creator["name"]:
-            family_name, given_name = creator["name"].split(", ", 1)
-            person["family_name"] = family_name
-            person["given_name"] = given_name
-        if creator.get("orcid"):
-            person["identifiers"] = [
-                {"identifier": creator["orcid"], "scheme": "orcid"}
-            ]
-        translated.append({"person_or_org": person})
+    for author in authors:
+        if author.get("family-names"):
+            family, given = author["family-names"], author.get("given-names", "")
+            person = {
+                "type": "personal",
+                "name": f"{family}, {given}" if given else family,
+                "family_name": family,
+            }
+            if given:
+                person["given_name"] = given
+        else:
+            person = {"type": "organizational", "name": author["name"]}
+        if author.get("orcid"):
+            orcid = author["orcid"].removeprefix("https://orcid.org/")
+            person["identifiers"] = [{"identifier": orcid, "scheme": "orcid"}]
+        entry = {"person_or_org": person}
+        if author.get("affiliation"):
+            entry["affiliations"] = [{"name": author["affiliation"]}]
+        translated.append(entry)
     return translated
 
 
@@ -342,7 +353,6 @@ def stage_files(
     version: str,
     doi: str,
     *,
-    creators: list[dict] | None = None,
     stac_link_href: Callable[[str], str] | None = None,
 ) -> list[tuple[str, Path]]:
     """Render graphs and collect code/runtime/source/STAC files as (key, path).
@@ -425,7 +435,6 @@ def stage_files(
             base_url=base_url,
             version=version,
             doi=doi,
-            creators=creators,
             date_released=date.today().isoformat(),
         )
         problems = citation.validate(cff_text, f"{process_dir.name}/{citation.CITATION_FILE}")
@@ -601,22 +610,7 @@ def write_summary(lines: list[str]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "--title", default=None,
-        help="Zenodo record title (default: 'fair-geo-fm')",
-    )
     parser.add_argument("--version", required=True, help="version string, e.g. the release tag")
-    parser.add_argument(
-        "--description", default=None,
-        help="Zenodo record description as HTML (default: project blurb linking the docs)",
-    )
-    parser.add_argument(
-        "--creators-json", default=json.dumps(DEFAULT_CREATORS),
-        help=(
-            "Zenodo creators as JSON, e.g. "
-            '\'[{"name": "Loos, Daniel", "orcid": "0000-0002-4024-4443"}]\''
-        ),
-    )
     parser.add_argument(
         "--api-url", default=os.environ.get("ZENODO_API_URL", "https://zenodo.org/api"),
         help="Zenodo API base (use https://sandbox.zenodo.org/api for a dry run)",
@@ -630,7 +624,7 @@ def main() -> None:
         default=os.environ.get("ZENODO_CONCEPT_DOI", DEFAULT_CONCEPT_DOI),
         help=(
             "concept (root) DOI to add a new version to "
-            f"(default: {DEFAULT_CONCEPT_DOI}; override for the sandbox)"
+            f"(default: {DEFAULT_CONCEPT_DOI} from CITATION.cff; override for the sandbox)"
         ),
     )
     parser.add_argument(
@@ -650,31 +644,20 @@ def main() -> None:
     if not token:
         raise SystemExit(f"{args.token_env} is not set")
 
-    try:
-        creators = json.loads(args.creators_json)
-    except json.JSONDecodeError as error:
-        raise SystemExit(f"--creators-json is not valid JSON: {error}")
-    if not isinstance(creators, list) or not creators:
-        raise SystemExit("--creators-json must be a non-empty JSON list")
-
-    description = args.description or release_description(args.version)
-    title = args.title or release_title()
-
+    cff = project_citation.load()
     metadata = {
-        "title": title,
+        "title": cff["title"],
         "version": args.version,
-        "description": description,
-        "creators": creators_metadata(creators),
+        "description": release_description(cff, args.version),
+        "creators": creators_metadata(cff["authors"]),
         "publication_date": date.today().isoformat(),
-        "resource_type": {"id": "dataset"},
+        # CFF types (software, dataset) are Zenodo resource type ids too.
+        "resource_type": {"id": cff.get("type", "software")},
         "publisher": "Zenodo",
-        # Zenodo requires a license for open records (legacy API defaulted to
-        # CC0 for datasets) and uses ``subjects`` for keyword strings.
-        "rights": [{"id": "cc0-1.0"}],
-        "subjects": [
-            {"subject": keyword}
-            for keyword in ("openEO", "geospatial foundation models", "embeddings")
-        ],
+        # Zenodo requires a license for open records and uses ``subjects`` for
+        # keyword strings.
+        "rights": license_ids(cff),
+        "subjects": [{"subject": keyword} for keyword in cff["keywords"]],
     }
 
     api = args.api_url.rstrip("/")
@@ -843,7 +826,6 @@ def main() -> None:
                 staging,
                 args.version,
                 doi,
-                creators=creators,
                 stac_link_href=lambda path: api_file_content_url(
                     api, record_id, f"stac/{path}"
                 ),
@@ -890,10 +872,9 @@ def main() -> None:
             summary.append(f"- concept DOI: <https://doi.org/{concept_doi}>")
         if created_new_root:
             summary.append(
-                "- the previous concept DOI was deleted; update `CONCEPT_DOI` "
-                "(`scripts/process_graphs.py`), `DOCS_ZENODO_CONCEPT_ID` "
-                "(`scripts/prepare-docs.mjs`) and `ZENODO_CONCEPT_DOI` to the "
-                "new concept DOI"
+                "- the previous concept DOI was deleted; set the new concept DOI "
+                "as `doi` in `CITATION.cff` and in `README.md` and "
+                "`guide/background.md` (`build-citation.py --check` lists them)"
             )
         summary += [
             f"- record: {record_url}",

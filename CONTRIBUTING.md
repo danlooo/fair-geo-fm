@@ -310,6 +310,17 @@ belongs in a separate embedding catalog and links back to the model Item with
 
 ## Citation metadata
 
+The root `CITATION.cff` ([Citation File Format](https://citation-file-format.github.io/)
+1.2.0) is the single source of the project's citation and Zenodo metadata:
+title, abstract, authors, license, keywords and, as `doi`, the Zenodo concept
+DOI. Edit it there, never in a script or workflow. The release maps it to the
+Zenodo record (`scripts/publish-release.py`), the per-model files below copy
+its authors and cite its DOI, and the site reads the DOI for its Zenodo links.
+Static Markdown cannot read it, so `README.md` (the DOI badge) and
+`guide/background.md` repeat the concept DOI; `build-citation.py --check`
+validates the root file and fails when one of those copies differs
+(`DOI_COPIES` in `scripts/project_citation.py`).
+
 Every model directory with a `process_graph.json.j2` also gets a
 `CITATION.cff` ([Citation File Format](https://citation-file-format.github.io/)
 1.2.0), rendered by `scripts/build-citation.py` from `config.json` and
@@ -723,16 +734,16 @@ preview the site with `npm run dev`; both render from the working tree.
 Releases are never automatic. A maintainer creates a GitHub release by hand,
 which is the release decision, and the `full` workflow archives the
 tag on Zenodo. It refuses to guess URLs: it opens a new version of the
-project's concept record (**10.5281/zenodo.24275707**) through Zenodo's
-InvenioRDM API, reserves the version DOI first, renders every process graph
+project's concept record (the `doi` of the root `CITATION.cff`) through
+Zenodo's InvenioRDM API, with the title, abstract, authors, license and
+keywords of that file (see [Citation metadata](#citation-metadata)), reserves the version DOI first, renders every process graph
 against the version's file URL, uploads the graphs, the runtime archives and a
 source archive of the released commit, and publishes the version last. Every
 release therefore adds a version to the same root record; the concept DOI
 always resolves to the latest version. If Zenodo reports that concept record as
 deleted (HTTP 410), the script starts a new root record and reports its concept
-DOI; update `CONCEPT_DOI` in `scripts/process_graphs.py`, `DOCS_ZENODO_CONCEPT_ID`
-in `scripts/prepare-docs.mjs`, the **`ZENODO_CONCEPT_DOI`** repository variable
-and the DOI badge in `README.md` to it. Each
+DOI; set it as `doi` in `CITATION.cff` and in the files
+`build-citation.py --check` then reports. Each
 model contributes its rendered `process_graph.json`, `udf.py`, `README.md` and
 `CITATION.cff`; after publishing, the workflow also attaches the same
 `CITATION.cff` files to the GitHub release as `<model>.cff` (see
@@ -998,14 +1009,21 @@ Everything else runs as written. The R client needs `Rscript` and the
 
 ### Zenodo credentials
 
+Do not enable Zenodo's GitHub integration (the repository switch at
+<https://zenodo.org/account/settings/github/>) or add a Zenodo GitHub Action.
+This repository needs the custom release in `full.yml` and
+`scripts/publish-release.py` described in [Releases](#releases); the
+integration would archive every release a second time, as a bare source
+snapshot under a separate record, from the same `CITATION.cff`.
+
 Add the repository secret **`ZENODO_ACCESS_TOKEN`** (Settings → Secrets and
 variables → Actions). Create it at <https://zenodo.org/account/settings/applications/>
 with the `deposit:write` and `deposit:actions` scopes. The optional repository
 variable **`ZENODO_API_URL`** overrides the API base; set it to
 `https://sandbox.zenodo.org/api` to rehearse against the Zenodo sandbox. When
 rehearsing against the sandbox, also set **`ZENODO_CONCEPT_DOI`** to the
-sandbox concept record's DOI; it defaults to the production record
-`10.5281/zenodo.24275707`.
+sandbox concept record's DOI; without it the concept DOI in `CITATION.cff` is
+used.
 
 ### Publishing a release
 
@@ -1033,8 +1051,8 @@ gh workflow run full.yml -f ref=v0.2 -f zenodo=publish
   and deletes the draft, and with `publish` on `auto` leaves the results
   branches alone. `ZENODO_API_URL` can point at the sandbox.
 - Creating a new GitHub release adds a new version to the same Zenodo concept
-  record and gives that version its own DOI. The concept DOI
-  `10.5281/zenodo.24275707` always resolves to the latest version. Re-running a
+  record and gives that version its own DOI. The concept DOI (`doi` in
+  `CITATION.cff`) always resolves to the latest version. Re-running a
   failed upload against the same draft should use `--deposition-id` (the draft
   id is printed and written to the run summary); re-running a release that was
   already published is refused, because its version is already the latest.

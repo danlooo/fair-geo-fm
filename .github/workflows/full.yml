@@ -38,12 +38,14 @@ name: full
 #   - schedule (weekly): the coverage maps only, because the products' tile
 #     indexes change without a release of this repository.
 #
-# Zenodo: the record layout (process graphs, UDFs, READMEs, CITATION files,
-# runtime and model archives, STAC catalog, the source tree as
+# Zenodo: the record's metadata (title, description, creators, license,
+# keywords, concept DOI) is CITATION.cff at the repository root. The record
+# layout (process graphs, UDFs, READMEs, CITATION files, runtime and model
+# archives, STAC catalog, the source tree as
 # danlooo/fair-geo-fm-<version>.zip) is written by scripts/publish-release.py
 # through the InvenioRDM REST API documented at
 # <https://inveniordm.docs.cern.ch/reference/rest_api_drafts_records/>, under
-# the concept record 10.5281/zenodo.24275707. Zenodo's automatic GitHub
+# the concept record, the doi of CITATION.cff. Zenodo's automatic GitHub
 # integration cannot be used: it archives a single repository snapshot under
 # Zenodo's own paths. The DOI is reserved before anything is uploaded; process
 # graphs are rendered against the record's file URL, and the record is
@@ -114,11 +116,6 @@ on:
         type: choice
         options: [none, dry-run, publish]
         default: none
-      creators:
-        description: 'Zenodo creators as JSON, e.g. [{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'
-        required: false
-        type: string
-        default: '[{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'
       deposition_id:
         description: "Retry an existing Zenodo draft version id (empty = open a new version of the concept record)"
         required: false
@@ -403,17 +400,18 @@ jobs:
         env:
           ZENODO_ACCESS_TOKEN: ${{ secrets.ZENODO_ACCESS_TOKEN }}
           ZENODO_API_URL: ${{ vars.ZENODO_API_URL || 'https://zenodo.org/api' }}
-          ZENODO_CONCEPT_DOI: ${{ vars.ZENODO_CONCEPT_DOI || '10.5281/zenodo.24275707' }}
-          CREATORS: '${{ inputs.creators || ''[{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'' }}'
+          # Only to rehearse against the sandbox; otherwise CITATION.cff.
+          ZENODO_CONCEPT_DOI: ${{ vars.ZENODO_CONCEPT_DOI }}
           DRY_RUN: ${{ needs.plan.outputs.zenodo == 'dry-run' }}
           DEPOSITION_ID: ${{ inputs.deposition_id }}
         run: |
           set -euo pipefail
-          args=(
-            --version "$VERSION"
-            --concept-doi "$ZENODO_CONCEPT_DOI"
-            --creators-json "$CREATORS"
-          )
+          # Title, description, creators, license, keywords and the concept
+          # DOI come from CITATION.cff.
+          args=(--version "$VERSION")
+          if [ -n "$ZENODO_CONCEPT_DOI" ]; then
+            args+=(--concept-doi "$ZENODO_CONCEPT_DOI")
+          fi
           if [ -n "$DEPOSITION_ID" ]; then
             args+=(--deposition-id "$DEPOSITION_ID")
           fi
@@ -432,14 +430,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DOI: ${{ steps.zenodo.outputs.doi }}
           FILES_URL: ${{ steps.zenodo.outputs.files_url }}
-          CREATORS: '${{ inputs.creators || ''[{"name":"Loos, Daniel","orcid":"0000-0002-4024-4443"}]'' }}'
         run: |
           set -euo pipefail
           uv run scripts/build-citation.py \
             --version "$VERSION" \
             --doi "$DOI" \
             --base-url "$FILES_URL" \
-            --creators-json "$CREATORS" \
             --assets-dir "$RUNNER_TEMP/citation"
           gh release upload "$VERSION" "$RUNNER_TEMP"/citation/*.cff \
             --repo "$GITHUB_REPOSITORY" --clobber

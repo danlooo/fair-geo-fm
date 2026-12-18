@@ -58,6 +58,8 @@ from pathlib import Path
 
 import jinja2
 
+import project_citation
+
 # Root of the documentation site. Kept in sync with
 # docs/.vitepress/config.mjs (base: "/fair-geo-fm/") and with
 # scripts/prepare-docs.mjs.
@@ -69,9 +71,8 @@ DEFAULT_BASE_URL = f"{SITE_BASE_URL}/main"
 STAC_BROWSER_BASE = "https://browser.moregeo.it/external/"
 # Concept (root) DOI of the fair-geo-fm record. Every release is published as a
 # new version of this record, so the concept DOI always resolves to the latest
-# version. Kept in sync with DEFAULT_CONCEPT_DOI in scripts/publish-release.py
-# and DOCS_ZENODO_CONCEPT_ID in scripts/prepare-docs.mjs.
-CONCEPT_DOI = "10.5281/zenodo.24275707"
+# version. The doi of CITATION.cff (scripts/project_citation.py).
+CONCEPT_DOI = project_citation.concept_doi()
 
 # Every model's documentation and graph examples should point at the same
 # place and year, so the site shows one consistent region everywhere. The

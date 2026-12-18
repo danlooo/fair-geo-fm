@@ -511,12 +511,22 @@ const siteBaseUrl = (
   process.env.DOCS_SITE_BASE_URL || "https://danlooo.github.io/fair-geo-fm"
 ).replace(/\/+$/, "");
 
-// Released tags are archived on Zenodo as versions of one concept record.
-// Kept in sync with CONCEPT_DOI in scripts/process_graphs.py and
-// DEFAULT_CONCEPT_DOI in scripts/publish-release.py.
-const zenodoConceptId = process.env.DOCS_ZENODO_CONCEPT_ID || "24275707";
+// Released tags are archived on Zenodo as versions of one concept record, the
+// top-level `doi` of CITATION.cff (read the same way as by
+// scripts/project_citation.py).
+function citationConceptDoi() {
+  const file = join(repoRoot, "CITATION.cff");
+  const match = readFileSync(file, "utf8").match(/^doi:\s*["']?([^"'\s#]+)/m);
+  if (!match) throw new Error(`${file}: no top-level doi (the Zenodo concept DOI)`);
+  return match[1];
+}
 const zenodoConceptDoi =
-  process.env.DOCS_ZENODO_CONCEPT_DOI || `10.5281/zenodo.${zenodoConceptId}`;
+  process.env.DOCS_ZENODO_CONCEPT_DOI ||
+  (process.env.DOCS_ZENODO_CONCEPT_ID
+    ? `10.5281/zenodo.${process.env.DOCS_ZENODO_CONCEPT_ID}`
+    : citationConceptDoi());
+const zenodoConceptId =
+  process.env.DOCS_ZENODO_CONCEPT_ID || zenodoConceptDoi.split("zenodo.").pop();
 const zenodoApiUrl = (
   process.env.DOCS_ZENODO_API_URL || "https://zenodo.org/api"
 ).replace(/\/+$/, "");

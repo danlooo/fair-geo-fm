@@ -13,9 +13,8 @@ defineProps({
 const { theme } = useData();
 const closeScreen = inject("close-screen", () => {});
 
-const href = computed(
-  () => theme.value.zenodoRecord || "https://doi.org/10.5281/zenodo.24275707",
-);
+// Always set by prepare-docs.mjs, from the concept DOI in CITATION.cff.
+const href = computed(() => theme.value.zenodoRecord);
 </script>
 
 <template>

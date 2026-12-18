@@ -1,0 +1,27 @@
+# Citation and Zenodo metadata of fair-geo-fm, the single source for the
+# Zenodo record (scripts/publish-release.py), the per-model CITATION.cff files
+# (scripts/build-citation.py) and the concept DOI everywhere else. Validated
+# by `uv run scripts/build-citation.py --check`.
+cff-version: 1.2.0
+message: >-
+  If you use fair-geo-fm, please cite it with the concept DOI below, which
+  resolves to the latest release, and the publications of the models you use.
+type: dataset
+title: fair-geo-fm
+abstract: >-
+  FAIR geospatial foundation models, ready to use in openEO. Every release
+  contains the openEO process graphs, runtimes and code to compute the
+  embeddings of several geospatial foundation models.
+authors:
+  - family-names: Loos
+    given-names: Daniel
+    orcid: https://orcid.org/0000-0002-4024-4443
+# Concept DOI: every release is a new version of this Zenodo record.
+doi: 10.5281/zenodo.24275707
+license: CC0-1.0
+repository-code: https://github.com/danlooo/fair-geo-fm
+url: https://danlooo.github.io/fair-geo-fm/
+keywords:
+  - openEO
+  - geospatial foundation models
+  - embeddings

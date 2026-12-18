@@ -17,17 +17,19 @@ exist (the NFDI4Earth Knowledge Hub harvests them):
 
 ``--assets-dir`` writes flat ``<model>.cff`` copies for the GitHub release, so
 ``https://github.com/danlooo/fair-geo-fm/releases/latest/download/<model>.cff``
-always serves the latest release.
+always serves the latest release. The authors are those of the root
+``CITATION.cff``, which is validated too, as are the static copies of its
+concept DOI (``project_citation.DOI_COPIES``).
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 from datetime import date
 from pathlib import Path
 
-from citation import CITATION_FILE, DEFAULT_CREATORS, model_dirs, render, validate
+import project_citation
+from citation import CITATION_FILE, model_dirs, render, validate
 from process_graphs import DEFAULT_BASE_URL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -62,11 +64,6 @@ def main() -> None:
         help="release date, YYYY-MM-DD (default: today for a release)",
     )
     parser.add_argument(
-        "--creators-json",
-        default=json.dumps(DEFAULT_CREATORS),
-        help="authors in the Zenodo creators shape used by publish-release.py",
-    )
-    parser.add_argument(
         "--assets-dir",
         type=Path,
         default=None,
@@ -79,12 +76,13 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    creators = json.loads(args.creators_json)
     date_released = args.date_released or (
         date.today().isoformat() if args.version != "main" else None
     )
 
-    problems: list[str] = []
+    problems = validate(
+        project_citation.PATH.read_text(encoding="utf-8"), CITATION_FILE
+    ) + project_citation.stale_doi_copies()
     rendered: list[tuple[Path, str]] = []
     for process_dir in model_dirs(args.models_dir):
         text = render(
@@ -92,7 +90,6 @@ def main() -> None:
             base_url=args.base_url,
             version=args.version,
             doi=args.doi,
-            creators=creators,
             date_released=date_released,
         )
         problems += validate(text, f"{process_dir.name}/{CITATION_FILE}")

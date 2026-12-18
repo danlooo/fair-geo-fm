@@ -25,6 +25,7 @@ the published catalog. Publishes to two targets with the same layout:
 | [models/](models/) | One directory per major model version (`tessera_v2/`, `alphaearth/`, ...). See below. |
 | [runtimes/](runtimes/) | One directory per interpreter/stack (`py311-onnx/`, `py311-sklearn/`, `py311-zstd/`) containing `requirements.txt` plus optional `platform.txt` / `no-deps.txt` / `sandbox.txt` markers. |
 | `weights/` | Exported model archives (e.g. the TerraMind ONNX encoder), built by CI and published with the release. Git-ignored. |
+| [CITATION.cff](CITATION.cff) | Project citation and Zenodo metadata (title, abstract, authors, license, keywords, `doi` = Zenodo concept DOI); the single source for the Zenodo record, the per-model CITATION files and the site's Zenodo links. |
 | [scripts/](scripts/) | Build, validate and publish tooling. PEP 723 inline dependencies; run with `uv run`. |
 | [docs/](docs/) | VitePress site, one build per version (`main` on every deployment, each release once, frozen as `site.tar.gz` on its GitHub release), combined by `scripts/assemble-site.mjs`. `docs/.vitepress/` (config, theme) and `docs/assets/` (images and icons, copied to the site) are hand-maintained; `docs/src/`, `docs/public/`, `docs/.vitepress/site-root/` are generated. |
 | [guide/](guide/) | Guide pages (`.md`, or `.md.j2` rendered by `prepare-docs.mjs`). Example code in a template takes its URLs from `{{ files_url }}` (process graphs and runtimes: the release's Zenodo record, or staging on main) and `{{ site_url }}` (this version's site: pages, benchmark labels), never a hardcoded `main`. `guide/tutorials/` holds the Tutorials page (`index.md`, one card per tutorial) and one directory per tutorial, `guide/tutorials/<id>/`: the page (`index.md.j2`, h1 `<title>`; `PageKicker.vue` shows the page type, e.g. Tutorial, above every h1), the files it includes with `<<< ./<file>` (e.g. a `udf.py`) and the data it reads (e.g. `fluxtowers/towers.geojson`, ICOS flux towers with annual NEE, built by `scripts/build-fluxtowers.py`). Every non-Markdown file below `guide/` is copied next to its page and served there, so code can read it from `{{ site_url }}/guide/...`. A tutorial page may show a benchmark's labels map with `<BenchmarkMap data="{{ benchmark_maps.<benchmark id>.data }}" />`, or its own data with an inline JSON `data` (points are drawn as dots), and embeds the figures its code displays with `<TutorialFigure src="figure_<n>.png" alt="..." />`: `scripts/test-tutorials.py` runs each page's code as shown and saves what `plt.show()` displays; the `_tutorials` module of `full` commits them to the orphan `tutorial-figures` branch, which `prepare-docs.mjs` copies next to the page. |
@@ -191,6 +192,9 @@ The build rejects most of these, so a violation fails CI rather than shipping:
   `{{ process_graph_url }}`, `{{ version }}`, `{{ model }}`, `{{ runtime }}`
   and, on a release, `{{ zenodo_url }}`. Never write a version tag or DOI into
   a template.
+- Zenodo metadata and the concept DOI live only in the root `CITATION.cff`;
+  never put them in a script or workflow. `README.md` and
+  `guide/background.md` repeat the DOI, checked by `build-citation.py --check`.
 - Process ids must match `^\w+$`, are model-first and end in `_embeddings`.
 - `config.json` has no `tags` key (badges are derived) and every declared
   parameter must be referenced from a process node via `from_parameter`.
