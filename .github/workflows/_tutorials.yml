@@ -10,6 +10,11 @@ name: tutorials
 # failing tutorial blocks the Zenodo upload. The `changed` output tells
 # full.yml to rebuild the site once at the end of its run.
 #
+# Every tutorial (a directory of guide/tutorials/ with an index.md or
+# index.md.j2) is its own job with its own timeout, one at a time because they
+# share one CDSE account; all tutorials in one job exceeded its 120 minutes. A
+# final job publishes the figures of every tutorial that passed.
+#
 # A failed tutorial keeps its previous figures on the branch; the figures of
 # the tutorials that passed are still published.
 #
@@ -31,7 +36,7 @@ on:
     outputs:
       changed:
         description: "Whether the tutorial-figures branch changed"
-        value: ${{ jobs.tutorials.outputs.changed }}
+        value: ${{ jobs.publish.outputs.changed }}
     secrets:
       OPENEO_AUTH_CLIENT_ID:
         required: true
@@ -42,17 +47,97 @@ permissions:
   # Push to the tutorial-figures branch.
   contents: write
 
-# One writer of the tutorial-figures branch at a time.
-concurrency:
-  group: tutorials
-  cancel-in-progress: false
-
 jobs:
-  tutorials:
+  discover:
+    name: discover tutorials
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ids: ${{ steps.tutorials.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Find tutorial directories
+        id: tutorials
+        run: |
+          set -euo pipefail
+          # The tutorials scripts/test-tutorials.py knows: directories of
+          # guide/tutorials/ with an index.md or index.md.j2.
+          ids="$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          ids = sorted(
+              path.name
+              for path in Path("guide/tutorials").iterdir()
+              if path.is_dir() and any((path / name).is_file() for name in ("index.md", "index.md.j2"))
+          )
+          if not ids:
+              raise SystemExit("no tutorial directories found under guide/tutorials")
+          print(json.dumps(ids))
+          PY
+          )"
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          echo "tutorials: $ids"
+
+  tutorial:
+    name: tutorial ${{ matrix.id }}
+    needs: discover
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      # A failed tutorial does not stop the others.
+      fail-fast: false
+      # One tutorial at a time: they share the CDSE account with each other
+      # and with the benchmark module, which runs at the same time.
+      max-parallel: 1
+      matrix:
+        id: ${{ fromJSON(needs.discover.outputs.ids) }}
+    # Never run the same tutorial twice at once.
+    concurrency:
+      group: tutorial-${{ matrix.id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Run the code of the tutorial page
+        env:
+          OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
+          OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
+          OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
+          TUTORIAL: ${{ matrix.id }}
+        run: uv run scripts/test-tutorials.py --tutorial "$TUTORIAL" --output-dir tutorials-output
+
+      # A failed tutorial keeps no figures (test-tutorials.py), so only the
+      # figures of a passed tutorial are uploaded and published.
+      - name: Upload figures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tutorial-figures-${{ matrix.id }}
+          path: tutorials-output/*/*.png
+          if-no-files-found: ignore
+          retention-days: 30
+
+  publish:
+    name: publish figures
+    needs: tutorial
+    # Publish the figures of every tutorial that passed, even when another
+    # one failed.
+    if: always() && inputs.publish && needs.tutorial.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
+    # One writer of the tutorial-figures branch at a time.
+    concurrency:
+      group: tutorials-publish
+      cancel-in-progress: false
     env:
       REF: ${{ inputs.ref || github.ref_name }}
       BRANCH: tutorial-figures
@@ -61,27 +146,16 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
 
-      - uses: astral-sh/setup-uv@v10.3.3
-
-      - name: Run the code of every tutorial page
-        env:
-          OPENEO_AUTH_CLIENT_ID: ${{ secrets.OPENEO_AUTH_CLIENT_ID }}
-          OPENEO_AUTH_CLIENT_SECRET: ${{ secrets.OPENEO_AUTH_CLIENT_SECRET }}
-          OPENEO_AUTH_PROVIDER_ID: ${{ vars.OPENEO_AUTH_PROVIDER_ID }}
-        run: uv run scripts/test-tutorials.py --output-dir tutorials-output
-
-      - name: Upload figures
-        if: always()
-        uses: actions/upload-artifact@v7
+      - name: Download the figures of every tutorial
+        uses: actions/download-artifact@v7
         with:
-          name: tutorial-figures
-          path: tutorials-output/*/*.png
-          if-no-files-found: ignore
-          retention-days: 30
+          pattern: tutorial-figures-*
+          path: tutorials-output
+          merge-multiple: true
 
       - name: Commit figures to the tutorial-figures branch
         id: commit
-        if: always() && inputs.publish && hashFiles('tutorials-output/*/*.png') != ''
+        if: hashFiles('tutorials-output/*/*.png') != ''
         run: |
           set -euo pipefail
           git config --global user.name "github-actions[bot]"
@@ -128,4 +202,12 @@ jobs:
             git -C "$worktree" rebase FETCH_HEAD
           done
           echo "could not push to $BRANCH" >&2
+          exit 1
+
+      # The figures of the tutorials that passed are published above; the run
+      # still fails when any tutorial failed.
+      - name: Fail if a tutorial failed
+        if: needs.tutorial.result != 'success'
+        run: |
+          echo "a tutorial failed or was cancelled: ${{ needs.tutorial.result }}" >&2
           exit 1
