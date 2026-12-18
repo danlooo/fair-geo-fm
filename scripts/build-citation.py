@@ -30,7 +30,7 @@ from pathlib import Path
 
 import project_citation
 from citation import CITATION_FILE, model_dirs, render, validate
-from process_graphs import DEFAULT_BASE_URL
+from urls import DEFAULT_BASE_URL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

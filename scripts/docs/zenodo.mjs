@@ -123,7 +123,7 @@ export async function fetchZenodoReleases() {
 }
 
 // The variables a model README template can use, mirroring the ones in
-// scripts/process_graphs.py. A release links its immutable Zenodo files; main
+// scripts/model_page.py. A release links its immutable Zenodo files; main
 // links the staging files under /main. The documentation page itself is
 // always versioned. ``release_version`` / ``release_url`` / ``doi`` describe
 // the release the page advertises: a release links itself, main the newest

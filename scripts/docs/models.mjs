@@ -47,7 +47,7 @@ export function modelConfig(dir) {
 }
 
 // The Markdown in a parameter table's Default column, derived from
-// default_value. Mirrors display_default in scripts/process_graphs.py.
+// default_value. Mirrors display_default in scripts/model_config.py.
 export function displayDefault(parameter) {
   if (!("default_value" in parameter)) return "\u2014";
   const value = parameter.default_value;
@@ -58,7 +58,7 @@ export function displayDefault(parameter) {
 
 // Badge tags derived from the model properties, so the catalogue card and the
 // model page's badge row cannot drift from the properties table. Mirrors
-// model_tags in scripts/process_graphs.py; a tags key in config.json is
+// model_tags in scripts/model_config.py; a tags key in config.json is
 // ignored. Both the cards and the model pages use this same list, so a model
 // shows the same badges in the catalogue and on its page.
 export function autoTags(config) {
@@ -173,7 +173,7 @@ export function modelTemplateValues(version, model) {
     base_url: filesBaseUrl,
     model,
     // The VitePress page embeds the interactive process graph; the README
-    // rendered by scripts/process_graphs.py cannot, so it leaves it out.
+    // rendered by scripts/model_page.py cannot, so it leaves it out.
     site: true,
     process_graph_url: `${filesBaseUrl}/models/${model}/process_graph.json`,
     docs_url: `${docsBaseUrl}/models/${model}/`,

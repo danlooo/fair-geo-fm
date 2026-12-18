@@ -39,7 +39,9 @@ import sys
 from pathlib import Path
 
 import benchmark_classifier
-from process_graphs import DEFAULT_BASE_URL, discover_models, render
+from model_config import discover_models
+from process_graphs import render
+from urls import DEFAULT_BASE_URL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

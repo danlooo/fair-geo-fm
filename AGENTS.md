@@ -43,7 +43,7 @@ A model directory with a `process_graph.json.j2` contains:
   architecture, input sources, extents, dimensions and parameters. Its fields
   are defined by the JSON Schema [models/config.schema.json](models/config.schema.json)
   (unknown keys are rejected); `validate_model_config` in
-  `scripts/process_graphs.py` adds the rules that span fields or files. Both
+  `scripts/model_config.py` adds the rules that span fields or files. Both
   templates render from it. A model whose checkpoint is
   published by this repository also sets `weights_archive` (zip name under
   `weights/`), `weights_revision` (the Hugging Face commit it is exported
@@ -203,7 +203,7 @@ The build rejects most of these, so a violation fails CI rather than shipping:
 - `config.json` has no `tags` key (badges are derived) and every declared
   parameter must be referenced from a process node via `from_parameter`.
 - `spatial_extent` / `temporal_extent` examples must match `SHARED_EXAMPLES` in
-  [scripts/process_graphs.py](scripts/process_graphs.py).
+  [scripts/model_config.py](scripts/model_config.py).
 - `config.json` `architecture` must equal the Item's `mlm:architecture`.
 - A model that names a `runtime` must reference an existing `runtimes/`
   directory; a graph built only from built-in processes names no runtime.

@@ -95,7 +95,7 @@ by external standards keep their published spelling even when that differs
     examples render one argument per required parameter, formatting that
     value as a JSON, Python and R literal, and ignore optional parameters.
     The `spatial_extent` and `temporal_extent` examples must match
-    `SHARED_EXAMPLES` in `scripts/process_graphs.py`, so every model shows the
+    `SHARED_EXAMPLES` in `scripts/model_config.py`, so every model shows the
     same region and year; the build rejects a mismatch.
     `process_graph.json` declares all parameters in a top-level openEO
     `parameters` array, with each example copied into its `schema.examples`
@@ -749,8 +749,10 @@ named with a leading `_`) that they call.
   (see [Benchmarks](#benchmarks)).
 
 `scripts/build-process-graph.py` and `scripts/publish-release.py` share
-`scripts/process_graphs.py`, which owns template rendering and the `config.json`
-and runtime validation, so the build and the release render graphs the same way.
+`scripts/process_graphs.py` (template rendering, graph and runtime validation),
+`scripts/model_config.py` (reading and validating `config.json`),
+`scripts/urls.py` (publication URLs) and `scripts/model_page.py` (model pages),
+so the build and the release render graphs the same way.
 After adding a model, check it locally with
 `uv run scripts/build-process-graph.py models/<model>` (staging base URL) and
 preview the site with `npm run dev`; both render from the working tree.
@@ -807,7 +809,8 @@ repository snapshot under its own paths and cannot add the rendered graphs.
 The source archive is exported with `git archive` from the released tag and
 uploaded under the path the GitHub integration would have used, so the record
 is self-contained. The workflow talks to the Zenodo REST API
-(<https://developers.zenodo.org/>) through `scripts/publish-release.py`.
+(<https://developers.zenodo.org/>) through `scripts/publish-release.py`,
+which stages the files; the API client is `scripts/zenodo.py`.
 
 ### Benchmarks
 

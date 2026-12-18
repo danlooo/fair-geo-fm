@@ -126,15 +126,9 @@ from cdse import (
     load_masked_sentinel2,
     wait_for_job,
 )
-from process_graphs import (
-    DEFAULT_BASE_URL,
-    discover_models,
-    git_commit,
-    model_config,
-    parameter_values,
-    render,
-    substitute_parameters,
-)
+from model_config import discover_models, model_config, parameter_values
+from process_graphs import git_commit, render, substitute_parameters
+from urls import DEFAULT_BASE_URL
 from pyproj import CRS
 from scipy.stats import pearsonr, spearmanr
 from sklearn.metrics import r2_score, roc_auc_score
@@ -589,7 +583,7 @@ def number(value):
         return None
 
 
-def main() -> None:
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--backend",
@@ -660,11 +654,254 @@ def main() -> None:
         "--keep-jobs", action="store_true", help="do not delete any CDSE jobs"
     )
     args = parser.parse_args()
-
     args.output_dir = args.output_dir or Path(tempfile.mkdtemp(prefix="fair-geo-fm-benchmark-"))
     args.output_dir = args.output_dir.resolve()
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    return args
 
+
+def run_jobs(
+    sources: list[Source], bench: dict, classifier: dict, args, needs_jobs: bool
+) -> list[Outcome]:
+    """Every source's outcome; the jobs run in parallel, their submissions
+    staggered to avoid rate limiting."""
+    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
+        futures = []
+        for source in sources:
+            futures.append(pool.submit(run_source, source, bench, classifier, args))
+            if needs_jobs:
+                time.sleep(args.stagger_seconds)
+        outcomes = [future.result() for future in futures]
+    return outcomes
+
+
+def prune_benchmark_jobs(bench: dict, args) -> None:
+    """Delete all but the newest ``--keep-runs`` jobs of every source on this
+    benchmark, not only of the sources of this run (--model)."""
+    titles = {
+        job_title(bench, source.id)
+        for source in discover_sources(None, baseline=True)
+    }
+    try:
+        prune_jobs(connect(args.backend), titles, max(args.keep_runs, 1))
+    except Exception as error:  # noqa: BLE001 - housekeeping must not fail the run
+        print(f"could not prune old jobs: {error}")
+
+
+def sample_predictions(
+    outcomes: list[Outcome],
+    parcels: gpd.GeoDataFrame,
+    bench: dict,
+    predictions_dir: Path,
+) -> dict[str, pd.DataFrame]:
+    """Every source's out-of-fold bands at the parcels, by source id.
+
+    Each result holds, per task, the probability (or prediction) map and one
+    band per label draw with every parcel's out-of-fold prediction, all
+    computed in openEO. Those bands are read at the parcels (constant over a
+    parcel's pixels). A source that fails here, or that has no out-of-fold
+    prediction at any labeled parcel (e.g. no embeddings for the area and
+    year), fails on its own; otherwise the common parcel set the tasks are
+    scored on would be empty for every source.
+    """
+    predictions_dir.mkdir(exist_ok=True)
+    tables = {}
+    for outcome in outcomes:
+        if outcome.raster is None:
+            continue
+        try:
+            table = parcel_features(outcome.raster, parcels)
+            # Band names of cubes with a time step carry a "_<step>" suffix.
+            table = table.drop(
+                columns=[
+                    c for c in table.columns if "_probability" in c or "_prediction" in c
+                ]
+            )
+            table.to_csv(predictions_dir / f"{outcome.source.id}.csv.gz")
+            tables[outcome.source.id] = table
+            print(f"[{outcome.source.id}] {table.shape[1]} out-of-fold bands")
+        except Exception as error:  # noqa: BLE001
+            outcome.error = f"{type(error).__name__}: {error}"
+            print(f"[{outcome.source.id}] FAILED to sample: {outcome.error}", file=sys.stderr)
+            traceback.print_exc()
+
+    for outcome in outcomes:
+        table = tables.get(outcome.source.id)
+        if table is None:
+            continue
+        predicted = any(
+            np.isfinite(
+                oof_columns(table, task["id"])
+                .loc[parcels["parcel_id"]][task_labels(task, parcels, bench).notna().to_numpy()]
+                .to_numpy()
+            ).any()
+            for task in bench["tasks"]
+        )
+        if not predicted:
+            outcome.error = "no out-of-fold prediction at any labeled parcel (no data in the area?)"
+            print(f"[{outcome.source.id}] FAILED: {outcome.error}", file=sys.stderr)
+            del tables[outcome.source.id]
+    return tables
+
+
+def source_entry(outcome: Outcome, sampled: bool) -> dict:
+    """A source's entry in results.json: its status and CDSE usage."""
+    source = outcome.source
+    dimensions = source.config.get("dimensions") or []
+    return {
+        "id": source.id,
+        "name": source.name,
+        "kind": source.kind,
+        "dimensions": max(dimensions) if dimensions else (
+            len(BASELINE_BANDS) * 4 if source.kind == "baseline" else None
+        ),
+        "status": "ok" if sampled and not outcome.error else "failed",
+        "error": outcome.error,
+        "cdse_job_id": outcome.statistics.get("cdse_job_id", ""),
+        # CDSE usage as test-models.py records it: credits, CPU and memory in
+        # the units the back-end reports, the processing time without
+        # queueing and the wall time from submission (both seconds).
+        "credits": number(outcome.statistics.get("used_credits")),
+        "cpu": number(outcome.statistics.get("used_cpu")),
+        "cpu_unit": outcome.statistics.get("used_cpu_unit", ""),
+        "memory": number(outcome.statistics.get("used_ram")),
+        "memory_unit": outcome.statistics.get("used_ram_unit", ""),
+        "processing_time": number(outcome.statistics.get("cdse_time")),
+        "job_time": number(outcome.statistics.get("job_time")),
+    }
+
+
+def score_task(
+    task: dict,
+    parcels: gpd.GeoDataFrame,
+    bench: dict,
+    tables: dict[str, pd.DataFrame],
+    source_entries: list[dict],
+    regression: bool,
+) -> tuple[dict, list[str]]:
+    """A task's entry in results.json and the sources it failed to score.
+
+    Every source is scored on the same parcels: those with an out-of-fold
+    prediction in every draw of every source.
+    """
+    labels = task_labels(task, parcels, bench)
+    selected = labels.notna().to_numpy().copy()
+    for table in tables.values():
+        oof = oof_columns(table, task["id"]).loc[parcels["parcel_id"]].to_numpy()
+        selected &= np.isfinite(oof).all(axis=1)
+    evaluated = parcels[selected].reset_index(drop=True)
+    y = labels[selected].to_numpy(dtype=float if regression else int)
+    groups = spatial_blocks(evaluated, bench)
+    summary = (
+        f"mean {y.mean():.2f} ± {y.std():.2f} {task.get('unit', '')}".rstrip()
+        if regression
+        else f"{int(y.sum())} {task['positive_class']}"
+    )
+    print(
+        f"[{task['id']}] {len(evaluated)} parcels ({summary}) "
+        f"in {len(set(groups))} spatial blocks"
+    )
+    failed = []
+    results = []
+    for entry in source_entries:
+        result = {
+            "id": entry["id"],
+            "name": entry["name"],
+            "kind": entry["kind"],
+            "status": "failed",
+            "error": entry["error"],
+        }
+        if entry["status"] == "ok" and len(evaluated) == 0:
+            # The sources predict at different parcels and share none:
+            # nothing to score, and a metric over no parcel is NaN.
+            result["error"] = "no labeled parcel with a prediction from every source"
+            failed.append(f"{task['id']}/{entry['id']}")
+            print(f"[{task['id']}/{entry['id']}] FAILED: {result['error']}", file=sys.stderr)
+        elif entry["status"] == "ok":
+            try:
+                oof = oof_columns(tables[entry["id"]], task["id"]).loc[evaluated["parcel_id"]]
+                result["features"] = entry["dimensions"]
+                result.update(oof_metrics(oof, y, regression))
+                result["status"] = "ok"
+                print(f"[{task['id']}/{entry['id']}] {result['metrics']}")
+            except Exception as error:  # noqa: BLE001
+                result["error"] = f"{type(error).__name__}: {error}"
+                failed.append(f"{task['id']}/{entry['id']}")
+                print(
+                    f"[{task['id']}/{entry['id']}] FAILED to evaluate: {result['error']}",
+                    file=sys.stderr,
+                )
+                traceback.print_exc()
+        results.append(result)
+    entry = {
+        "id": task["id"],
+        "name": task["name"],
+        "description": task["description"],
+    }
+    if regression:
+        entry.update(
+            {
+                "unit": task.get("unit", ""),
+                "parcels": len(evaluated),
+                "target_mean": round(float(y.mean()), 4),
+                "target_sd": round(float(y.std()), 4),
+            }
+        )
+    else:
+        entry.update(
+            {
+                "positive_class": task["positive_class"],
+                "negative_class": task["negative_class"],
+                "parcels": len(evaluated),
+                "positives": int(y.sum()),
+                "negatives": int(len(y) - y.sum()),
+            }
+        )
+    entry.update({"blocks": len(set(groups)), "results": results})
+    return entry, failed
+
+
+def classifier_description(bench: dict, regression: bool) -> str:
+    """How the classifier was trained and validated, for results.json."""
+    return (
+        "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and "
+        + (
+            "L2 (ridge) linear regression (alpha from an inner cross-validation), trained on "
+            f"{bench.get('train_fraction', 1.0):.0%} of each fold's training parcels, "
+            "drawn per quantile bin of the target; "
+            if regression
+            else "L2 logistic regression (class-balanced, C from an inner cross-validation), "
+            f"trained on {bench.get('train_fraction', 1.0):.0%} of each fold's training "
+            "parcels, drawn per class; "
+        )
+        + f"outer cross-validation over {bench['folds']} folds of "
+        f"{bench['block_size_m']} m spatial blocks, repeated with "
+        f"{bench.get('label_draws', 1)} random draws of the training parcels"
+    )
+
+
+def benchmark_metadata(bench: dict) -> dict:
+    """The benchmark's definition as results.json records it."""
+    return {
+        "id": bench["id"],
+        "name": bench["name"],
+        "description": bench["description"],
+        "type": bench["type"],
+        "spatial_extent": bench["spatial_extent"],
+        "temporal_extent": bench["temporal_extent"],
+        "label_source": bench["label_source"],
+        "skip_models": bench.get("skip_models", {}),
+        "samples": bench["samples"],
+        "interior_buffer_m": bench["interior_buffer_m"],
+        "block_size_m": bench["block_size_m"],
+        "folds": bench["folds"],
+        "train_fraction": bench.get("train_fraction", 1.0),
+        "label_draws": bench.get("label_draws", 1),
+    }
+
+
+def main() -> None:
+    args = parse_args()
     bench, parcels = load_benchmark(args.benchmark)
     regression = is_regression(bench)
     sources = discover_sources(args.models, baseline=not args.no_baseline)
@@ -695,216 +932,28 @@ def main() -> None:
         raise SystemExit("OPENEO_AUTH_CLIENT_ID and OPENEO_AUTH_CLIENT_SECRET must be set")
 
     started = time.monotonic()
-    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
-        futures = []
-        for source in sources:
-            futures.append(pool.submit(run_source, source, bench, classifier, args))
-            if needs_jobs:
-                time.sleep(args.stagger_seconds)
-        outcomes = [future.result() for future in futures]
+    outcomes = run_jobs(sources, bench, classifier, args, needs_jobs)
     print(f"all jobs done after {time.monotonic() - started:.0f}s")
-
     if needs_jobs and not args.keep_jobs:
-        # Every source, not only those of this run (--model).
-        titles = {
-            job_title(bench, source.id)
-            for source in discover_sources(None, baseline=True)
-        }
-        try:
-            prune_jobs(connect(args.backend), titles, max(args.keep_runs, 1))
-        except Exception as error:  # noqa: BLE001 - housekeeping must not fail the run
-            print(f"could not prune old jobs: {error}")
+        prune_benchmark_jobs(bench, args)
 
-    # Each result holds, per task, the probability (or prediction) map and one
-    # band per label draw with every parcel's out-of-fold prediction, all
-    # computed in openEO.
-    # Read those bands at the parcels (constant over a parcel's pixels).
-    predictions_dir = args.output_dir / "predictions"
-    predictions_dir.mkdir(exist_ok=True)
-    tables = {}
-    for outcome in outcomes:
-        if outcome.raster is None:
-            continue
-        try:
-            table = parcel_features(outcome.raster, parcels)
-            # Band names of cubes with a time step carry a "_<step>" suffix.
-            table = table.drop(
-                columns=[
-                    c for c in table.columns if "_probability" in c or "_prediction" in c
-                ]
-            )
-            table.to_csv(predictions_dir / f"{outcome.source.id}.csv.gz")
-            tables[outcome.source.id] = table
-            print(f"[{outcome.source.id}] {table.shape[1]} out-of-fold bands")
-        except Exception as error:  # noqa: BLE001
-            outcome.error = f"{type(error).__name__}: {error}"
-            print(f"[{outcome.source.id}] FAILED to sample: {outcome.error}", file=sys.stderr)
-            traceback.print_exc()
-
-    # A source without any out-of-fold prediction at a labeled parcel (e.g.
-    # no embeddings for the area and year) fails on its own; otherwise the
-    # common parcel set below would be empty for every source.
-    for outcome in outcomes:
-        table = tables.get(outcome.source.id)
-        if table is None:
-            continue
-        predicted = any(
-            np.isfinite(
-                oof_columns(table, task["id"])
-                .loc[parcels["parcel_id"]][task_labels(task, parcels, bench).notna().to_numpy()]
-                .to_numpy()
-            ).any()
-            for task in bench["tasks"]
-        )
-        if not predicted:
-            outcome.error = "no out-of-fold prediction at any labeled parcel (no data in the area?)"
-            print(f"[{outcome.source.id}] FAILED: {outcome.error}", file=sys.stderr)
-            del tables[outcome.source.id]
-
-    source_entries = []
-    for outcome in outcomes:
-        source = outcome.source
-        dimensions = source.config.get("dimensions") or []
-        source_entries.append(
-            {
-                "id": source.id,
-                "name": source.name,
-                "kind": source.kind,
-                "dimensions": max(dimensions) if dimensions else (
-                    len(BASELINE_BANDS) * 4 if source.kind == "baseline" else None
-                ),
-                "status": "ok" if source.id in tables and not outcome.error else "failed",
-                "error": outcome.error,
-                "cdse_job_id": outcome.statistics.get("cdse_job_id", ""),
-                # CDSE usage as test-models.py records it: credits, CPU and
-                # memory in the units the back-end reports, the processing
-                # time without queueing and the wall time from submission
-                # (both seconds).
-                "credits": number(outcome.statistics.get("used_credits")),
-                "cpu": number(outcome.statistics.get("used_cpu")),
-                "cpu_unit": outcome.statistics.get("used_cpu_unit", ""),
-                "memory": number(outcome.statistics.get("used_ram")),
-                "memory_unit": outcome.statistics.get("used_ram_unit", ""),
-                "processing_time": number(outcome.statistics.get("cdse_time")),
-                "job_time": number(outcome.statistics.get("job_time")),
-            }
-        )
-
+    tables = sample_predictions(outcomes, parcels, bench, args.output_dir / "predictions")
+    source_entries = [
+        source_entry(outcome, outcome.source.id in tables) for outcome in outcomes
+    ]
     task_entries = []
     failed_evaluations = []
     for task in bench["tasks"]:
-        labels = task_labels(task, parcels, bench)
-        # Score every source on the same parcels: those with an out-of-fold
-        # prediction in every draw of every source.
-        selected = labels.notna().to_numpy().copy()
-        for table in tables.values():
-            oof = oof_columns(table, task["id"]).loc[parcels["parcel_id"]].to_numpy()
-            selected &= np.isfinite(oof).all(axis=1)
-        evaluated = parcels[selected].reset_index(drop=True)
-        y = labels[selected].to_numpy(dtype=float if regression else int)
-        groups = spatial_blocks(evaluated, bench)
-        summary = (
-            f"mean {y.mean():.2f} ± {y.std():.2f} {task.get('unit', '')}".rstrip()
-            if regression
-            else f"{int(y.sum())} {task['positive_class']}"
-        )
-        print(
-            f"[{task['id']}] {len(evaluated)} parcels ({summary}) "
-            f"in {len(set(groups))} spatial blocks"
-        )
-        results = []
-        for entry in source_entries:
-            result = {
-                "id": entry["id"],
-                "name": entry["name"],
-                "kind": entry["kind"],
-                "status": "failed",
-                "error": entry["error"],
-            }
-            if entry["status"] == "ok" and len(evaluated) == 0:
-                # The sources predict at different parcels and share none:
-                # nothing to score, and a metric over no parcel is NaN.
-                result["error"] = "no labeled parcel with a prediction from every source"
-                failed_evaluations.append(f"{task['id']}/{entry['id']}")
-                print(f"[{task['id']}/{entry['id']}] FAILED: {result['error']}", file=sys.stderr)
-            elif entry["status"] == "ok":
-                try:
-                    oof = oof_columns(tables[entry["id"]], task["id"]).loc[evaluated["parcel_id"]]
-                    result["features"] = entry["dimensions"]
-                    result.update(oof_metrics(oof, y, regression))
-                    result["status"] = "ok"
-                    print(f"[{task['id']}/{entry['id']}] {result['metrics']}")
-                except Exception as error:  # noqa: BLE001
-                    result["error"] = f"{type(error).__name__}: {error}"
-                    failed_evaluations.append(f"{task['id']}/{entry['id']}")
-                    print(
-                        f"[{task['id']}/{entry['id']}] FAILED to evaluate: {result['error']}",
-                        file=sys.stderr,
-                    )
-                    traceback.print_exc()
-            results.append(result)
-        entry = {
-            "id": task["id"],
-            "name": task["name"],
-            "description": task["description"],
-        }
-        if regression:
-            entry.update(
-                {
-                    "unit": task.get("unit", ""),
-                    "parcels": len(evaluated),
-                    "target_mean": round(float(y.mean()), 4),
-                    "target_sd": round(float(y.std()), 4),
-                }
-            )
-        else:
-            entry.update(
-                {
-                    "positive_class": task["positive_class"],
-                    "negative_class": task["negative_class"],
-                    "parcels": len(evaluated),
-                    "positives": int(y.sum()),
-                    "negatives": int(len(y) - y.sum()),
-                }
-            )
-        entry.update({"blocks": len(set(groups)), "results": results})
+        entry, failed = score_task(task, parcels, bench, tables, source_entries, regression)
         task_entries.append(entry)
+        failed_evaluations += failed
 
     credits = [entry["credits"] for entry in source_entries if entry["credits"] is not None]
     document = {
         "schema": 2,
         "run": run_metadata(args, bench),
-        "benchmark": {
-            "id": bench["id"],
-            "name": bench["name"],
-            "description": bench["description"],
-            "type": bench["type"],
-            "spatial_extent": bench["spatial_extent"],
-            "temporal_extent": bench["temporal_extent"],
-            "label_source": bench["label_source"],
-            "skip_models": bench.get("skip_models", {}),
-            "samples": bench["samples"],
-            "interior_buffer_m": bench["interior_buffer_m"],
-            "block_size_m": bench["block_size_m"],
-            "folds": bench["folds"],
-            "train_fraction": bench.get("train_fraction", 1.0),
-            "label_draws": bench.get("label_draws", 1),
-        },
-        "classifier": (
-            "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and "
-            + (
-                "L2 (ridge) linear regression (alpha from an inner cross-validation), trained on "
-                f"{bench.get('train_fraction', 1.0):.0%} of each fold's training parcels, "
-                "drawn per quantile bin of the target; "
-                if regression
-                else "L2 logistic regression (class-balanced, C from an inner cross-validation), "
-                f"trained on {bench.get('train_fraction', 1.0):.0%} of each fold's training "
-                "parcels, drawn per class; "
-            )
-            + f"outer cross-validation over {bench['folds']} folds of "
-            f"{bench['block_size_m']} m spatial blocks, repeated with "
-            f"{bench.get('label_draws', 1)} random draws of the training parcels"
-        ),
+        "benchmark": benchmark_metadata(bench),
+        "classifier": classifier_description(bench, regression),
         "total_credits": round(sum(credits), 3) if credits else None,
         "duration_seconds": round(time.monotonic() - started),
         "tasks": task_entries,

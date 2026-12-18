@@ -51,17 +51,17 @@ import argparse
 import sys
 from pathlib import Path
 
+from model_config import validate_model_config
+from model_page import render_readme
 from process_graphs import (
-    DEFAULT_BASE_URL,
     render,
-    render_readme,
-    validate_model_config,
     validate_parameter_usage,
     validate_process_id,
-    validate_sar_backscatter,
     validate_runtime_reference,
+    validate_sar_backscatter,
     validate_weights_reference,
 )
+from urls import DEFAULT_BASE_URL
 
 
 def build(process_dir: Path, base_url: str, check: bool, output: Path | None) -> int:

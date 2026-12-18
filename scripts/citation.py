@@ -30,11 +30,11 @@ from pathlib import Path
 import yaml
 
 import project_citation
-from process_graphs import (
+from model_config import model_config
+from urls import (
     CONCEPT_DOI,
     DEFAULT_BASE_URL,
     SITE_BASE_URL,
-    model_config,
     process_graph_url,
 )
 

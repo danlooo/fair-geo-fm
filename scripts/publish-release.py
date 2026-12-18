@@ -37,9 +37,7 @@ add to, so the script creates a new root record; the summary and the
 ``concept_doi`` step output carry the new concept DOI to put in
 ``CITATION.cff``.
 
-The old deposition bucket API (``PUT /api/files/<bucket>/<key>``) is no longer
-served by Zenodo; files are uploaded to the draft record instead, as documented
-at <https://inveniordm.docs.cern.ch/reference/rest_api_drafts_records/>.
+The Zenodo API calls are in ``scripts/zenodo.py``.
 
 The token needs the ``deposit:write`` and ``deposit:actions`` scopes and is
 read from ``ZENODO_ACCESS_TOKEN`` by default.
@@ -66,172 +64,49 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
-import urllib.parse
 from datetime import date
 from pathlib import Path
 from typing import Callable
 
-import requests
-
 import benchmark_classifier
 import citation
 import project_citation
-from process_graphs import (
-    CONCEPT_DOI,
-    SITE_BASE_URL,
-    render,
-    render_readme,
+import zenodo
+from model_config import (
     validate_model_config,
-    validate_parameter_usage,
-    validate_sar_backscatter,
-    validate_runtime_reference,
-    validate_weights_reference,
     weights_archive_name,
     weights_archive_path,
-    weights_archive_url,
+)
+from model_page import render_readme
+from process_graphs import (
+    render,
+    validate_parameter_usage,
+    validate_runtime_reference,
+    validate_sar_backscatter,
+    validate_weights_reference,
 )
 from stac_catalog import build_catalog, write_catalog
+from urls import CONCEPT_DOI, SITE_BASE_URL, weights_archive_url
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-# Concept (root) DOI of the fair-geo-fm record. Every release is published as a
-# new version of this record, so this DOI always resolves to the latest version.
-# The doi of CITATION.cff, read by scripts/process_graphs.py.
-DEFAULT_CONCEPT_DOI = CONCEPT_DOI
-# Zenodo serves ``application/json`` in its retired deposition shape by
-# default; this media type selects the native InvenioRDM representation.
-INVENIO_ACCEPT = "application/vnd.inveniordm.v1+json"
 
 
-# Zenodo's reverse proxy occasionally returns a 5xx on an otherwise valid
-# request; a 504 on a 20 kB upload aborted the v0.3 release. Retry those and
-# connection failures with exponential backoff before giving up. Only
-# idempotent methods are retried: a POST that the backend already processed
-# (e.g. draft file initialization) would be rejected on a second attempt.
-# Drafts can be resumed with ``--deposition-id`` instead.
-RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
-RETRY_METHODS = frozenset({"GET", "HEAD", "PUT", "DELETE"})
-RETRY_ATTEMPTS = 5
-RETRY_BACKOFF_SECONDS = 3
-
-
-class ApiError(Exception):
-    """A non-2xx response from the Zenodo API."""
-
-    def __init__(self, method: str, url: str, status: int, body: str):
-        super().__init__(f"{method} {url} failed: {status}\n{body}")
-        self.method = method
-        self.url = url
-        self.status = status
-        self.body = body
-
-
-def _rewind(data: object | None) -> None:
-    """Rewind a streamed request body so a retry sends the same bytes."""
-    if hasattr(data, "seek"):
-        try:
-            data.seek(0)
-        except (OSError, ValueError):
-            pass
-
-
-def api_request(
-    session: requests.Session,
-    method: str,
-    url: str,
-    *,
-    json_body: dict | list | None = None,
-    data: object | None = None,
-    content_type: str | None = None,
-    accept: str = "application/json",
-    timeout: int = 300,
-) -> dict:
-    """Call the Zenodo API and return the decoded JSON response.
-
-    Transient failures (connection errors and 429/5xx responses) are retried;
-    a file-like ``data`` body is rewound before each attempt.
-    """
-    headers = {"Accept": accept}
-    if content_type:
-        headers["Content-Type"] = content_type
-    retryable = method.upper() in RETRY_METHODS
-
-    delay = RETRY_BACKOFF_SECONDS
-    last_error: Exception | None = None
-    for attempt in range(1, RETRY_ATTEMPTS + 1):
-        _rewind(data)
-        try:
-            response = session.request(
-                method, url, json=json_body, data=data, headers=headers,
-                timeout=timeout,
-            )
-        except (requests.ConnectionError, requests.Timeout) as error:
-            last_error = error
-            if not retryable or attempt == RETRY_ATTEMPTS:
-                raise ApiError(
-                    method, url, 0, f"{type(error).__name__}: {error}"
-                ) from error
-        else:
-            if response.ok:
-                if not response.content:
-                    return {}
-                try:
-                    return response.json()
-                except ValueError:
-                    return {}
-            last_error = ApiError(
-                method, url, response.status_code, response.text
-            )
-            if (
-                not retryable
-                or response.status_code not in RETRY_STATUSES
-                or attempt == RETRY_ATTEMPTS
-            ):
-                raise last_error
-        print(
-            f"{method} {url} failed ({last_error}); retrying in {delay}s "
-            f"(attempt {attempt + 1}/{RETRY_ATTEMPTS})",
-            file=sys.stderr,
-        )
-        time.sleep(delay)
-        delay = min(delay * 2, 60)
-    raise last_error  # unreachable: the loop raises on the final attempt
-
-
-def draft_doi(draft: dict) -> str | None:
-    """The DOI reserved for a draft, if any.
-
-    Handles both the native InvenioRDM representation and Zenodo's legacy
-    ``application/json`` shape, which exposes the DOI at the top level.
-    """
-    doi = (draft.get("pids") or {}).get("doi") or {}
-    identifier = doi.get("identifier") if isinstance(doi, dict) else None
-    return identifier or draft.get("doi") or (draft.get("metadata") or {}).get("doi")
-
-
-def normalize_doi(doi: str) -> str:
-    """Strip a resolver prefix and trailing slash from a DOI."""
-    cleaned = doi.strip().rstrip("/")
-    for prefix in ("https://doi.org/", "http://doi.org/", "doi:"):
-        if cleaned.lower().startswith(prefix):
-            cleaned = cleaned[len(prefix):]
-            break
-    return cleaned
-
-
-def concept_record_id(doi: str) -> str:
-    """The Zenodo record id in a concept DOI.
-
-    ``10.5281/zenodo.24275707`` -> ``24275707``. Requesting that id from the
-    InvenioRDM API redirects to the latest published version of the concept.
-    """
-    recid = doi.rstrip("/").rsplit("/", 1)[-1].rsplit(".", 1)[-1]
-    if not recid.isdigit():
-        raise SystemExit(
-            f"--concept-doi must be a Zenodo concept DOI such as "
-            f"{DEFAULT_CONCEPT_DOI}, got {doi!r}"
-        )
-    return recid
+def release_metadata(cff: dict, version: str) -> dict:
+    """The Zenodo record metadata of ``version``, from ``CITATION.cff``."""
+    return {
+        "title": cff["title"],
+        "version": version,
+        "description": release_description(cff, version),
+        "creators": creators_metadata(cff["authors"]),
+        "publication_date": date.today().isoformat(),
+        # CFF types (software, dataset) are Zenodo resource type ids too.
+        "resource_type": {"id": cff.get("type", "software")},
+        "publisher": "Zenodo",
+        # Zenodo requires a license for open records and uses ``subjects`` for
+        # keyword strings.
+        "rights": license_ids(cff),
+        "subjects": [{"subject": keyword} for keyword in cff["keywords"]],
+    }
 
 
 def release_description(cff: dict, version: str) -> str:
@@ -284,35 +159,6 @@ def creators_metadata(authors: list[dict]) -> list[dict]:
     return translated
 
 
-def metadata_input(meta: dict) -> dict:
-    """Convert a native draft's metadata into an updateable request body."""
-    payload = {
-        "title": meta.get("title"),
-        "publication_date": meta.get("publication_date"),
-        "resource_type": {"id": (meta.get("resource_type") or {}).get("id")},
-        "creators": meta.get("creators") or [],
-        "publisher": meta.get("publisher") or "Zenodo",
-    }
-    for key in ("version", "description"):
-        if meta.get(key) is not None:
-            payload[key] = meta[key]
-    subjects = [
-        {"subject": subject["subject"]}
-        for subject in meta.get("subjects") or []
-        if isinstance(subject, dict) and subject.get("subject")
-    ]
-    if subjects:
-        payload["subjects"] = subjects
-    rights = [
-        {"id": right["id"]}
-        for right in meta.get("rights") or []
-        if isinstance(right, dict) and right.get("id")
-    ]
-    if rights:
-        payload["rights"] = rights
-    return payload
-
-
 def source_archive_key(version: str) -> str:
     """Zenodo file key for the source archive, e.g. ``danlooo/fair-geo-fm-v0.2.zip``."""
     slug = os.environ.get("GITHUB_REPOSITORY", "danlooo/fair-geo-fm")
@@ -362,7 +208,7 @@ def stage_files(
     stored job can be traced back to its citable record. The STAC catalog is
     built last, so its Items can point at every staged asset.
     ``stac_link_href`` maps a catalog-relative path to the CORS-enabled API URL
-    its document is published at (see ``api_file_content_url``).
+    its document is published at (see ``zenodo.api_file_content_url``).
     """
     staged: list[tuple[str, Path]] = []
     rendered: dict[str, tuple[str, dict, str, str]] = {}
@@ -515,82 +361,6 @@ def stage_files(
     return staged
 
 
-def site_url(api: str) -> str:
-    """The Zenodo web root for an API base URL."""
-    return api[: -len("/api")] if api.endswith("/api") else api
-
-
-def record_files_url(api: str, record_id: str) -> str:
-    """Base URL of a record's files, used as the rendered process-graph base."""
-    return f"{site_url(api)}/records/{record_id}/files"
-
-
-def file_url(api: str, record_id: str, key: str) -> str:
-    """Public URL for a file in the (draft) record."""
-    quoted = urllib.parse.quote(key, safe="/")
-    return f"{record_files_url(api, record_id)}/{quoted}"
-
-
-def api_file_content_url(api: str, record_id: str, key: str) -> str:
-    """CORS-enabled URL for a record file's content.
-
-    Zenodo's web route (``/records/<id>/files/...``) sends no
-    ``Access-Control-Allow-Origin`` header, while the API route sends ``*``.
-    Browser-based clients such as STAC Browser can therefore only follow the
-    API URL, so released STAC documents link there.
-    """
-    quoted = urllib.parse.quote(key, safe="/")
-    return f"{api}/records/{record_id}/files/{quoted}/content"
-
-
-def upload_files(
-    session: requests.Session,
-    api: str,
-    record_id: str,
-    staged: list[tuple[str, Path]],
-) -> None:
-    """Initialize, upload and commit every staged file on the draft record."""
-    files_url = f"{api}/records/{record_id}/draft/files"
-
-    # A retry may target a draft that already has some of these files. Remove
-    # them first so the upload can be initialized again.
-    listing = api_request(session, "GET", files_url)
-    existing = {entry["key"] for entry in listing.get("entries", [])}
-    for key, _source in staged:
-        if key in existing:
-            quoted = urllib.parse.quote(key, safe="/")
-            print(f"replacing existing draft file {key}")
-            api_request(session, "DELETE", f"{files_url}/{quoted}")
-
-    # One request initializes all keys; uploads then stream each file so large
-    # runtime archives are never read into memory.
-    api_request(
-        session,
-        "POST",
-        files_url,
-        json_body=[{"key": key} for key, _source in staged],
-    )
-
-    for key, source in staged:
-        quoted = urllib.parse.quote(key, safe="/")
-        content_url = f"{files_url}/{quoted}/content"
-        size = source.stat().st_size
-        print(f"uploading {key} ({size} bytes)")
-        with source.open("rb") as handle:
-            api_request(
-                session,
-                "PUT",
-                content_url,
-                data=handle,
-                # InvenioRDM rejects uploads that announce any other media
-                # type (415); the type a download is served with is derived
-                # from the file key's extension, not from this header.
-                content_type="application/octet-stream",
-                timeout=1800,
-            )
-        api_request(session, "POST", f"{files_url}/{quoted}/commit")
-
-
 def write_github_output(values: dict[str, str]) -> None:
     path = os.environ.get("GITHUB_OUTPUT")
     if not path:
@@ -608,6 +378,39 @@ def write_summary(lines: list[str]) -> None:
         fh.write("\n".join(lines) + "\n")
 
 
+def release_summary(
+    file_urls: list[str],
+    *,
+    record_id: str,
+    doi: str,
+    concept_doi: str,
+    created_new_root: bool,
+    record_url: str,
+    dry_run: bool,
+) -> list[str]:
+    """The run summary's lines: the record, its DOIs and every file."""
+    summary = [
+        "### Zenodo release",
+        "",
+        f"- record id: `{record_id}`",
+        f"- DOI: <https://doi.org/{doi}>",
+    ]
+    if concept_doi:
+        summary.append(f"- concept DOI: <https://doi.org/{concept_doi}>")
+    if created_new_root:
+        summary.append(
+            "- the previous concept DOI was deleted; set the new concept DOI "
+            "as `doi` in `CITATION.cff` and in `README.md` and "
+            "`guide/background.md` (`build-citation.py --check` lists them)"
+        )
+    return summary + [
+        f"- record: {record_url}",
+        f"- dry run: `{dry_run}`",
+        "",
+        "\n".join(f"- [{url}]({url})" for url in file_urls),
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--version", required=True, help="version string, e.g. the release tag")
@@ -621,10 +424,10 @@ def main() -> None:
     )
     parser.add_argument(
         "--concept-doi",
-        default=os.environ.get("ZENODO_CONCEPT_DOI", DEFAULT_CONCEPT_DOI),
+        default=os.environ.get("ZENODO_CONCEPT_DOI", CONCEPT_DOI),
         help=(
             "concept (root) DOI to add a new version to "
-            f"(default: {DEFAULT_CONCEPT_DOI} from CITATION.cff; override for the sandbox)"
+            f"(default: {CONCEPT_DOI} from CITATION.cff; override for the sandbox)"
         ),
     )
     parser.add_argument(
@@ -644,168 +447,18 @@ def main() -> None:
     if not token:
         raise SystemExit(f"{args.token_env} is not set")
 
-    cff = project_citation.load()
-    metadata = {
-        "title": cff["title"],
-        "version": args.version,
-        "description": release_description(cff, args.version),
-        "creators": creators_metadata(cff["authors"]),
-        "publication_date": date.today().isoformat(),
-        # CFF types (software, dataset) are Zenodo resource type ids too.
-        "resource_type": {"id": cff.get("type", "software")},
-        "publisher": "Zenodo",
-        # Zenodo requires a license for open records and uses ``subjects`` for
-        # keyword strings.
-        "rights": license_ids(cff),
-        "subjects": [{"subject": keyword} for keyword in cff["keywords"]],
-    }
-
+    metadata = release_metadata(project_citation.load(), args.version)
     api = args.api_url.rstrip("/")
-    session = requests.Session()
-    session.headers.update({
-        "Authorization": f"Bearer {token}",
-        "User-Agent": (
-            "fair-geo-fm-publish-release/1.0 "
-            f"(+https://github.com/{os.environ.get('GITHUB_REPOSITORY', 'danlooo/fair-geo-fm')})"
-        ),
-    })
-
-    created_new_root = False
-    concept_doi = ""
-
+    session = zenodo.session(token)
     try:
         if args.deposition_id:
-            try:
-                draft = api_request(
-                    session, "GET", f"{api}/records/{args.deposition_id}/draft",
-                    accept=INVENIO_ACCEPT,
-                )
-            except ApiError as error:
-                if error.status != 404:
-                    raise
-                draft = {}
-            # Zenodo refuses to register a DOI without a publisher. Drafts
-            # created before this field was set need it added before retrying.
-            if draft.get("metadata") and not draft["metadata"].get("publisher"):
-                draft = api_request(
-                    session, "PUT", f"{api}/records/{args.deposition_id}/draft",
-                    json_body={"metadata": metadata_input(draft["metadata"])},
-                    accept=INVENIO_ACCEPT,
-                )
-            doi = draft_doi(draft)
-            if not doi:
-                # A draft created through the retired deposition API can still
-                # be read there, and carries its reserved DOI in its metadata.
-                legacy = api_request(
-                    session, "GET", f"{api}/deposit/depositions/{args.deposition_id}",
-                    accept="application/json",
-                )
-                doi = (
-                    (legacy.get("metadata") or {}).get("prereserve_doi") or {}
-                ).get("doi")
+            draft, doi = zenodo.resume_draft(session, api, args.deposition_id)
+            created_new_root = False
         else:
-            # Add the release to the existing concept record rather than
-            # creating a new root record. ``/api/records/<concept-id>``
-            # redirects to the latest published version.
-            concept_id = concept_record_id(args.concept_doi)
-            try:
-                latest = api_request(
-                    session, "GET", f"{api}/records/{concept_id}",
-                    accept=INVENIO_ACCEPT,
-                )
-            except ApiError as error:
-                if error.status != 410:
-                    raise
-                # A deleted concept record (HTTP 410 tombstone) has no version
-                # to add to, so start a new root record below.
-                print(
-                    f"{args.concept_doi} was deleted (410); creating a new "
-                    "root record"
-                )
-                latest = None
-
-            if latest is None:
-                created_new_root = True
-                draft = api_request(
-                    session, "POST", f"{api}/records",
-                    json_body={
-                        "metadata": metadata,
-                        "files": {"enabled": True},
-                        "access": {"record": "public", "files": "public"},
-                    },
-                    accept=INVENIO_ACCEPT,
-                )
-            else:
-                latest_version = (latest.get("metadata") or {}).get("version")
-                parent = latest.get("parent") or {}
-                parent_id = str(parent.get("id") or concept_id)
-                parent_doi = (
-                    ((parent.get("pids") or {}).get("doi") or {}).get("identifier")
-                )
-                if parent_doi and normalize_doi(parent_doi) != normalize_doi(
-                    args.concept_doi
-                ):
-                    raise SystemExit(
-                        f"record {latest.get('id')} belongs to concept DOI "
-                        f"{parent_doi}, not {args.concept_doi}; refusing to create "
-                        "a version"
-                    )
-                if latest_version == args.version:
-                    raise SystemExit(
-                        f"{args.concept_doi} already has {args.version} as its "
-                        "latest version; create a new GitHub release instead of "
-                        "re-running this one"
-                    )
-                print(
-                    f"opening a new version of {args.concept_doi} after record "
-                    f"{latest.get('id')} (version {latest_version or 'unknown'})"
-                )
-                try:
-                    draft = api_request(
-                        session, "POST", f"{api}/records/{latest['id']}/versions",
-                        accept=INVENIO_ACCEPT,
-                    )
-                except ApiError as error:
-                    hint = (
-                        "\nIf a draft version already exists, rerun with "
-                        "--deposition-id set to that draft's id."
-                        if error.status in (400, 409)
-                        else ""
-                    )
-                    raise SystemExit(
-                        f"could not open a new version of {args.concept_doi}: "
-                        f"{error}{hint}"
-                    )
-                created_parent = str((draft.get("parent") or {}).get("id") or "")
-                if created_parent and created_parent != parent_id:
-                    raise SystemExit(
-                        "refusing to publish: Zenodo created the draft under "
-                        f"concept record {created_parent}, expected {parent_id}"
-                    )
-                # A new-version draft drops version and publication_date, so
-                # write this release's metadata onto the draft before uploading.
-                draft = api_request(
-                    session, "PUT", f"{api}/records/{draft['id']}/draft",
-                    json_body={"metadata": metadata},
-                    accept=INVENIO_ACCEPT,
-                )
-            doi = draft_doi(draft)
-            if not doi:
-                try:
-                    draft = api_request(
-                        session, "POST",
-                        f"{api}/records/{draft['id']}/draft/pids/doi",
-                        accept=INVENIO_ACCEPT,
-                    )
-                except ApiError as error:
-                    # Zenodo may have reserved the DOI already; re-read it.
-                    if error.status != 400 or "already exists" not in error.body:
-                        raise
-                    draft = api_request(
-                        session, "GET", f"{api}/records/{draft['id']}/draft",
-                        accept=INVENIO_ACCEPT,
-                    )
-                doi = draft_doi(draft)
+            draft, created_new_root = zenodo.open_version(
+                session, api, args.concept_doi, args.version, metadata
+            )
+            draft, doi = zenodo.reserve_doi(session, api, draft)
 
         record_id = str(draft.get("id") or args.deposition_id)
         if not doi:
@@ -818,7 +471,7 @@ def main() -> None:
         # Zenodo does not serve files under the DOI path (``doi.org/<doi>/...``
         # is treated as a different DOI), so render links against the record
         # itself. The DOI remains the citable identifier for the release.
-        base_url = record_files_url(api, record_id)
+        base_url = zenodo.record_files_url(api, record_id)
         staging = Path(tempfile.mkdtemp(prefix="zenodo-release-"))
         try:
             staged = stage_files(
@@ -826,63 +479,41 @@ def main() -> None:
                 staging,
                 args.version,
                 doi,
-                stac_link_href=lambda path: api_file_content_url(
+                stac_link_href=lambda path: zenodo.api_file_content_url(
                     api, record_id, f"stac/{path}"
                 ),
             )
-            upload_files(session, api, record_id, staged)
+            zenodo.upload_files(session, api, record_id, staged)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
 
+        concept_doi = ""
         if args.dry_run:
-            api_request(session, "DELETE", f"{api}/records/{record_id}/draft")
+            zenodo.delete_draft(session, api, record_id)
             print(f"dry run: deleted draft record {record_id}")
             published_doi = doi
-            record_url = f"{site_url(api)}/records/{record_id}"
+            record_url = zenodo.record_url(api, record_id)
         else:
-            published = api_request(
-                session, "POST", f"{api}/records/{record_id}/draft/actions/publish",
-                accept=INVENIO_ACCEPT,
-            )
-            published_doi = draft_doi(published) or published.get("doi") or doi
-            concept_doi = (
-                (((published.get("parent") or {}).get("pids") or {}).get("doi") or {})
-                .get("identifier")
-                or ""
-            )
+            published = zenodo.publish(session, api, record_id)
+            published_doi = zenodo.draft_doi(published) or published.get("doi") or doi
+            concept_doi = zenodo.parent_doi(published)
             record_url = (
                 (published.get("links") or {}).get("self_html")
-                or f"{site_url(api)}/records/{record_id}"
+                or zenodo.record_url(api, record_id)
             )
             print(f"published {published_doi}")
             if created_new_root:
                 print(f"new root DOI: {concept_doi or '(none returned)'}")
 
-        files = "\n".join(
-            f"- [{file_url(api, record_id, key)}]({file_url(api, record_id, key)})"
-            for key, _source in staged
-        )
-        summary = [
-            "### Zenodo release",
-            "",
-            f"- record id: `{record_id}`",
-            f"- DOI: <https://doi.org/{published_doi}>",
-        ]
-        if concept_doi:
-            summary.append(f"- concept DOI: <https://doi.org/{concept_doi}>")
-        if created_new_root:
-            summary.append(
-                "- the previous concept DOI was deleted; set the new concept DOI "
-                "as `doi` in `CITATION.cff` and in `README.md` and "
-                "`guide/background.md` (`build-citation.py --check` lists them)"
-            )
-        summary += [
-            f"- record: {record_url}",
-            f"- dry run: `{args.dry_run}`",
-            "",
-            files,
-        ]
-        write_summary(summary)
+        write_summary(release_summary(
+            [zenodo.file_url(api, record_id, key) for key, _source in staged],
+            record_id=record_id,
+            doi=published_doi,
+            concept_doi=concept_doi,
+            created_new_root=created_new_root,
+            record_url=record_url,
+            dry_run=args.dry_run,
+        ))
         write_github_output(
             {
                 "doi": published_doi,
@@ -894,7 +525,7 @@ def main() -> None:
                 "files_url": base_url,
             }
         )
-    except ApiError as error:
+    except zenodo.ApiError as error:
         print(error, file=sys.stderr)
         # Surface the failure on the run page as well: Actions logs need a
         # signed-in download, so the summary is what a maintainer sees first.

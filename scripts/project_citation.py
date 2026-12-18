@@ -3,7 +3,7 @@
 ``CITATION.cff`` (Citation File Format 1.2.0) is the single source of the
 project's title, abstract, authors, license, keywords and concept DOI: the
 Zenodo record (``publish-release.py``), the per-model ``CITATION.cff`` files
-(``citation.py``), the rendered graphs and READMEs (``process_graphs.py``) and
+(``citation.py``), the rendered graphs and READMEs (``urls.py``) and
 the site (``prepare-docs.mjs``) read it; the CI passes none of it. Its ``doi``
 is the concept DOI, which every release is added to as a new version and which
 therefore resolves to the latest release.

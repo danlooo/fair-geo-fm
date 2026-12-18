@@ -30,7 +30,7 @@ export function templateValue(values, path, source) {
 // Render a parameter example, stored once as plain JSON in config.json, as a
 // literal for each usage language. JSON object/array syntax is also valid
 // Python; R needs its own list(...) form, hence the derivation. Mirrors
-// example_literals in scripts/process_graphs.py.
+// example_literals in scripts/model_page.py.
 export function exampleJson(value) {
   if (Array.isArray(value)) {
     return `[${value.map(exampleJson).join(", ")}]`;

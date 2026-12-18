@@ -38,15 +38,15 @@ from typing import Any, Callable
 # such as Zenodo releases browsed by STAC Browser (see ``publish-release.py``).
 LinkHref = Callable[[str], str]
 
-from process_graphs import (
+from model_config import (
     model_config,
     model_tags,
-    render,
     validate_model_config,
     weights_archive_name,
     weights_archive_path,
-    weights_archive_url,
 )
+from process_graphs import render
+from urls import weights_archive_url
 
 STAC_VERSION = "1.0.0"
 MLM_SCHEMA = "https://stac-extensions.github.io/mlm/v1.6.0/schema.json"

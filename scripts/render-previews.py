@@ -74,16 +74,14 @@ from cdse import (
     load_masked_sentinel2,
     wait_for_job,
 )
-from process_graphs import (
-    DEFAULT_BASE_URL,
+from model_config import (
     SHARED_EXAMPLES,
     discover_models,
-    git_commit,
     model_config,
     parameter_values,
-    render,
-    substitute_parameters,
 )
+from process_graphs import git_commit, render, substitute_parameters
+from urls import DEFAULT_BASE_URL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BANDS = 3

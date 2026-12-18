@@ -48,14 +48,16 @@ import json
 import math
 from pathlib import Path
 
-from process_graphs import (
-    SITE_BASE_URL,
+from model_config import (
     model_config,
-    process_graph_url,
-    runtime_url,
-    template_env,
     weights_archive_name,
     weights_archive_path,
+)
+from process_graphs import template_env
+from urls import (
+    SITE_BASE_URL,
+    process_graph_url,
+    runtime_url,
     weights_archive_url,
 )
 
@@ -452,7 +454,7 @@ def render_usage(
     and the model page of that version); ``main`` matches the staging
     ``base_url``.
     """
-    from process_graphs import example_literals
+    from model_page import example_literals
 
     bench = load_config(benchmark_id)
     config = model_config(process_dir)

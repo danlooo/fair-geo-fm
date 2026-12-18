@@ -132,15 +132,10 @@ from cdse import (
     job_statistics,
     wait_for_job,
 )
-from process_graphs import (
-    DEFAULT_BASE_URL,
-    SITE_BASE_URL,
-    discover_models,
-    parameter_values,
-    render,
-    render_readme,
-    substitute_parameters,
-)
+from model_config import discover_models, parameter_values
+from model_page import render_readme
+from process_graphs import render, substitute_parameters
+from urls import DEFAULT_BASE_URL, SITE_BASE_URL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SPATIAL_DIMENSIONS = ("x", "y", "lon", "lat")
