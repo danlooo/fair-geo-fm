@@ -470,6 +470,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - uses: astral-sh/setup-uv@v10.3.3
+        if: steps.supported.outputs.ok == 'true'
+
       - name: Install dependencies
         if: steps.supported.outputs.ok == 'true'
         run: npm ci

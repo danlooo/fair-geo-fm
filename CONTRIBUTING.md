@@ -127,7 +127,8 @@ by external standards keep their published spelling even when that differs
 - The catalogue page `models/index.md.j2` is a Jinja2 template.
   `scripts/prepare-docs.mjs` exposes a `models` list at docs-build time, one
   entry per model directory with a `config.json`, with `slug`, `name` and
-  `description` taken from that file and `tags` derived from its properties.
+  `description` taken from that file and `tags` derived from its properties
+  (by `scripts/site-data.py`, see [Documentation site](#documentation-site)).
   The same entry also carries the filterable properties `type`, `architecture`,
   `spatial_resolution`, `temporal_resolution`, `embedding_size` (the largest
   value of `dimensions`) and `multimodal`; they become `data-*` attributes on
@@ -473,7 +474,11 @@ the harvester needs on top of it (`repository-code`, and `type`, `title` and
 The documentation is a VitePress site under `docs/`.
 `scripts/prepare-docs.mjs` generates the pages, with its parts in
 `scripts/docs/` (one module per concern: paths and version, template engine,
-Zenodo, models, assets, orphan branches, benchmarks); `docs/.vitepress/config.mjs`,
+Zenodo, models, assets, orphan branches, benchmarks). Everything derived from a
+model's `config.json` — the model page's variables, tags and defaults, and the
+benchmark usage blocks — comes from `scripts/site-data.py`, which prints it as
+JSON using the same Python code as the README, STAC and graph builds; so the
+docs build needs uv as well as npm. `docs/.vitepress/config.mjs`,
 the theme in `docs/.vitepress/theme/` and the images and icons in
 `docs/assets/` (copied to the site root of the version) are maintained by
 hand. VitePress loads the theme from `theme/index.mjs`; below it:
@@ -987,9 +992,8 @@ process, which the viewer offers as a download.
   runs a batch job, like the model page's R tab. A batch job also passes CDSE's
   firewall, which rejects some synchronous requests carrying an inlined UDF
   (HTTP 403, "rejected due to a violation").
-- `prepare-docs.mjs` derives each model's archive list from its `config.json`
-  (`benchmarkDependencyArchives`); `build-benchmark-classifier.py --check`
-  fails when that derivation no longer matches a rendered graph.
+- Each tab's archive list is read from the model's rendered graph
+  (`model_archives` in `scripts/benchmark_classifier.py`).
 - The `_test` module runs all three tabs for TESSERA v1
   (`test-models.py --model tessera_v1 --benchmark --client ...`); the
   benchmark itself already runs every model through the same classifier.

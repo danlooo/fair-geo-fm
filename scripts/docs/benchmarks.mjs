@@ -15,7 +15,6 @@ import {
   publicDir,
   repoRoot,
   repositoryUrl,
-  siteBaseUrl,
   warn,
 } from "./env.mjs";
 import {
@@ -38,14 +37,9 @@ import {
   runTrigger,
   sourceName,
 } from "./format.mjs";
-import { modelConfig, modelTemplateValues } from "./models.mjs";
+import { siteModel } from "./models.mjs";
 import { state } from "./state.mjs";
-import {
-  exampleJson,
-  examplePython,
-  exampleR,
-  renderTemplate,
-} from "./template.mjs";
+import { renderTemplate } from "./template.mjs";
 
 // The benchmarks a version documents, each with its own pages under
 // /benchmarks/<id>/: every directory benchmarks/<id>/ with a config.json.
@@ -265,36 +259,13 @@ export function benchmarkTemplateValues(
     has_skipped: Object.keys(area.skip_models ?? {}).length > 0,
     skipped: Object.entries(area.skip_models ?? {}).map(([id, reason]) => ({
       name: sourceName(
-        { id, name: modelConfig(join(repoRoot, "models", id)).name ?? id },
+        { id, name: siteModel(id)?.page.config.name ?? id },
         sourceLink,
       ),
       reason: prose(reason),
     })),
   };
   return values;
-}
-
-// A model's udf-dependency-archives, derived from its config.json because the
-// graph templates are only rendered by Python. Mirrors model_archives in
-// scripts/benchmark_classifier.py; build-benchmark-classifier.py --check
-// compares that derivation with every rendered graph.
-export function benchmarkDependencyArchives(config, filesBaseUrl) {
-  const archives = [];
-  const runtime = typeof config?.runtime === "string" ? config.runtime.trim() : "";
-  if (runtime) archives.push(`${filesBaseUrl}/runtimes/${runtime}.zip#feature_deps`);
-  const weights =
-    typeof config?.weights_archive === "string" ? config.weights_archive.trim() : "";
-  if (weights) {
-    const path =
-      typeof config.weights_archive_path === "string" && config.weights_archive_path.trim()
-        ? config.weights_archive_path.trim()
-        : "weights";
-    archives.push(`${filesBaseUrl}/weights/${weights}.zip#${path}`);
-  }
-  // The classifier's scikit-learn runtime (CLASSIFIER_RUNTIME and
-  // CLASSIFIER_ARCHIVE_ALIAS in scripts/benchmark_classifier.py).
-  archives.push(`${filesBaseUrl}/runtimes/py311-sklearn.zip#sklearn_deps`);
-  return archives;
 }
 
 // Where a benchmark's classifier process is published below a base URL or a
@@ -322,66 +293,28 @@ export function benchmarkModelIds(root) {
 }
 
 // Every model of a benchmark's model pages, with its "Run the classifier" tabs
-// rendered from benchmarks/usage.md.j2 (mirrors render_usage in
-// scripts/benchmark_classifier.py, which test-models.py runs) and the
-// embedding node's namespace and arguments of its classification graph.
+// (benchmarks/usage.md.j2, rendered by scripts/site-data.py with
+// render_usage, which test-models.py runs) and the embedding node's namespace
+// and arguments of its classification graph. Models the benchmark skips
+// (skip_models) have no page there.
 export function benchmarkModelEntries(root, version, bench) {
   const key = `${root}\0${version}\0${bench.id}`;
   if (benchmarkModelCache.has(key)) return benchmarkModelCache.get(key);
-  const template = join(root, "benchmarks", "usage.md.j2");
-  const text = readFileSync(template, "utf8");
-  const overrides = {
-    spatial_extent: bench.spatial_extent,
-    temporal_extent: bench.temporal_extent,
-    projection: bench.projection,
-  };
-  // Models the benchmark skips (skip_models) have no page there.
   const skipped = bench.skip_models ?? {};
   const entries = benchmarkModelIds(root)
     .filter((model) => !skipped[model])
     .map((model) => {
-      const config = modelConfig(join(root, "models", model));
-      const required = (config.parameters ?? [])
-        .filter((parameter) => parameter?.required)
-        .map((parameter) => ({
-          ...parameter,
-          example:
-            parameter.name in overrides ? overrides[parameter.name] : parameter.example,
-        }));
-      const base = modelTemplateValues(version, model);
-      const usage = renderTemplate(
-        text,
-        {
-          model,
-          config,
-          process_graph_url: base.process_graph_url,
-          classifier_id: `${bench.id}_${BENCHMARK_TYPES[benchmarkType(bench)].probe}`,
-          probe: BENCHMARK_TYPES[benchmarkType(bench)].probe,
-          result_name: benchmarkType(bench) === "regression" ? "prediction" : "classification",
-          classifier_url: `${base.base_url}/${classifierPath(bench.id)}`,
-          docs_url: `${siteBaseUrl}/${version}/benchmarks/${bench.id}/`,
-          model_docs_url: base.docs_url,
-          dependency_archives: benchmarkDependencyArchives(config, base.base_url),
-          required_parameters: required.map((parameter) => ({
-            ...parameter,
-            example_json: exampleJson(parameter.example),
-            example_python: examplePython(parameter.example),
-            example_r: exampleR(parameter.example),
-          })),
-        },
-        template,
-      );
+      const { page, benchmarks } = siteModel(model);
+      const { usage, arguments: args } = benchmarks[bench.id];
       return {
         model,
-        name: prose(config.name ?? model),
+        name: prose(page.config.name ?? model),
         usage,
         graph: {
           model,
-          process_graph_url: base.process_graph_url,
-          docs_url: base.docs_url,
-          arguments: Object.fromEntries(
-            required.map((parameter) => [parameter.name, parameter.example]),
-          ),
+          process_graph_url: page.process_graph_url,
+          docs_url: page.docs_url,
+          arguments: args,
         },
       };
     });

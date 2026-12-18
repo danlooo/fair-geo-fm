@@ -14,9 +14,7 @@ model's embeddings (see ``scripts/benchmark_classifier.py``):
     https://danlooo.github.io/fair-geo-fm/main/benchmarks/<id>/process_graph.json
 
 The Benchmarks page's usage examples are rendered for every model as well, so
-the build catches unknown template variables, and the archives the page
-derives from each ``config.json`` are compared with each model's rendered
-graph.
+the build catches unknown template variables.
 
 Usage:
     uv run scripts/build-benchmark-classifier.py
@@ -40,7 +38,6 @@ from pathlib import Path
 
 import benchmark_classifier
 from model_config import discover_models
-from process_graphs import render
 from urls import DEFAULT_BASE_URL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -51,22 +48,10 @@ def model_dirs() -> list[Path]:
 
 
 def check_models(base_url: str, benchmark_id: str) -> list[str]:
-    """Every model's usage block renders, and the archives the page derives
-    from config.json are those of the model's rendered graph."""
-    problems = []
+    """Every model's usage block renders (raises on an unknown variable)."""
     for process_dir in model_dirs():
-        _text, graph, _url, _archive = render(process_dir, base_url)
-        rendered = (graph.get("default_job_options") or {}).get("udf-dependency-archives") or []
-        derived = benchmark_classifier.model_archives(process_dir, base_url)
-        if rendered != derived:
-            problems.append(
-                f"{process_dir.name}: the Benchmarks page derives udf-dependency-archives "
-                f"{derived} from config.json, but the graph declares {rendered}; update "
-                "model_archives() in scripts/benchmark_classifier.py and "
-                "benchmarkDependencyArchives() in scripts/docs/benchmarks.mjs"
-            )
         benchmark_classifier.render_usage(process_dir, base_url, benchmark_id=benchmark_id)
-    return problems
+    return []
 
 
 def build(base_url: str, check: bool, output: Path | None) -> int:

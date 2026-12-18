@@ -32,8 +32,8 @@ passes the combined list explicitly (see ``dependency_archives`` and
 ``merge_job_options``), exactly as the benchmark does.
 
 The Benchmarks page documents this in ``benchmarks/usage.md.j2``, rendered
-once per model by ``scripts/prepare-docs.mjs`` (and by ``render_usage`` here,
-for ``test-models.py --benchmark``). Both renderers derive the same values.
+once per model by ``render_usage`` (via ``scripts/site-data.py`` for the
+documentation site, and for ``test-models.py --benchmark``).
 
 This module is imported by ``build-benchmark-classifier.py``,
 ``benchmark.py``, ``test-models.py`` and ``publish-release.py``; it is not a
@@ -48,18 +48,9 @@ import json
 import math
 from pathlib import Path
 
-from model_config import (
-    model_config,
-    weights_archive_name,
-    weights_archive_path,
-)
-from process_graphs import template_env
-from urls import (
-    SITE_BASE_URL,
-    process_graph_url,
-    runtime_url,
-    weights_archive_url,
-)
+from model_config import model_config
+from process_graphs import render as render_model_graph, template_env
+from urls import SITE_BASE_URL, process_graph_url
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # Shared by every benchmark: the process template, the UDF and the docs
@@ -395,24 +386,9 @@ def merge_job_options(model_options: dict | None, classifier_options: dict) -> d
 
 
 def model_archives(process_dir: Path, base_url: str) -> list[str]:
-    """A model's ``udf-dependency-archives``, derived from its ``config.json``.
-
-    ``prepare-docs.mjs`` cannot render the graph templates, so it derives the
-    list the same way (``benchmarkDependencyArchives``);
-    ``build-benchmark-classifier.py --check`` verifies it against every
-    rendered graph.
-    """
-    config = model_config(process_dir)
-    archives = []
-    runtime = config.get("runtime")
-    if isinstance(runtime, str) and runtime.strip():
-        archives.append(runtime_url(base_url, runtime.strip()))
-    weights = weights_archive_name(process_dir)
-    if weights:
-        archives.append(
-            weights_archive_url(base_url, weights, weights_archive_path(process_dir))
-        )
-    return archives
+    """A model's ``udf-dependency-archives``, read from its rendered graph."""
+    graph = render_model_graph(process_dir, base_url)[1]
+    return list((graph.get("default_job_options") or {}).get("udf-dependency-archives") or [])
 
 
 def dependency_archives(process_dir: Path, base_url: str) -> list[str]:
@@ -448,8 +424,7 @@ def render_usage(
 ) -> str:
     """One model's usage block of its benchmark page, as published.
 
-    Mirrors ``benchmarkModelEntries`` in ``scripts/prepare-docs.mjs``, which renders
-    the same template for the documentation site. ``version`` is the
+    ``scripts/site-data.py`` hands it to the documentation site. ``version`` is the
     documentation version the node descriptions link to (the benchmark's page
     and the model page of that version); ``main`` matches the staging
     ``base_url``.

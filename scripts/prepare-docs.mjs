@@ -89,7 +89,7 @@ import {
 } from "./docs/env.mjs";
 import { BASELINE_PAGE } from "./docs/format.mjs";
 import {
-  modelConfig,
+  loadSiteData,
   renderModelTemplate,
   renderModelsIndex,
 } from "./docs/models.mjs";
@@ -195,11 +195,9 @@ function writeTree(root, pages, destination, version) {
           text = renderBenchmarkPage(text, from, to, root, version, pages);
         } else {
           const model = to.split("/")[1];
-          const dir = join(root, "models", model);
-          const config = modelConfig(dir);
           const has = (page) => pages.has(page);
           const benchmarks = modelBenchmarks(root, version, has, model);
-          text = renderModelTemplate(text, version, model, from, config, benchmarks);
+          text = renderModelTemplate(text, model, from, benchmarks);
         }
       }
       writeFileSync(target, text);
@@ -212,6 +210,7 @@ function writeTree(root, pages, destination, version) {
 // Resolve the version records before rendering pages, so a release links its
 // own record and DOI rather than the concept DOI.
 state.zenodoReleases = await fetchZenodoReleases();
+state.siteData = loadSiteData(siteVersion);
 
 // Read once; benchmarkRunsFor picks the version's runs from them.
 state.allBenchmarkRuns = loadBenchmarkRuns();

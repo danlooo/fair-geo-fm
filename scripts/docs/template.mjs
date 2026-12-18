@@ -27,56 +27,6 @@ export function templateValue(values, path, source) {
   return current;
 }
 
-// Render a parameter example, stored once as plain JSON in config.json, as a
-// literal for each usage language. JSON object/array syntax is also valid
-// Python; R needs its own list(...) form, hence the derivation. Mirrors
-// example_literals in scripts/model_page.py.
-export function exampleJson(value) {
-  if (Array.isArray(value)) {
-    return `[${value.map(exampleJson).join(", ")}]`;
-  }
-  if (value !== null && typeof value === "object") {
-    return `{${Object.entries(value)
-      .map(([key, item]) => `${JSON.stringify(key)}: ${exampleJson(item)}`)
-      .join(", ")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-export function examplePython(value) {
-  if (Array.isArray(value)) {
-    return `[${value.map(examplePython).join(", ")}]`;
-  }
-  if (value !== null && typeof value === "object") {
-    return `{${Object.entries(value)
-      .map(([key, item]) => `${JSON.stringify(key)}: ${examplePython(item)}`)
-      .join(", ")}}`;
-  }
-  if (typeof value === "string") return JSON.stringify(value);
-  if (typeof value === "boolean") return value ? "True" : "False";
-  if (value === null) return "None";
-  return String(value);
-}
-
-export function exampleR(value) {
-  if (Array.isArray(value)) {
-    return `list(${value.map(exampleR).join(", ")})`;
-  }
-  if (value !== null && typeof value === "object") {
-    return `list(${Object.entries(value)
-      .map(([key, item]) => `${rName(key)} = ${exampleR(item)}`)
-      .join(", ")})`;
-  }
-  if (typeof value === "string") return JSON.stringify(value);
-  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
-  if (value === null) return "NULL";
-  return String(value);
-}
-
-export function rName(key) {
-  return /^[A-Za-z.][A-Za-z0-9._]*$/.test(key) ? key : `\`${key}\``;
-}
-
 export function renderTemplate(text, values, source) {
   const render = (template, scope) => {
     // Loops that occupy their own lines own those lines. The body is rendered

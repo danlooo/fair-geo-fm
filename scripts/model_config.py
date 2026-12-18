@@ -101,8 +101,7 @@ def display_default(parameter: dict) -> str:
     """The Markdown shown in a parameter table's Default column.
 
     Derived from ``default_value``: ``—`` without one, each list item in
-    backticks, otherwise the value in backticks. Mirrors ``displayDefault``
-    in ``scripts/docs/models.mjs``.
+    backticks, otherwise the value in backticks.
     """
     if "default_value" not in parameter:
         return "\u2014"
@@ -138,7 +137,6 @@ def model_tags(config: dict, *, include_multimodal: bool = True) -> list[str]:
     repeated unchanged on the model page, so a model shows the same badges in
     the catalogue and on its page. A ``tags`` key in ``config.json`` is
     ignored; ``validate_model_config`` rejects it.
-    Mirrors ``autoTags`` in ``scripts/docs/models.mjs``.
 
     ``include_multimodal`` is false for the STAC Item, which publishes the
     modality as the explicit ``fairgeofm:multimodal`` boolean instead.

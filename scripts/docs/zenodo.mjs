@@ -122,13 +122,6 @@ export async function fetchZenodoReleases() {
   }
 }
 
-// The variables a model README template can use, mirroring the ones in
-// scripts/model_page.py. A release links its immutable Zenodo files; main
-// links the staging files under /main. The documentation page itself is
-// always versioned. ``release_version`` / ``release_url`` / ``doi`` describe
-// the release the page advertises: a release links itself, main the newest
-// release, the one the site root redirects to. Only a release has a DOI, so
-// ``doi`` stays empty on main and the template omits that link.
 // External STAC browser. Its /external/ route takes the target URL without the
 // scheme, e.g. /external/danlooo.github.io/fair-geo-fm/main/stac/...; wrapping
 // the Item lets readers browse it instead of downloading raw JSON.

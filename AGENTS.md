@@ -57,7 +57,7 @@ A model directory with a `process_graph.json.j2` contains:
 
 ## Commands
 
-Python 3.12 and [uv](https://docs.astral.sh/uv/); Node 22 and npm for the docs.
+Python 3.12 and [uv](https://docs.astral.sh/uv/); Node 22 and npm for the docs (the docs build also runs uv).
 
 ```sh
 # Render one model's graph against the staging base URL
@@ -211,11 +211,10 @@ The build rejects most of these, so a violation fails CI rather than shipping:
 - Write American English (see CONTRIBUTING.md).
 - Pin external URLs — including weights — to a commit or release tag, never a
   mutable branch.
-- `benchmarks/usage.md.j2` is rendered twice, by `prepare-docs.mjs` for the
-  site and by `render_usage` in `scripts/benchmark_classifier.py` for
-  `test-models.py --benchmark`; keep the two value sets in sync (the
-  `--check` build compares the archive lists derived from `config.json` with
-  every rendered graph).
+- Values derived from `config.json` (model page variables, tags, defaults,
+  benchmark usage blocks) are computed in Python only;
+  [scripts/site-data.py](scripts/site-data.py) prints them as JSON for
+  `prepare-docs.mjs`. Do not re-derive them in JS.
 - The docs page template is rendered by `scripts/prepare-docs.mjs` (engine in
   `scripts/docs/template.mjs`; the other `scripts/docs/*.mjs` modules hold
   its models, assets, orphan-branch and benchmark code), which
