@@ -36,7 +36,8 @@ the published catalog. Publishes to two targets with the same layout:
 A model directory with a `process_graph.json.j2` contains:
 
 - `process_graph.json.j2` — hand-written Jinja2 template, source of truth for
-  graph structure and published URLs.
+  graph structure and published URLs. The frozen embedding products'
+  templates extend the shared `models/_frozen_embeddings.json.j2`.
 - `udf.py` — optional UDF source, inlined into the graph at build time.
 - `config.json` — single source of truth for name, description, runtime, type,
   architecture, input sources, extents, dimensions and parameters. The build

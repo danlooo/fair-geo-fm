@@ -137,6 +137,17 @@
                     128
                 ]
             }
+        },
+        {
+            "name": "max_cloud_cover",
+            "required": false,
+            "default_value": 50,
+            "description": "Maximum scene-level cloud cover (percent) for the Sentinel-2 scenes loaded; the UDF also masks cloudy pixels by their SCL class.",
+            "schema": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+            }
         }
     ],
     "publication": {

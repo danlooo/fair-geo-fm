@@ -964,7 +964,12 @@ def render(
     version = version or "main"
     zenodo_url = zenodo_url or ""
 
-    rendered = template_env().from_string(
+    # A template may extend or include another from its own directory or from
+    # models/ (e.g. models/_frozen_embeddings.json.j2).
+    environment = template_env(
+        loader=jinja2.FileSystemLoader([process_dir, process_dir.parent])
+    )
+    rendered = environment.from_string(
         template_path.read_text(encoding="utf-8")
     ).render(
         udf_json=json.dumps(udf_source, ensure_ascii=False),

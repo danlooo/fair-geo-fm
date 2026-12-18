@@ -187,7 +187,14 @@ by external standards keep their published spelling even when that differs
   <code v-pre>{{ release }}</code> is `true` for a `v*` tag and `false` for a branch,
   for templates that gate development notices on it.
   The two templates are not rendered by the same engine. `process_graph.json.j2`
-  gets full Jinja2 from `scripts/process_graphs.py`; the documentation template
+  gets full Jinja2 from `scripts/process_graphs.py`, strict about undefined
+  variables, and may `extend` or `include` a template from its own directory
+  or from `models/`: the frozen embedding products extend
+  `models/_frozen_embeddings.json.j2` and fill in only their UDF context and
+  dependency archives. Repeated node groups are written once in a
+  <code v-pre>{% for %}</code> loop (e.g. tessera_v2's two Sentinel-1 orbits); the published
+  graph is the rendered JSON, so loops and inheritance never show there.
+  The documentation template
   is rendered by `scripts/prepare-docs.mjs`, which implements only
   <code v-pre>{{ dotted.path }}</code> variables, <code v-pre>{% if [not] path %}</code> blocks and
   <code v-pre>{% for item in list.path %}</code> loops, inline or spanning whole lines. An unknown

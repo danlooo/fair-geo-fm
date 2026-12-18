@@ -1,0 +1,96 @@
+{#- Process graph of a frozen embedding product: published embeddings read
+    by a UDF onto a dummy collection's grid in the requested projection, at
+    10 m, for the requested area and year. A model's process_graph.json.j2
+    extends this template and fills in
+    - context: the UDF context entries besides target_crs and
+      temporal_extent, each followed by a comma;
+    - dependency_archives: optional, ",\n  "udf-dependency-archives": [...]"
+      when its UDF needs a runtime. #}
+{
+  "id": "{{ model }}_embeddings",
+  "version": "{{ version }}",
+{% if zenodo_url %}  "zenodo_url": "{{ zenodo_url }}",
+{% endif %}  "model": {{ config_json | indent(2) }},
+  "parameters": {{ parameters_json }},
+  "default_job_options": {
+    "driver-memory": "3g",
+    "executor-memory": "3g",
+    "executor-memoryOverhead": "2g",
+    "python-memory": "5g"{% block dependency_archives %}{% endblock %}
+  },
+  "process_graph": {
+    "loadcollection1": {
+      "process_id": "load_collection",
+      "arguments": {
+        "bands": [
+          {
+            "from_parameter": "dummy_band"
+          }
+        ],
+        "id": {
+          "from_parameter": "dummy_collection"
+        },
+        "spatial_extent": {
+          "from_parameter": "spatial_extent"
+        }
+      }
+    },
+    "resamplespatial1": {
+      "process_id": "resample_spatial",
+      "arguments": {
+        "data": {
+          "from_node": "loadcollection1"
+        },
+        "method": "near",
+        "projection": {
+          "from_parameter": "projection"
+        },
+        "resolution": 10
+      }
+    },
+    "applydimension1": {
+      "process_id": "apply_dimension",
+      "arguments": {
+        "data": {
+          "from_node": "resamplespatial1"
+        },
+        "dimension": "t",
+        "process": {
+          "process_graph": {
+            "runudf1": {
+              "process_id": "run_udf",
+              "arguments": {
+                "context": {
+{%- block context %}{% endblock %}
+                  "target_crs": {
+                    "from_parameter": "projection"
+                  },
+                  "temporal_extent": {
+                    "from_parameter": "temporal_extent"
+                  }
+                },
+                "data": {
+                  "from_parameter": "data"
+                },
+                "runtime": "Python",
+                "udf": {{ udf_json }}
+              },
+              "result": true
+            }
+          }
+        }
+      }
+    },
+    "saveresult1": {
+      "process_id": "save_result",
+      "arguments": {
+        "data": {
+          "from_node": "applydimension1"
+        },
+        "format": "NetCDF",
+        "options": {}
+      },
+      "result": true
+    }
+  }
+}
