@@ -40,8 +40,11 @@ A model directory with a `process_graph.json.j2` contains:
   templates extend the shared `models/_frozen_embeddings.json.j2`.
 - `udf.py` — optional UDF source, inlined into the graph at build time.
 - `config.json` — single source of truth for name, description, runtime, type,
-  architecture, input sources, extents, dimensions and parameters. The build
-  validates it and both templates render from it. A model whose checkpoint is
+  architecture, input sources, extents, dimensions and parameters. Its fields
+  are defined by the JSON Schema [models/config.schema.json](models/config.schema.json)
+  (unknown keys are rejected); `validate_model_config` in
+  `scripts/process_graphs.py` adds the rules that span fields or files. Both
+  templates render from it. A model whose checkpoint is
   published by this repository also sets `weights_archive` (zip name under
   `weights/`), `weights_revision` (the Hugging Face commit it is exported
   from) and optionally `weights_archive_path` (extraction alias).

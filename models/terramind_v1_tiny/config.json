@@ -1,4 +1,5 @@
 {
+    "$schema": "../config.schema.json",
     "name": "TerraMind 1.0 Tiny",
     "description": "On-demand 192-dimensional patch embeddings from the frozen TerraMind 1.0 Tiny encoder, computed from Copernicus Sentinel-2 L1C, Sentinel-1 GRD and Copernicus DEM at 10 m. The encoder is exported to ONNX once and runs through onnxruntime, so the openEO sandbox needs no PyTorch or TerraTorch.",
     "warning": "TerraMind is single-timestep: the process reduces each input collection to one temporal median composite before inference. The encoder sees 224x224 pixel tiles and produces a 14x14 grid of 16x16-pixel patch tokens, which are replicated back to the 10 m input grid; native spatial support is therefore about 160 m. TerraMind was pretrained on 224x224 S2 L1C input in raw digital numbers with its own mean/std. Sentinel-1 GRD is converted from linear power to decibels before inference, and Copernicus DEM values are used in metres. Embeddings depend on the selected composite, so a different temporal window yields different values.",

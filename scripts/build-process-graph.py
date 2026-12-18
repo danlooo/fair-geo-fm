@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["jinja2"]
+# dependencies = ["jinja2", "jsonschema"]
 # ///
 """Render a model's ``process_graph.json`` from ``process_graph.json.j2``.
 

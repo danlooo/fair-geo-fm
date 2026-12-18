@@ -1,4 +1,5 @@
 {
+    "$schema": "../config.schema.json",
     "name": "OlmoEarth v1.3",
     "description": "Frozen global annual 10 m pixel embeddings from Ai2's OlmoEarth-v1_3-Base model, derived from Sentinel-1, Sentinel-2 and Landsat 8/9. Read on demand from the published Zarr store on Source Cooperative, dequantized from signed 8-bit values and sampled onto a UTM grid.",
     "warning": "The store has no STAC collection, so a UDF reads its Zarr shards over HTTPS instead of load_stac. No-data pixels mean that the area is outside the coverage (59.5° S to 83.6° N, no Antarctica, no embeddings in the antimeridian window of UTM zones 1 and 60) or that no imagery was available that year. The embeddings are not L2-normalized; normalize them before using a dot product as cosine similarity, and do not mix 64- and 128-dimensional vectors in one analysis.",

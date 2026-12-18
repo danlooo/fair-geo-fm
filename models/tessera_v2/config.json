@@ -1,4 +1,5 @@
 {
+    "$schema": "../config.schema.json",
     "name": "TESSERA v2",
     "description": "On-demand pixel embeddings based on Sentinel-1 and Sentinel-2 using Barlow Twins. The student encoder is exported to ONNX once and runs through onnxruntime, so the openEO sandbox needs no PyTorch.",
     "runtime": "py311-onnx",

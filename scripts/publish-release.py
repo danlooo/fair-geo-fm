@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#     "cffconvert==2.0.0", "geopandas", "jinja2", "pyogrio", "pyyaml",
+#     "cffconvert==2.0.0", "geopandas", "jinja2", "jsonschema", "pyogrio", "pyyaml",
 #     "requests", "shapely",
 # ]
 # ///

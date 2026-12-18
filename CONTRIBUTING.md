@@ -41,12 +41,15 @@ by external standards keep their published spelling even when that differs
     built only from built-in openEO processes (for example one that loads
     precomputed embeddings) has no `udf.py` and needs no `runtime` in
     `config.json`.
-  - `config.json` — the model's single source of truth: the display `name`,
+  - `config.json` — the model's single source of truth, described by the JSON
+    Schema `models/config.schema.json` (its `"$schema"` key gives editors
+    completion and checks; the build validates every field against it and
+    rejects unknown keys): the display `name`,
     `description`, optional `runtime`, the model `type` (`"frozen embeddings"`
     or `"weights"`), its `architecture` (the same value as the Item's
     `mlm:architecture`), `input_sources`, the `spatial_extent`
     (`[west, south, east, north]`, WGS 84) and `temporal_extent`
-    (`[start, end]`, RFC 3339 timecodes) of the product it serves,
+    (`[start, end]`, RFC 3339 dates, `YYYY-MM-DD`) of the product it serves,
     `spatial_resolution` (a string such as `"10 m"`), `temporal_resolution`
     (such as `"annual"`), and the embedding
     `dimensions` (ascending, one entry per usable output width, e.g. `[128]` or

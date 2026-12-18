@@ -1,0 +1,213 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "config.schema.json",
+  "title": "fair-geo-fm model config.json",
+  "description": "The single source of truth for a model's name, properties, parameters and publication. Validated by scripts/process_graphs.py (validate_model_config), which adds the checks that span fields or files. See CONTRIBUTING.md.",
+  "type": "object",
+  "required": [
+    "name",
+    "description",
+    "type",
+    "architecture",
+    "input_sources",
+    "spatial_extent",
+    "temporal_extent",
+    "spatial_resolution",
+    "temporal_resolution",
+    "dimensions",
+    "parameters",
+    "publication",
+    "links"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "$ref": "#/definitions/text",
+      "description": "Display name, also the STAC Item title."
+    },
+    "description": {
+      "$ref": "#/definitions/text"
+    },
+    "warning": {
+      "$ref": "#/definitions/text",
+      "description": "Notice shown at the top of the model page."
+    },
+    "runtime": {
+      "$ref": "#/definitions/text",
+      "description": "Directory under runtimes/ whose dependency archive the UDF needs; omit for a graph of built-in processes only."
+    },
+    "type": {
+      "enum": ["frozen embeddings", "weights"],
+      "description": "Whether the graph reads published embeddings or computes them from model weights."
+    },
+    "architecture": {
+      "$ref": "#/definitions/text",
+      "description": "Must equal mlm:architecture in stac.json."
+    },
+    "input_sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/text"
+      }
+    },
+    "multimodal": {
+      "type": "boolean"
+    },
+    "spatial_extent": {
+      "type": "array",
+      "description": "[west, south, east, north] in WGS84; also the STAC Item bbox.",
+      "items": [
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90},
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90}
+      ],
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "temporal_extent": {
+      "type": "array",
+      "description": "[start, end] dates, YYYY-MM-DD.",
+      "items": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "spatial_resolution": {
+      "$ref": "#/definitions/text",
+      "description": "Display string, e.g. \"10 m\"."
+    },
+    "temporal_resolution": {
+      "$ref": "#/definitions/text"
+    },
+    "dimensions": {
+      "type": "array",
+      "description": "Embedding lengths the model offers, ascending.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "dimensions_label": {
+      "$ref": "#/definitions/text"
+    },
+    "coverage": {
+      "type": "object",
+      "description": "A frozen embedding product's tile index, read by scripts/build-coverage.py (which checks the type).",
+      "required": ["type", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"$ref": "#/definitions/text"},
+        "url": {"$ref": "#/definitions/text"}
+      }
+    },
+    "weights_archive": {
+      "type": "string",
+      "pattern": "^[^\\s/\\\\]+$",
+      "description": "Zip name under weights/ of the archive this repository exports and publishes."
+    },
+    "weights_archive_path": {
+      "$ref": "#/definitions/text",
+      "description": "Directory the archive extracts to in the UDF sandbox."
+    },
+    "weights_revision": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "The Hugging Face commit the archive is exported from (scripts/export-weights.sh), never a branch."
+    },
+    "sar_backscatter_coefficient": {
+      "enum": ["beta0", "sigma0-ellipsoid", "sigma0-terrain", "gamma0-ellipsoid", "gamma0-terrain"]
+    },
+    "sar_backscatter_elevation_model": {
+      "$ref": "#/definitions/text",
+      "description": "Collection id, e.g. COPERNICUS_30: CDSE's default, SRTMGL1, ends at 60 N and fails north of it."
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/parameter"
+      }
+    },
+    "publication": {
+      "type": "object",
+      "required": ["title", "url", "citation", "abstract"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {"$ref": "#/definitions/text"},
+        "url": {"$ref": "#/definitions/text"},
+        "citation": {"$ref": "#/definitions/text"},
+        "abstract": {"$ref": "#/definitions/text"}
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "title": {"$ref": "#/definitions/text"},
+          "url": {"$ref": "#/definitions/text"}
+        }
+      }
+    },
+    "tags": {
+      "not": {},
+      "description": "'tags' is derived from the model properties; remove it"
+    }
+  },
+  "dependencies": {
+    "weights_archive": ["weights_revision"],
+    "weights_archive_path": ["weights_archive"],
+    "weights_revision": ["weights_archive"],
+    "sar_backscatter_coefficient": ["sar_backscatter_elevation_model"],
+    "sar_backscatter_elevation_model": ["sar_backscatter_coefficient"]
+  },
+  "definitions": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "parameter": {
+      "type": "object",
+      "required": ["name", "required", "description", "schema"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/definitions/text"},
+        "required": {"type": "boolean"},
+        "description": {"$ref": "#/definitions/text"},
+        "schema": {
+          "type": "object",
+          "description": "The parameter's openEO JSON Schema, published in the graph's parameters."
+        },
+        "example": {
+          "description": "Plain JSON value the usage examples pass; required for a required parameter."
+        },
+        "default_value": {
+          "description": "Used when the parameter is omitted; required for an optional parameter. The Default column of the docs is derived from it."
+        },
+        "default": {
+          "not": {},
+          "description": "'default' is derived from default_value; remove it"
+        }
+      },
+      "if": {
+        "properties": {"required": {"const": true}}
+      },
+      "then": {
+        "required": ["example"]
+      },
+      "else": {
+        "required": ["default_value"]
+      }
+    }
+  }
+}

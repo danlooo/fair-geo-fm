@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["jinja2"]
+# dependencies = ["jinja2", "jsonschema"]
 # ///
 """Generate the static STAC catalog for the models in ``models/``.
 

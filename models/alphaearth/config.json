@@ -1,4 +1,5 @@
 {
+    "$schema": "../config.schema.json",
     "name": "AlphaEarth",
     "description": "Annual 64-band satellite embeddings from Google DeepMind, derived from Sentinel-1/2, Landsat 8/9, PALSAR-2, GEDI and GRACE imagery plus ancillary climate, topography, land-cover and text data. Read on demand from the Cloud-Optimized GeoTIFFs on Source Cooperative, decoded from signed 8-bit channels into values ranging from -1 to 1 and sampled onto a UTM grid.",
     "warning": "The Source Cooperative copy is not officially supported by Google. Tiles are read in blocks of about 55 MB, so even a small area downloads at least one block per tile it touches.",

@@ -1,4 +1,5 @@
 {
+    "$schema": "../config.schema.json",
     "name": "TESSERA v1",
     "description": "Frozen global annual 10 m pixel embeddings from the TESSERA v1 model, read on demand from Source Cooperative and sampled onto a UTM grid.",
     "type": "frozen embeddings",

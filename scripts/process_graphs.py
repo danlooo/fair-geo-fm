@@ -89,22 +89,6 @@ SHARED_EXAMPLES: dict[str, object] = {
     "temporal_extent": ["2024-01-01", "2025-01-01"],
 }
 
-# How a model is distributed: an archive of precomputed embedding tiles, or
-# weights the process graph loads to compute embeddings on demand.
-MODEL_TYPES = {"frozen embeddings", "weights"}
-
-# Radiometric correction coefficients openEO's sar_backscatter proposal defines.
-# Backends implement a subset: CDSE, for example, currently only accepts
-# sigma0-ellipsoid. A model that loads Sentinel-1 names its coefficient in
-# config.json so the graph template and the model page cannot disagree.
-SAR_BACKSCATTER_COEFFICIENTS = {
-    "beta0",
-    "sigma0-ellipsoid",
-    "sigma0-terrain",
-    "gamma0-ellipsoid",
-    "gamma0-terrain",
-}
-
 
 def template_env(**options) -> jinja2.Environment:
     """The Jinja2 environment every repository template is rendered with.
@@ -161,6 +145,8 @@ def model_config(process_dir: Path) -> dict:
         raise SystemExit(f"{config_file}: invalid JSON: {error}") from error
     if not isinstance(config, dict):
         raise SystemExit(f"{config_file}: expected a JSON object")
+    # The editor hint for models/config.schema.json; not model metadata.
+    config.pop("$schema", None)
     if isinstance(config.get("parameters"), list):
         config["parameters"] = [
             with_display_default(parameter) if isinstance(parameter, dict) else parameter
@@ -503,11 +489,41 @@ def weights_archive_url(
     )
 
 
+CONFIG_SCHEMA_PATH = Path(__file__).resolve().parent.parent / "models" / "config.schema.json"
+
+
+def _schema_path(path) -> str:
+    """``parameters[2].name`` from a jsonschema error path."""
+    text = ""
+    for part in path:
+        text += f"[{part}]" if isinstance(part, int) else f".{part}"
+    return text.lstrip(".") or "(root)"
+
+
+def validate_config_schema(config_file: Path, config: dict) -> list[str]:
+    """``config.json`` against ``models/config.schema.json`` (types, required
+    and optional fields, enums, patterns, fields that require each other)."""
+    import jsonschema
+
+    schema = json.loads(CONFIG_SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft7Validator(schema)
+    problems = []
+    for error in sorted(validator.iter_errors(config), key=lambda e: list(map(str, e.path))):
+        # A forbidden, derived key is a ``not: {}`` with the reason as its
+        # description; say that instead of the generic message.
+        message = error.message
+        if error.validator == "not" and isinstance(error.schema, dict):
+            message = error.schema.get("description", message)
+        problems.append(f"{config_file}: {_schema_path(error.path)}: {message}")
+    return problems
+
+
 def validate_model_config(process_dir: Path) -> list[str]:
     """Validate the model metadata in ``config.json``.
 
     The README template reads every field, so a missing or mistyped one would
-    either break the render or publish an empty section.
+    either break the render or publish an empty section. The schema checks
+    each field; this adds the rules that span fields or files.
     """
     config_file = process_dir / "config.json"
     if not config_file.is_file():
@@ -516,130 +532,58 @@ def validate_model_config(process_dir: Path) -> list[str]:
             "the model in the catalogue"
         ]
 
-    config = model_config(process_dir)
-    problems = []
-    for key in ("name", "description"):
-        if not isinstance(config.get(key), str) or not config[key].strip():
-            problems.append(f"{config_file}: '{key}' must be a non-empty string")
-    # The runtime is optional: a graph built only from built-in openEO
-    # processes needs no dependency archive.
-    if "runtime" in config and (
-        not isinstance(config["runtime"], str) or not config["runtime"].strip()
-    ):
-        problems.append(
-            f"{config_file}: 'runtime' must be a non-empty string when set"
-        )
-    if "warning" in config and (
-        not isinstance(config["warning"], str) or not config["warning"].strip()
-    ):
-        problems.append(
-            f"{config_file}: 'warning' must be a non-empty string when set"
-        )
     raw = json.loads(config_file.read_text(encoding="utf-8"))
-    for index, parameter in enumerate(raw.get("parameters") or []):
-        if isinstance(parameter, dict) and "default" in parameter:
-            problems.append(
-                f"{config_file}: parameters[{index}].default is derived from "
-                "default_value; remove it"
-            )
+    problems = validate_config_schema(config_file, raw)
     if not re.fullmatch(r"\w+", process_dir.name):
         problems.append(
             f"{process_dir}: the directory name is the model id and must "
             "match ^\\w+$ (it names the process <model>_embeddings)"
         )
-    if "tags" in config:
-        problems.append(
-            f"{config_file}: 'tags' is generated from the model properties; "
-            "remove it"
-        )
-    if "weights_archive" in config:
-        archive = config["weights_archive"]
-        if not isinstance(archive, str) or not archive.strip():
-            problems.append(
-                f"{config_file}: 'weights_archive' must be a non-empty string "
-                "when set"
-            )
-        elif (
-            archive != archive.strip()
-            or "/" in archive
-            or "\\" in archive
-            or any(character.isspace() for character in archive)
-        ):
-            problems.append(
-                f"{config_file}: 'weights_archive' must be a single archive "
-                f"file name without whitespace or slashes, got {archive!r}"
-            )
-    if "weights_archive_path" in config:
-        path = config["weights_archive_path"]
-        if not isinstance(path, str) or not path.strip():
-            problems.append(
-                f"{config_file}: 'weights_archive_path' must be a non-empty "
-                "string when set"
-            )
-        elif "weights_archive" not in config:
-            problems.append(
-                f"{config_file}: 'weights_archive_path' requires "
-                "'weights_archive'"
-            )
-    # The archive is exported from a Hugging Face checkpoint pinned to a
-    # commit (scripts/export-weights.sh), never a mutable branch.
-    revision = config.get("weights_revision")
-    if "weights_archive" in config and not (
-        isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision)
-    ):
-        problems.append(
-            f"{config_file}: 'weights_revision' must be the 40-character "
-            "Hugging Face commit the archive is exported from"
-        )
-    elif "weights_revision" in config and "weights_archive" not in config:
-        problems.append(
-            f"{config_file}: 'weights_revision' requires 'weights_archive'"
-        )
-    # A model that loads Sentinel-1 names the sar_backscatter coefficient in
-    # config.json; the graph template and the model page read it from there.
-    if "sar_backscatter_coefficient" in config:
-        coefficient = config["sar_backscatter_coefficient"]
-        if (
-            not isinstance(coefficient, str)
-            or coefficient not in SAR_BACKSCATTER_COEFFICIENTS
-        ):
-            problems.append(
-                f"{config_file}: 'sar_backscatter_coefficient' must be one of "
-                f"{sorted(SAR_BACKSCATTER_COEFFICIENTS)}, got {coefficient!r}"
-            )
-    # ... and the elevation model, so that the back-end does not choose one:
-    # CDSE's default, SRTMGL1, ends at 60 N and fails north of it.
-    has_coefficient = "sar_backscatter_coefficient" in config
-    elevation_model = config.get("sar_backscatter_elevation_model")
-    if has_coefficient and (
-        not isinstance(elevation_model, str) or not elevation_model.strip()
-    ):
-        problems.append(
-            f"{config_file}: 'sar_backscatter_elevation_model' must be a "
-            "non-empty collection id (e.g. 'COPERNICUS_30') when "
-            "'sar_backscatter_coefficient' is set"
-        )
-    if "sar_backscatter_elevation_model" in config and not has_coefficient:
-        problems.append(
-            f"{config_file}: 'sar_backscatter_elevation_model' requires "
-            "'sar_backscatter_coefficient'"
-        )
 
-    # The properties table on the model page renders these four fields, so a
-    # missing or mistyped one would either break the page or misstate coverage.
-    if config.get("type") not in MODEL_TYPES:
+    bbox = raw.get("spatial_extent")
+    if (
+        isinstance(bbox, list)
+        and len(bbox) == 4
+        and all(isinstance(value, (int, float)) for value in bbox)
+        and not (bbox[0] <= bbox[2] and bbox[1] <= bbox[3])
+    ):
         problems.append(
-            f"{config_file}: 'type' must be one of {sorted(MODEL_TYPES)}"
+            f"{config_file}: spatial_extent: west must not exceed east, nor "
+            "south north"
         )
-    architecture = config.get("architecture")
-    if not isinstance(architecture, str) or not architecture.strip():
-        problems.append(
-            f"{config_file}: 'architecture' must be a non-empty string"
-        )
-    # The same value is published as mlm:architecture in the STAC Item; keep
-    # the page tag and the Item from disagreeing.
+    temporal = raw.get("temporal_extent")
+    if (
+        isinstance(temporal, list)
+        and len(temporal) == 2
+        and all(isinstance(value, str) for value in temporal)
+        and temporal[0] > temporal[1]
+    ):
+        problems.append(f"{config_file}: temporal_extent: start is after its end")
+    dimensions = raw.get("dimensions")
+    if (
+        isinstance(dimensions, list)
+        and all(isinstance(value, int) for value in dimensions)
+        and dimensions != sorted(dimensions)
+    ):
+        problems.append(f"{config_file}: dimensions: must be in ascending order")
+
+    # Keep the shared spatial and temporal example uniform across models; the
+    # values live in each config.json, so without this check they drift one
+    # model at a time.
+    for index, parameter in enumerate(raw.get("parameters") or []):
+        if not isinstance(parameter, dict):
+            continue
+        shared = SHARED_EXAMPLES.get(parameter.get("name"))
+        if shared is not None and parameter.get("example") != shared:
+            problems.append(
+                f"{config_file}: parameters[{index}].example: must match the "
+                f"shared example {shared!r}"
+            )
+
+    # The page tag and the STAC Item must not disagree on the architecture,
+    # and stac.json must not repeat what is derived from config.json.
     stac_file = process_dir / "stac.json"
-    if isinstance(architecture, str) and stac_file.is_file():
+    if stac_file.is_file():
         try:
             stac = json.loads(stac_file.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -654,158 +598,12 @@ def validate_model_config(process_dir: Path) -> list[str]:
                     f"{stac_file}: '{key}' is derived from {source}; remove it"
                 )
         expected = (stac.get("properties") or {}).get("mlm:architecture")
+        architecture = raw.get("architecture")
         if expected is not None and expected != architecture:
             problems.append(
-                f"{config_file}: 'architecture' must match stac.json "
+                f"{config_file}: architecture: must match stac.json "
                 f"mlm:architecture {expected!r}"
             )
-    sources = config.get("input_sources")
-    if (
-        not isinstance(sources, list)
-        or not sources
-        or any(not isinstance(source, str) or not source.strip() for source in sources)
-    ):
-        problems.append(
-            f"{config_file}: 'input_sources' must be a non-empty list of "
-            "non-empty strings"
-        )
-    multimodal = config.get("multimodal")
-    if multimodal is not None and not isinstance(multimodal, bool):
-        problems.append(f"{config_file}: 'multimodal' must be a boolean")
-    bbox = config.get("spatial_extent")
-    if (
-        not isinstance(bbox, list)
-        or len(bbox) != 4
-        or any(
-            isinstance(value, bool) or not isinstance(value, (int, float))
-            for value in bbox
-        )
-    ):
-        problems.append(
-            f"{config_file}: 'spatial_extent' must be a [west, south, east, north] "
-            "array of numbers"
-        )
-    elif not (-180 <= bbox[0] <= bbox[2] <= 180 and -90 <= bbox[1] <= bbox[3] <= 90):
-        problems.append(
-            f"{config_file}: 'spatial_extent' must satisfy "
-            "-180 <= west <= east <= 180 and -90 <= south <= north <= 90"
-        )
-    temporal = config.get("temporal_extent")
-    if (
-        not isinstance(temporal, list)
-        or len(temporal) != 2
-        or any(not isinstance(value, str) or not value.strip() for value in temporal)
-    ):
-        problems.append(
-            f"{config_file}: 'temporal_extent' must be a [start, end] array of "
-            "non-empty strings"
-        )
-    elif temporal[0] > temporal[1]:
-        problems.append(f"{config_file}: 'temporal_extent' start is after its end")
-    resolution = config.get("spatial_resolution")
-    if not isinstance(resolution, str) or not resolution.strip():
-        problems.append(
-            f"{config_file}: 'spatial_resolution' must be a non-empty string"
-        )
-    temporal_resolution = config.get("temporal_resolution")
-    if (
-        not isinstance(temporal_resolution, str)
-        or not temporal_resolution.strip()
-    ):
-        problems.append(
-            f"{config_file}: 'temporal_resolution' must be a non-empty string"
-        )
-    dimensions = config.get("dimensions")
-    if (
-        not isinstance(dimensions, list)
-        or not dimensions
-        or any(
-            isinstance(value, bool) or not isinstance(value, int) or value <= 0
-            for value in dimensions
-        )
-    ):
-        problems.append(
-            f"{config_file}: 'dimensions' must be a non-empty list of positive "
-            "integers"
-        )
-    elif dimensions != sorted(set(dimensions)):
-        problems.append(
-            f"{config_file}: 'dimensions' must be unique and in ascending order"
-        )
-    if "dimensions_label" in config and (
-        not isinstance(config["dimensions_label"], str)
-        or not config["dimensions_label"].strip()
-    ):
-        problems.append(
-            f"{config_file}: 'dimensions_label' must be a non-empty string when set"
-        )
-
-    parameters = config.get("parameters")
-    if not isinstance(parameters, list):
-        problems.append(f"{config_file}: 'parameters' must be a list")
-    else:
-        for index, parameter in enumerate(parameters):
-            where = f"{config_file}: parameters[{index}]"
-            if not isinstance(parameter, dict):
-                problems.append(f"{where} must be an object")
-                continue
-            for key in ("name", "default", "description"):
-                value = parameter.get(key)
-                if not isinstance(value, str) or not value.strip():
-                    problems.append(f"{where}.{key} must be a non-empty string")
-            # The graph declares every parameter in its official openEO
-            # ``parameters`` array from this JSON Schema.
-            if not isinstance(parameter.get("schema"), dict):
-                problems.append(f"{where}.schema must be an object")
-            required = parameter.get("required")
-            if not isinstance(required, bool):
-                problems.append(f"{where}.required must be a boolean")
-            # The usage examples render one argument per required parameter
-            # from this value, so a required parameter without one cannot be
-            # documented.
-            if required and "example" not in parameter:
-                problems.append(
-                    f"{where}.example is required for a required parameter"
-                )
-            # Keep the shared spatial and temporal example uniform across
-            # models; the values live in each config.json, so without this
-            # check they drift one model at a time.
-            shared = SHARED_EXAMPLES.get(parameter.get("name"))
-            if shared is not None and parameter.get("example") != shared:
-                problems.append(
-                    f"{where}.example must match the shared example {shared!r}"
-                )
-            # The graph passes every parameter by reference, so an optional
-            # parameter needs a real default to fall back to when omitted.
-            if required is False and "default_value" not in parameter:
-                problems.append(
-                    f"{where}.default_value is required for an optional parameter"
-                )
-
-    publication = config.get("publication")
-    if not isinstance(publication, dict):
-        problems.append(f"{config_file}: 'publication' must be an object")
-    else:
-        for key in ("title", "url", "citation", "abstract"):
-            value = publication.get(key)
-            if not isinstance(value, str) or not value.strip():
-                problems.append(
-                    f"{config_file}: publication.{key} must be a non-empty string"
-                )
-
-    links = config.get("links")
-    if not isinstance(links, list):
-        problems.append(f"{config_file}: 'links' must be a list")
-    else:
-        for index, link in enumerate(links):
-            where = f"{config_file}: links[{index}]"
-            if not isinstance(link, dict):
-                problems.append(f"{where} must be an object")
-                continue
-            for key in ("title", "url"):
-                value = link.get(key)
-                if not isinstance(value, str) or not value.strip():
-                    problems.append(f"{where}.{key} must be a non-empty string")
     return problems
 
 
