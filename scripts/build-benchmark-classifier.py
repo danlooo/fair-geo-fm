@@ -61,7 +61,7 @@ def check_models(base_url: str, benchmark_id: str) -> list[str]:
                 f"{process_dir.name}: the Benchmarks page derives udf-dependency-archives "
                 f"{derived} from config.json, but the graph declares {rendered}; update "
                 "model_archives() in scripts/benchmark_classifier.py and "
-                "benchmarkDependencyArchives() in scripts/prepare-docs.mjs"
+                "benchmarkDependencyArchives() in scripts/docs/benchmarks.mjs"
             )
         benchmark_classifier.render_usage(process_dir, base_url, benchmark_id=benchmark_id)
     return problems

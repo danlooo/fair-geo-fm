@@ -219,7 +219,7 @@
 // each axis, any performance metric of that type or usage metric. Color
 // marks the source (fixed slot by model id, gray for the baseline), shape the
 // benchmark (or benchmark task).
-// `data` is the JSON benchmarkOverviewData in scripts/prepare-docs.mjs writes:
+// `data` is the JSON benchmarkOverviewData in scripts/docs/benchmarks.mjs writes:
 //   { series: [{ id, name, baseline, slot, link }],
 //     groups: [{ id, benchmark, type, name }],
 //     types: [{ id, name }],

@@ -8,7 +8,7 @@
 // World map of the benchmark areas for the Benchmarks overview
 // (benchmarks/index.md.j2): one dot per benchmark, like the locator inset of
 // each benchmark's map (BenchmarkMap.vue), linking to the benchmark's page.
-// `data` is the JSON benchmarkSites in scripts/prepare-docs.mjs writes:
+// `data` is the JSON benchmarkSites in scripts/docs/benchmarks.mjs writes:
 //   [{ id, name, link, lat, lon }], links relative to the overview page.
 // Leaflet needs a browser, so it is loaded on mount.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";

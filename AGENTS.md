@@ -216,7 +216,9 @@ The build rejects most of these, so a violation fails CI rather than shipping:
   `test-models.py --benchmark`; keep the two value sets in sync (the
   `--check` build compares the archive lists derived from `config.json` with
   every rendered graph).
-- The docs page template is rendered by `scripts/prepare-docs.mjs`, which
+- The docs page template is rendered by `scripts/prepare-docs.mjs` (engine in
+  `scripts/docs/template.mjs`; the other `scripts/docs/*.mjs` modules hold
+  its models, assets, orphan-branch and benchmark code), which
   supports only `{{ dotted.path }}`, `{% if [not] path %}` and
   `{% for x in list.path %}`. `process_graph.json.j2`, by contrast, gets full
   Jinja2 from `scripts/process_graphs.py`.

@@ -198,7 +198,7 @@ by external standards keep their published spelling even when that differs
   <code v-pre>{% for %}</code> loop (e.g. tessera_v2's two Sentinel-1 orbits); the published
   graph is the rendered JSON, so loops and inheritance never show there.
   The documentation template
-  is rendered by `scripts/prepare-docs.mjs`, which implements only
+  is rendered by `scripts/prepare-docs.mjs` (`scripts/docs/template.mjs`), which implements only
   <code v-pre>{{ dotted.path }}</code> variables, <code v-pre>{% if [not] path %}</code> blocks and
   <code v-pre>{% for item in list.path %}</code> loops, inline or spanning whole lines. An unknown
   variable is an error rather than a published page that keeps a literal
@@ -471,7 +471,9 @@ the harvester needs on top of it (`repository-code`, and `type`, `title` and
 ## Documentation site
 
 The documentation is a VitePress site under `docs/`.
-`scripts/prepare-docs.mjs` generates the pages; `docs/.vitepress/config.mjs`,
+`scripts/prepare-docs.mjs` generates the pages, with its parts in
+`scripts/docs/` (one module per concern: paths and version, template engine,
+Zenodo, models, assets, orphan branches, benchmarks); `docs/.vitepress/config.mjs`,
 the theme in `docs/.vitepress/theme/` and the images and icons in
 `docs/assets/` (copied to the site root of the version) are maintained by
 hand. VitePress loads the theme from `theme/index.mjs`; below it:

@@ -32,7 +32,7 @@
 // scripts/render-previews.py), cheapest first, for the Optimization guide
 // (guide/optimization.md.j2). The menu picks the resource; only resources
 // with a value are offered.
-// `data` is the JSON previewUsage in scripts/prepare-docs.mjs writes:
+// `data` is the JSON previewUsage in scripts/docs/branches.mjs writes:
 //   { bars: [{ id, name, baseline, link, values: { <metric>: n } }] }
 // Links are relative to the page.
 import { computed, ref } from "vue";

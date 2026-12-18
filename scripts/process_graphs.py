@@ -62,7 +62,7 @@ import project_citation
 
 # Root of the documentation site. Kept in sync with
 # docs/.vitepress/config.mjs (base: "/fair-geo-fm/") and with
-# scripts/prepare-docs.mjs.
+# scripts/docs/env.mjs.
 SITE_BASE_URL = "https://danlooo.github.io/fair-geo-fm"
 # Where ``_site.yml`` serves the default branch.
 DEFAULT_BASE_URL = f"{SITE_BASE_URL}/main"
@@ -217,7 +217,7 @@ def display_default(parameter: dict) -> str:
 
     Derived from ``default_value``: ``—`` without one, each list item in
     backticks, otherwise the value in backticks. Mirrors ``displayDefault``
-    in ``scripts/prepare-docs.mjs``.
+    in ``scripts/docs/models.mjs``.
     """
     if "default_value" not in parameter:
         return "\u2014"
@@ -253,7 +253,7 @@ def model_tags(config: dict, *, include_multimodal: bool = True) -> list[str]:
     repeated unchanged on the model page, so a model shows the same badges in
     the catalogue and on its page. A ``tags`` key in ``config.json`` is
     ignored; ``validate_model_config`` rejects it.
-    Mirrors ``autoTags`` in ``scripts/prepare-docs.mjs``.
+    Mirrors ``autoTags`` in ``scripts/docs/models.mjs``.
 
     ``include_multimodal`` is false for the STAC Item, which publishes the
     modality as the explicit ``fairgeofm:multimodal`` boolean instead.
@@ -506,6 +506,12 @@ def validate_config_schema(config_file: Path, config: dict) -> list[str]:
     import jsonschema
 
     schema = json.loads(CONFIG_SCHEMA_PATH.read_text(encoding="utf-8"))
+    # The schema itself must be valid draft-07, or a broken keyword value
+    # (e.g. "minItems": "4") would fail obscurely or not at all.
+    try:
+        jsonschema.Draft7Validator.check_schema(schema)
+    except jsonschema.SchemaError as error:
+        return [f"{CONFIG_SCHEMA_PATH}: invalid JSON Schema: {error.message}"]
     validator = jsonschema.Draft7Validator(schema)
     problems = []
     for error in sorted(validator.iter_errors(config), key=lambda e: list(map(str, e.path))):
