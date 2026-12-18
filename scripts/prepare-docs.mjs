@@ -63,8 +63,8 @@ import {
   benchmarkModelIds,
   benchmarkOverview,
   benchmarkTemplate,
+  benchmarkPageValues,
   modelBenchmarks,
-  renderBenchmarkPage,
   writeBenchmarkGraphs,
 } from "./docs/benchmarks.mjs";
 import {
@@ -90,11 +90,11 @@ import {
 import { BASELINE_PAGE } from "./docs/format.mjs";
 import {
   loadSiteData,
-  renderModelTemplate,
-  renderModelsIndex,
+  modelPageValues,
+  modelsIndexValues,
 } from "./docs/models.mjs";
 import { state } from "./docs/state.mjs";
-import { renderTemplate } from "./docs/template.mjs";
+import { renderPages } from "./docs/template.mjs";
 import {
   fetchZenodoReleases,
   stacDocumentUrl,
@@ -152,59 +152,55 @@ function sitePages(root) {
   return pages;
 }
 
+// The values of the page `to`, rendered from the template `from` (*.md.j2).
+function pageValues(root, pages, to, version) {
+  const has = (page) => pages.has(page);
+  if (to === "models/index.md") return modelsIndexValues(version);
+  if (to === "index.md" || to.startsWith("guide/")) {
+    const up = to === "index.md" ? "./" : "../";
+    return {
+      overview: benchmarkOverview(root, version, has, up),
+      previews: embeddingPreviews(root),
+      usage: previewUsage(root, has, up),
+      // Where the examples fetch the published files: a release's
+      // Zenodo record (process graphs, runtimes), main's staging
+      // files; and this version's own site (benchmark labels, pages).
+      files_url: state.zenodoReleases.get(version)?.filesBase ?? `${siteBaseUrl}/main`,
+      site_url: `${siteBaseUrl}/${version}`,
+      // A benchmark's labels map, for tutorials built on it; the
+      // labels are published next to the benchmark's page.
+      benchmark_maps: Object.fromEntries(
+        benchmarkConfigs(root).map((bench) => [
+          bench.id,
+          benchmarkMap(
+            bench,
+            relative(dirname(to), join("benchmarks", bench.id, "labels.geojson")),
+          ),
+        ]),
+      ),
+    };
+  }
+  if (to.startsWith("benchmarks/")) return benchmarkPageValues(to, root, version, pages);
+  const model = to.split("/")[1];
+  return modelPageValues(model, modelBenchmarks(root, version, has, model));
+}
+
 function writeTree(root, pages, destination, version) {
   rmSync(destination, { recursive: true, force: true });
   mkdirSync(destination, { recursive: true });
+  const rendered = [];
   for (const [to, from] of pages) {
     const target = join(destination, to);
     mkdirSync(dirname(target), { recursive: true });
-    if (from.endsWith(".md") || from.endsWith(".md.j2")) {
-      let text = readFileSync(from, "utf8");
-      if (from.endsWith(".md.j2")) {
-        if (to === "models/index.md") {
-          text = renderModelsIndex(text, from, version);
-        } else if (to === "index.md" || to.startsWith("guide/")) {
-          const has = (page) => pages.has(page);
-          const up = to === "index.md" ? "./" : "../";
-          text = renderTemplate(
-            text,
-            {
-              overview: benchmarkOverview(root, version, has, up),
-              previews: embeddingPreviews(root),
-              usage: previewUsage(root, has, up),
-              // Where the examples fetch the published files: a release's
-              // Zenodo record (process graphs, runtimes), main's staging
-              // files; and this version's own site (benchmark labels, pages).
-              files_url: state.zenodoReleases.get(version)?.filesBase ?? `${siteBaseUrl}/main`,
-              site_url: `${siteBaseUrl}/${version}`,
-              // A benchmark's labels map, for tutorials built on it; the
-              // labels are published next to the benchmark's page.
-              benchmark_maps: Object.fromEntries(
-                benchmarkConfigs(root).map((bench) => [
-                  bench.id,
-                  benchmarkMap(
-                    bench,
-                    relative(dirname(to), join("benchmarks", bench.id, "labels.geojson")),
-                  ),
-                ]),
-              ),
-            },
-            from,
-          );
-        } else if (to.startsWith("benchmarks/")) {
-          text = renderBenchmarkPage(text, from, to, root, version, pages);
-        } else {
-          const model = to.split("/")[1];
-          const has = (page) => pages.has(page);
-          const benchmarks = modelBenchmarks(root, version, has, model);
-          text = renderModelTemplate(text, model, from, benchmarks);
-        }
-      }
-      writeFileSync(target, text);
+    if (from.endsWith(".md.j2")) {
+      rendered.push({ template: from, target, values: pageValues(root, pages, to, version) });
+    } else if (from.endsWith(".md")) {
+      writeFileSync(target, readFileSync(from, "utf8"));
     } else {
       cpSync(from, target);
     }
   }
+  renderPages(rendered);
 }
 
 // Resolve the version records before rendering pages, so a release links its

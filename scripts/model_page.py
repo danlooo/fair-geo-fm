@@ -18,6 +18,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import jinja2
 from model_config import model_config, model_tags
 from process_graphs import template_env
 from urls import (
@@ -28,6 +29,8 @@ from urls import (
     stac_browser_url,
     stac_document_url,
 )
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 _R_IDENTIFIER = re.compile(r"^[A-Za-z.][A-Za-z0-9._]*$")
 
@@ -210,6 +213,22 @@ def page_values(
     }
 
 
+def markdown_env() -> jinja2.Environment:
+    """The environment of every Markdown template: the model READMEs and the
+    documentation site's pages (``scripts/render-pages.py``).
+
+    A line that holds only a block tag leaves nothing behind, so a hidden
+    table row leaves no gap in its table (``trim_blocks``, ``lstrip_blocks``).
+    An inline tag that ends a line keeps the newline with ``+%}``.
+    Templates include others by their path in the repository.
+    """
+    return template_env(
+        loader=jinja2.FileSystemLoader(REPO_ROOT),
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+
+
 def render_readme(
     process_dir: Path,
     base_url: str,
@@ -230,13 +249,7 @@ def render_readme(
         raise SystemExit(
             f"{template_path} not found; model pages are rendered from model.md.j2"
         )
-    environment = template_env(
-        # Match scripts/prepare-docs.mjs, which renders the same template and
-        # drops the lines that hold a block tag. Without this, a conditional
-        # table row would be preceded by an empty line and break the table.
-        trim_blocks=True,
-    )
-    text = environment.from_string(template_path.read_text(encoding="utf-8")).render(
+    text = markdown_env().from_string(template_path.read_text(encoding="utf-8")).render(
         page_values(process_dir, base_url, docs_base_url, release, release_version, doi, site)
     )
     return text, readme_url(base_url, process_dir.name)

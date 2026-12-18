@@ -198,12 +198,12 @@ by external standards keep their published spelling even when that differs
   dependency archives. Repeated node groups are written once in a
   <code v-pre>{% for %}</code> loop (e.g. tessera_v2's two Sentinel-1 orbits); the published
   graph is the rendered JSON, so loops and inheritance never show there.
-  The documentation template
-  is rendered by `scripts/prepare-docs.mjs` (`scripts/docs/template.mjs`), which implements only
-  <code v-pre>{{ dotted.path }}</code> variables, <code v-pre>{% if [not] path %}</code> blocks and
-  <code v-pre>{% for item in list.path %}</code> loops, inline or spanning whole lines. An unknown
-  variable is an error rather than a published page that keeps a literal
-  <code v-pre>{{ ... }}</code>, so keep the page template within that subset.
+  The documentation template is rendered with Jinja2, for the site
+  (`scripts/render-pages.py`) and the README alike, in the environment
+  `markdown_env` of `scripts/model_page.py`: a line that holds only a block
+  tag leaves nothing behind, and an inline tag that ends a line keeps its
+  newline only with <code v-pre>+%}</code>. An unknown variable is an error
+  rather than a published page without it.
   The release README uploaded to Zenodo advertises the record it
   belongs to; never write `v0.1.2` or a DOI into the template.
   The same layout is used for the staging Pages site and for a Zenodo release:
@@ -473,7 +473,7 @@ the harvester needs on top of it (`repository-code`, and `type`, `title` and
 
 The documentation is a VitePress site under `docs/`.
 `scripts/prepare-docs.mjs` generates the pages, with its parts in
-`scripts/docs/` (one module per concern: paths and version, template engine,
+`scripts/docs/` (one module per concern: paths and version, page rendering,
 Zenodo, models, assets, orphan branches, benchmarks). Everything derived from a
 model's `config.json` — the model page's variables, tags and defaults, and the
 benchmark usage blocks — comes from `scripts/site-data.py`, which prints it as

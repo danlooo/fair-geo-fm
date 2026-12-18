@@ -56,8 +56,7 @@ def template_env(**options) -> jinja2.Environment:
     """The Jinja2 environment every repository template is rendered with.
 
     ``StrictUndefined`` makes a misspelt variable fail the build instead of
-    rendering as an empty string, as ``scripts/prepare-docs.mjs`` does for
-    the templates it renders too. ``options`` add to the defaults, e.g.
+    rendering as an empty string. ``options`` add to the defaults, e.g.
     ``trim_blocks``.
     """
     return jinja2.Environment(

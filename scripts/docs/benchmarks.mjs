@@ -39,7 +39,6 @@ import {
 } from "./format.mjs";
 import { siteModel } from "./models.mjs";
 import { state } from "./state.mjs";
-import { renderTemplate } from "./template.mjs";
 
 // The benchmarks a version documents, each with its own pages under
 // /benchmarks/<id>/: every directory benchmarks/<id>/ with a config.json.
@@ -504,17 +503,6 @@ export function benchmarkPageOverview(root, version, has, id) {
   };
 }
 
-// The sentence describing a benchmark run (benchmarks/run.md.j2), or nothing
-// without one.
-export function benchmarkRun(root, values) {
-  if (!values?.has_runs) return "";
-  const template = benchmarkTemplate(root, "run.md.j2");
-  return renderTemplate(readFileSync(template, "utf8"), { run: values }, template).trim();
-}
-
-// Render one page under benchmarks/: the overview (benchmarks/index.md, one
-// card per benchmark), a benchmark (benchmarks/<id>/index.md) or one model
-// on a benchmark (benchmarks/<id>/<model>/index.md).
 // The benchmark page's map (BenchmarkMap.vue): the labels file published next
 // to the page (siteAssets), the label field and each task's classes, from the
 // benchmark's config.json of the rendered ref.
@@ -557,7 +545,12 @@ export function benchmarkSites(root) {
   return { has_sites: sites.length > 0, data: escapeHtml(JSON.stringify(sites)) };
 }
 
-export function renderBenchmarkPage(text, from, to, root, version, pages) {
+// The values of one page under benchmarks/: the overview
+// (benchmarks/index.md, one card per benchmark), a benchmark
+// (benchmarks/<id>/index.md) or one model on a benchmark
+// (benchmarks/<id>/<model>/index.md). `run` is what benchmarks/run.md.j2
+// describes; the pages include it, results.md.j2 and methods.md.j2.
+export function benchmarkPageValues(to, root, version, pages) {
   const [, id, model] = to.replace(/\/?index\.md$/, "").split("/");
   const has = (page) => pages.has(page);
   const modelPage = (source) =>
@@ -573,48 +566,32 @@ export function renderBenchmarkPage(text, from, to, root, version, pages) {
     const [latest] = benchmarks
       .filter((values) => values.has_runs)
       .sort((a, b) => b.latest.date.localeCompare(a.latest.date));
-    return renderTemplate(
-      text,
-      {
-        benchmarks,
-        overview: benchmarkOverview(root, version, has),
-        sites: benchmarkSites(root),
-        run: benchmarkRun(root, latest),
-      },
-      from,
-    );
+    return {
+      benchmarks,
+      overview: benchmarkOverview(root, version, has),
+      sites: benchmarkSites(root),
+      run: latest ?? { has_runs: false },
+    };
   }
 
   const bench = benchmarkConfigs(root).find((entry) => entry.id === id);
   const entries = benchmarkModelEntries(root, version, bench);
-  const methodsTemplate = benchmarkTemplate(root, "methods.md.j2");
-  const methods = (values) =>
-    renderTemplate(readFileSync(methodsTemplate, "utf8"), { benchmark: values }, methodsTemplate);
-  const resultsTemplate = benchmarkTemplate(root, "results.md.j2");
-  const results = (values) =>
-    renderTemplate(readFileSync(resultsTemplate, "utf8"), { benchmark: values }, resultsTemplate);
   if (!model) {
     // Its result table links each model to the model's page on the benchmark,
     // as the overview does.
     const link = (source) =>
       has(`benchmarks/${id}/${source}/index.md`) ? `/benchmarks/${id}/${source}/` : modelPage(source);
     const values = benchmarkValues(bench, version, link, () => true);
-    return renderTemplate(
-      text,
-      {
-        benchmark: values,
-        map: benchmarkMap(bench),
-        overview: benchmarkPageOverview(root, version, has, id),
-        run: benchmarkRun(root, values),
-        results: results(values),
-        methods: methods(values),
-        models: entries.map((entry) => ({
-          name: entry.name,
-          page: `/benchmarks/${id}/${entry.model}/`,
-        })),
-      },
-      from,
-    );
+    return {
+      benchmark: values,
+      map: benchmarkMap(bench),
+      overview: benchmarkPageOverview(root, version, has, id),
+      run: values,
+      models: entries.map((entry) => ({
+        name: entry.name,
+        page: `/benchmarks/${id}/${entry.model}/`,
+      })),
+    };
   }
 
   // A model's page compares it with the baseline only; the overview has all.
@@ -625,22 +602,17 @@ export function renderBenchmarkPage(text, from, to, root, version, pages) {
     modelPage,
     (result) => result.id === model || result.kind === "baseline",
   );
-  return renderTemplate(
-    text,
-    {
-      benchmark: values,
-      model: {
-        id: model,
-        name: entry.name,
-        page: modelPage(model) ?? "",
-        page_button: modelPage(model) ?? "",
-        usage: entry.usage,
-      },
-      run: benchmarkRun(root, values),
-      results: results(values),
+  return {
+    benchmark: values,
+    model: {
+      id: model,
+      name: entry.name,
+      page: modelPage(model) ?? "",
+      page_button: modelPage(model) ?? "",
+      usage: entry.usage,
     },
-    from,
-  );
+    run: values,
+  };
 }
 
 // The graph the Benchmarks page shows for one model: the model's embedding

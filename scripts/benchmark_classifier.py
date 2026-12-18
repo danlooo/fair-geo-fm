@@ -429,12 +429,12 @@ def render_usage(
     and the model page of that version); ``main`` matches the staging
     ``base_url``.
     """
-    from model_page import example_literals
+    from model_page import example_literals, markdown_env
 
     bench = load_config(benchmark_id)
     config = model_config(process_dir)
     model = process_dir.name
-    return template_env().from_string(USAGE_TEMPLATE_PATH.read_text(encoding="utf-8")).render(
+    return markdown_env().from_string(USAGE_TEMPLATE_PATH.read_text(encoding="utf-8")).render(
         model=model,
         config=config,
         process_graph_url=process_graph_url(base_url, model),

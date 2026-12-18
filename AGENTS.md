@@ -215,12 +215,14 @@ The build rejects most of these, so a violation fails CI rather than shipping:
   benchmark usage blocks) are computed in Python only;
   [scripts/site-data.py](scripts/site-data.py) prints them as JSON for
   `prepare-docs.mjs`. Do not re-derive them in JS.
-- The docs page template is rendered by `scripts/prepare-docs.mjs` (engine in
-  `scripts/docs/template.mjs`; the other `scripts/docs/*.mjs` modules hold
-  its models, assets, orphan-branch and benchmark code), which
-  supports only `{{ dotted.path }}`, `{% if [not] path %}` and
-  `{% for x in list.path %}`. `process_graph.json.j2`, by contrast, gets full
-  Jinja2 from `scripts/process_graphs.py`.
+- Every `*.md.j2` (site pages, model READMEs, benchmark usage blocks) is
+  rendered with Jinja2 in one environment, `markdown_env` in
+  [scripts/model_page.py](scripts/model_page.py): a line holding only a block
+  tag disappears, and an inline tag that ends a line needs `+%}` to keep its
+  newline. `prepare-docs.mjs` collects each page's values and
+  [scripts/render-pages.py](scripts/render-pages.py) renders them; pages
+  include shared parts by repository path
+  (`{% include "benchmarks/run.md.j2" +%}`).
 
 ## Working notes
 

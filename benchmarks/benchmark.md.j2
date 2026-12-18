@@ -21,17 +21,17 @@ reflectances shows what the raw data achieve.
 
 ## Results
 
-{{ run }}
+{% include "benchmarks/run.md.j2" +%}
 {% if overview.has_points %}
 
 <BenchmarkScatter data="{{ overview.data }}" highlight-benchmark="{{ benchmark.id }}" />
 {% endif %}
 
-{{ results }}
+{% include "benchmarks/results.md.j2" +%}
 
 ## Methods
 
-{{ methods }}
+{% include "benchmarks/methods.md.j2" +%}
 {% if models %}
 ## Run the {{ benchmark.probe }}
 
@@ -49,6 +49,6 @@ benchmark:
 ## Links
 
 {% for link in benchmark.links %}
-- [{{ link.name }}]({{ link.url }}){% if link.note %} ({{ link.note }}){% endif %}
+- [{{ link.name }}]({{ link.url }}){% if link.note %} ({{ link.note }}){% endif +%}
 {% endfor %}
 {% endif %}

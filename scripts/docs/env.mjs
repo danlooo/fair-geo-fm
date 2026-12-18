@@ -19,6 +19,18 @@ export function git(args) {
   return execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" }).trim();
 }
 
+// Run one of the repository's Python scripts (scripts/<name>, PEP 723) with
+// uv and return what it prints.
+export function runScript(name, args = [], input = "") {
+  return execFileSync("uv", ["run", "--quiet", join(repoRoot, "scripts", name), ...args], {
+    cwd: repoRoot,
+    input,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+}
+
 // The newest release tag, or "" when the repository has none yet.
 export function newestTag() {
   try {

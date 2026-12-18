@@ -1,16 +1,13 @@
 // Model pages and cards, rendered from each model's config.json.
 
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
 import {
   escapeHtml,
   isReleaseVersion,
   newestTag,
-  repoRoot,
+  runScript,
   siteBaseUrl,
 } from "./env.mjs";
 import { state } from "./state.mjs";
-import { renderTemplate } from "./template.mjs";
 import {
   stacBrowserUrl,
   stacDocumentUrl,
@@ -32,7 +29,6 @@ export function loadSiteData(version) {
   const filesBaseUrl =
     state.zenodoReleases.get(version)?.filesBase ?? `${siteBaseUrl}/main`;
   const args = [
-    "run", "--quiet", join(repoRoot, "scripts", "site-data.py"),
     "--files-base-url", filesBaseUrl,
     "--docs-base-url", `${siteBaseUrl}/${version}`,
     "--version", version,
@@ -40,14 +36,7 @@ export function loadSiteData(version) {
     "--doi", isRelease ? release?.doi || zenodoConceptDoi : "",
     "--site-base-url", siteBaseUrl,
   ];
-  return JSON.parse(
-    execFileSync("uv", args, {
-      cwd: repoRoot,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "inherit"],
-    }),
-  );
+  return JSON.parse(runScript("site-data.py", args));
 }
 
 // A model's values from scripts/site-data.py, or undefined for an unknown id
@@ -95,33 +84,30 @@ export function modelCards() {
   return models;
 }
 
-export function renderModelsIndex(text, source, version) {
-  return renderTemplate(
-    text,
-    {
-      models: modelCards(),
-      stac_catalog_url: stacBrowserUrl(
-        stacDocumentUrl(version, "catalog.json"),
+// The values of models/index.md.j2.
+export function modelsIndexValues(version) {
+  return {
+    models: modelCards(),
+    stac_catalog_url: stacBrowserUrl(
+      stacDocumentUrl(version, "catalog.json"),
+    ),
+    stac_collection_url: stacBrowserUrl(
+      stacDocumentUrl(
+        version,
+        "collections/fair-geo-fm-models/collection.json",
       ),
-      stac_collection_url: stacBrowserUrl(
-        stacDocumentUrl(
-          version,
-          "collections/fair-geo-fm-models/collection.json",
-        ),
-      ),
-      // For a VPButton, which adds the base like a Markdown link.
-      benchmarks_url: "/benchmarks/",
-      choosing_url: "/guide/optimization#choosing-a-model",
-      tutorials_url: "/guide/tutorials/",
-    },
-    source,
-  );
+    ),
+    // For a VPButton, which adds the base like a Markdown link.
+    benchmarks_url: "/benchmarks/",
+    choosing_url: "/guide/optimization#choosing-a-model",
+    tutorials_url: "/guide/tutorials/",
+  };
 }
 
-// A model's page, models/model.md.j2, with the values of scripts/site-data.py
-// and the benchmark overview chart with this model highlighted
-// (modelBenchmarks).
-export function renderModelTemplate(text, model, source, benchmarks) {
+// The values of a model's page, models/model.md.j2: those of
+// scripts/site-data.py and the benchmark overview chart with this model
+// highlighted (modelBenchmarks).
+export function modelPageValues(model, benchmarks) {
   const { page } = siteModel(model);
-  return renderTemplate(text, { ...page, benchmarks: benchmarks ?? page.benchmarks }, source);
+  return { ...page, benchmarks: benchmarks ?? page.benchmarks };
 }
