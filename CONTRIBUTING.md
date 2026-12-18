@@ -689,7 +689,8 @@ Two workflows have triggers; the others are modules (reusable workflows,
 named with a leading `_`) that they call.
 
 - `fast` runs on every push, pull request and `workflow_dispatch`, without
-  CDSE credentials. Its `_build` module pins the commit and renders each `models/*/process_graph.json.j2` with its
+  CDSE credentials. Its `_build` module pins the commit, runs the unit tests
+  in `tests/` and renders each `models/*/process_graph.json.j2` with its
   `udf.py` and `config.json` and fails on an invalid template, an invalid
   `config.json` or a runtime reference that does not match `runtimes/`; it
   renders each model page from the shared `models/model.md.j2` as well, so a

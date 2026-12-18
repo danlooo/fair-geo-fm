@@ -141,7 +141,6 @@ warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 BASELINE_BANDS = ["B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B11", "B12"]
 CLASSIFICATION_METRICS = ["accuracy", "sensitivity", "specificity", "balanced_accuracy", "roc_auc"]
 REGRESSION_METRICS = ["rmse", "r2", "spearman", "pearson"]
-SPATIAL_DIMENSIONS = {"x", "y", "lon", "lat"}
 
 
 @dataclass

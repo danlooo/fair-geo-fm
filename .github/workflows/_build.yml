@@ -68,6 +68,9 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.3.3
 
+      - name: Unit tests
+        run: uv run --no-project --with pytest --with jinja2 python -m pytest -q tests
+
       - name: Render and validate process graphs and model READMEs
         run: |
           set -euo pipefail

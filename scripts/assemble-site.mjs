@@ -29,6 +29,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { isRelease } from "../docs/.vitepress/theme/lib/release.mjs";
 
 const dist = resolve(process.argv[2] || "docs/.vitepress/dist");
 const siteRoot = join(resolve("docs"), ".vitepress", "site-root");
@@ -37,7 +38,6 @@ const basePath = new URL(
   process.env.DOCS_SITE_BASE_URL || "https://danlooo.github.io/fair-geo-fm",
 ).pathname.replace(/\/+$/, "");
 
-const isRelease = (name) => /^v\d+(?:\.\d+)*$/.test(name);
 const parts = (name) => name.slice(1).split(".").map(Number);
 function newerFirst(a, b) {
   const [x, y] = [parts(a), parts(b)];

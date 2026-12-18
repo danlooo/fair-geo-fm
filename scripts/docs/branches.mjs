@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { normalizeRun, usageHours } from "./benchmarks.mjs";
+import { usageHours } from "./benchmarks.mjs";
 import {
   escapeHtml,
   filesBelow,
@@ -112,13 +112,11 @@ export function loadBenchmarkRuns() {
   for (const file of source?.files.filter((name) => name.endsWith(".json")) ?? []) {
     try {
       const run = JSON.parse(source.read(file).toString("utf8"));
-      if (
-        typeof run?.run?.date !== "string" ||
-        !(Array.isArray(run.tasks) || Array.isArray(run.results))
-      ) {
+      if (run?.schema !== 2) throw new Error(`result schema ${run?.schema} is not read`);
+      if (typeof run.run?.date !== "string" || !Array.isArray(run.tasks)) {
         throw new Error("not a benchmark result");
       }
-      runs.push(normalizeRun(run));
+      runs.push(run);
     } catch (error) {
       warn(`skipping benchmark result ${source.label(file)}: ${error.message}`);
     }

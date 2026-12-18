@@ -7,8 +7,9 @@
 // runtime, so a frozen release still lists the versions published after it.
 import { computed, onMounted, ref } from "vue";
 import { useData } from "vitepress";
+import { isRelease } from "./release.mjs";
 
-export const isRelease = (name) => /^v\d+(?:\.\d+)*$/.test(name ?? "");
+export { isRelease };
 
 // { latest, versions } from versions.json, fetched once per page load. Stays
 // null in `vitepress dev` and wherever the file is missing.

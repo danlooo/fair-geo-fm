@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitepress";
 import { tabsMarkdownPlugin } from "vitepress-plugin-tabs";
+import { isRelease } from "./theme/lib/release.mjs";
 
 // One build per version: main on every deployment, and each release once,
 // when it is published, after which its output is never rebuilt
@@ -22,7 +23,7 @@ function readVersion() {
 }
 
 const { version, stacCatalog, zenodoRecord } = readVersion();
-const isRelease = /^v\d+(?:\.\d+)*$/.test(version);
+const isReleaseBuild = isRelease(version);
 
 const siteRoot = "/fair-geo-fm/";
 const base = `${siteRoot}${version}/`;
@@ -193,7 +194,7 @@ export default defineConfig({
     search: { provider: "local" },
     // A release is frozen once published, while its sources move on, so only
     // main links its pages to the files to edit.
-    editLink: isRelease ? undefined : { pattern: editLinkFor, text: "Edit this page on GitHub" },
+    editLink: isReleaseBuild ? undefined : { pattern: editLinkFor, text: "Edit this page on GitHub" },
     socialLinks: [{ icon: "github", link: "https://github.com/danlooo/fair-geo-fm" }],
     footer: {
       message:

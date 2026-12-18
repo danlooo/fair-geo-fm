@@ -59,12 +59,6 @@ export function benchmarkTemplate(root, name) {
   return join(root, "benchmarks", name);
 }
 
-// Runs written before results recorded the benchmark's id all belong to the
-// first benchmark.
-export function runBenchmarkId(run) {
-  return run.benchmark?.id ?? benchmarkConfigs(repoRoot)[0]?.id;
-}
-
 // Which run of a benchmark a version's pages show. A manual run is a
 // development result: it appears on main, never on a release. A release shows
 // only the run its own release triggered.
@@ -72,7 +66,7 @@ export function runBenchmarkId(run) {
 // `former_ids` (a renamed benchmark keeps its earlier runs).
 export function benchmarkRunsFor(version, bench) {
   const ids = [bench.id, ...(bench.former_ids ?? [])];
-  const benchmarkRuns = state.allBenchmarkRuns.filter((run) => ids.includes(runBenchmarkId(run)));
+  const benchmarkRuns = state.allBenchmarkRuns.filter((run) => ids.includes(run.benchmark.id));
   if (isReleaseVersion(version)) {
     return {
       latest: benchmarkRuns.find(
@@ -89,30 +83,6 @@ export function benchmarkRunsFor(version, bench) {
     empty:
       "No benchmark run has been published yet. Start the `benchmark` " +
       "workflow from the repository's Actions tab, or publish a release.",
-  };
-}
-
-// Results written before a run could hold several tasks (schema 1: one task,
-// its results carrying the job usage) in the schema 2 shape the page reads.
-export function normalizeRun(run) {
-  if (Array.isArray(run.tasks)) return run;
-  const task = run.task ?? {};
-  return {
-    ...run,
-    benchmark: {
-      name: task.name,
-      description: task.description,
-      spatial_extent: task.spatial_extent,
-      temporal_extent: task.temporal_extent,
-      label_source: task.label_source,
-      samples: "parcels",
-      interior_buffer_m: task.interior_buffer_m,
-      block_size_m: task.block_size_m,
-      folds: task.folds,
-      train_fraction: 1,
-    },
-    tasks: [{ ...task, negative_class: "other", results: run.results ?? [] }],
-    sources: run.results ?? [],
   };
 }
 

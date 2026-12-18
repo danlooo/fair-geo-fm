@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { isRelease } from "../../docs/.vitepress/theme/lib/release.mjs";
 
 export const repoRoot = resolve(process.cwd());
 export const docsRoot = join(repoRoot, "docs");
@@ -43,9 +44,7 @@ export function newestTag() {
   }
 }
 
-export function isReleaseVersion(version) {
-  return /^v\d+(?:\.\d+)*$/.test(version ?? "");
-}
+export const isReleaseVersion = isRelease;
 
 // The version being built: main, or a release tag.
 export const siteVersion = process.env.DOCS_VERSION || "main";
