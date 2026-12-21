@@ -1,0 +1,368 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261221T211707Z_v0.7_treesatai_de",
+    "date": "2026-12-21T21:17:07Z",
+    "trigger": "release",
+    "ref": "v0.7",
+    "commit": "5e58944aad87a138b7b92d5ec0b8d596b0a523db",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/50760296910",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "treesatai_de",
+    "name": "Broadleaf vs needleleaf forest in the Deister, Lower Saxony",
+    "description": "Classify the 60 m forest patches of the TreeSatAI benchmark archive, one of the GEO-Bench-2 datasets, by their dominant tree type, broadleaf against needleleaf, in a 4 x 4 km area of the Deister ridge southwest of Hanover. The labels are forest stand records of Lower Saxony, matched to aerial images of 2020, the year of the embeddings. Beech dominates the broadleaf patches, spruce, larch and Douglas fir the needleleaf ones. Adopted from [GEO-Bench-2](https://arxiv.org/abs/2511.15658).",
+    "type": "binary_classification",
+    "spatial_extent": {
+      "west": 9.461,
+      "south": 52.246,
+      "east": 9.52,
+      "north": 52.282
+    },
+    "temporal_extent": [
+      "2020-01-01",
+      "2021-01-01"
+    ],
+    "label_source": {
+      "type": "treesatai",
+      "title": "TreeSatAI Benchmark Archive for Deep Learning in Forest Applications",
+      "publisher": "Ahlswede et al., TU Berlin and DFKI",
+      "license": "CC BY 4.0",
+      "url": "https://zenodo.org/records/6778154",
+      "patches": "https://zenodo.org/records/6778154/files/geojson.zip",
+      "patch_layer": "geojson/bb_60m.GeoJSON",
+      "species": "https://zenodo.org/records/6778154/files/labels.zip",
+      "species_file": "labels/TreeSatBA_v9_60m_multi_labels.json"
+    },
+    "skip_models": {},
+    "samples": "60 m forest patches",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20,
+    "seed": 0,
+    "probe": {
+      "inner_folds": 5,
+      "logistic_C": [
+        0.001,
+        0.01,
+        0.1,
+        1,
+        10,
+        100
+      ],
+      "logistic_max_iter": 5000,
+      "ridge_alpha": [
+        0.01,
+        0.1,
+        1,
+        10,
+        100,
+        1000,
+        10000
+      ]
+    }
+  },
+  "classifier": "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and L2 logistic regression (class-balanced, C from an inner cross-validation), trained on 20% of each fold's training parcels, drawn per class; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 124.0,
+  "duration_seconds": 2225,
+  "tasks": [
+    {
+      "id": "needleleaf",
+      "name": "Needleleaf vs. broadleaf",
+      "description": "Separate patches dominated by needleleaf trees (spruce, pine, larch, Douglas fir, fir) from patches dominated by broadleaf trees (beech, oak, maple, ash, alder, birch). Each patch takes the class of its main species, which covers at least 80% of it; cleared patches are left out.",
+      "positive_class": "needleleaf",
+      "negative_class": "broadleaf",
+      "parcels": 164,
+      "positives": 50,
+      "negatives": 114,
+      "blocks": 22,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "accuracy": 0.911,
+            "sensitivity": 0.833,
+            "specificity": 0.9452,
+            "balanced_accuracy": 0.8891,
+            "roc_auc": 0.945
+          },
+          "sd": {
+            "accuracy": 0.0177,
+            "sensitivity": 0.0255,
+            "specificity": 0.026,
+            "balanced_accuracy": 0.0157,
+            "roc_auc": 0.0171
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.932,
+            "sensitivity": 0.862,
+            "specificity": 0.9627,
+            "balanced_accuracy": 0.9124,
+            "roc_auc": 0.9472
+          },
+          "sd": {
+            "accuracy": 0.015,
+            "sensitivity": 0.0268,
+            "specificity": 0.019,
+            "balanced_accuracy": 0.0158,
+            "roc_auc": 0.0172
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "accuracy": 0.718,
+            "sensitivity": 0.494,
+            "specificity": 0.8162,
+            "balanced_accuracy": 0.6551,
+            "roc_auc": 0.7069
+          },
+          "sd": {
+            "accuracy": 0.0449,
+            "sensitivity": 0.1328,
+            "specificity": 0.0585,
+            "balanced_accuracy": 0.0613,
+            "roc_auc": 0.0756
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "accuracy": 0.7521,
+            "sensitivity": 0.564,
+            "specificity": 0.8346,
+            "balanced_accuracy": 0.6993,
+            "roc_auc": 0.755
+          },
+          "sd": {
+            "accuracy": 0.0243,
+            "sensitivity": 0.0811,
+            "specificity": 0.0315,
+            "balanced_accuracy": 0.0361,
+            "roc_auc": 0.0551
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9305,
+            "sensitivity": 0.892,
+            "specificity": 0.9474,
+            "balanced_accuracy": 0.9197,
+            "roc_auc": 0.9537
+          },
+          "sd": {
+            "accuracy": 0.0095,
+            "sensitivity": 0.0286,
+            "specificity": 0.0092,
+            "balanced_accuracy": 0.0139,
+            "roc_auc": 0.0174
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "accuracy": 0.9348,
+            "sensitivity": 0.852,
+            "specificity": 0.9711,
+            "balanced_accuracy": 0.9115,
+            "roc_auc": 0.9627
+          },
+          "sd": {
+            "accuracy": 0.0124,
+            "sensitivity": 0.0449,
+            "specificity": 0.0121,
+            "balanced_accuracy": 0.0204,
+            "roc_auc": 0.0118
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Baseline Sentinel 2",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "accuracy": 0.871,
+            "sensitivity": 0.791,
+            "specificity": 0.9061,
+            "balanced_accuracy": 0.8486,
+            "roc_auc": 0.9076
+          },
+          "sd": {
+            "accuracy": 0.0146,
+            "sensitivity": 0.0387,
+            "specificity": 0.0202,
+            "balanced_accuracy": 0.0182,
+            "roc_auc": 0.0186
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-26122120400642f89826104055c1de33",
+      "credits": 4.0,
+      "cpu": 72.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 460800.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 135.0,
+      "job_time": 140.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-261221204010400586961867b78b6296",
+      "credits": 6.0,
+      "cpu": 276.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 6881280.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 156.0,
+      "job_time": 162.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-2612212040234af0895be87da233b171",
+      "credits": 11.0,
+      "cpu": 864.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 24576000.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 684.0,
+      "job_time": 688.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-2612212040214eff811a0c4469a15dc8",
+      "credits": 47.0,
+      "cpu": 4563.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 142295040.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1247.0,
+      "job_time": 1252.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-2612212040254536a3411dbbe80bbefc",
+      "credits": 5.0,
+      "cpu": 246.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 5836800.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 853.0,
+      "job_time": 857.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-261221204031413d906c0ae8216b31d4",
+      "credits": 40.0,
+      "cpu": 3954.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 123095040.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1852.0,
+      "job_time": 1856.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Baseline Sentinel 2",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-2612212040364361807dea91109932f1",
+      "credits": 11.0,
+      "cpu": 1008.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 25374720.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 2099.0,
+      "job_time": 2104.0
+    }
+  ]
+}

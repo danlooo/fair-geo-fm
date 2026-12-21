@@ -1,0 +1,351 @@
+{
+  "schema": 2,
+  "run": {
+    "id": "20261221T203934Z_v0.7_rotterdam_buildings_regression",
+    "date": "2026-12-21T20:39:34Z",
+    "trigger": "release",
+    "ref": "v0.7",
+    "commit": "5e58944aad87a138b7b92d5ec0b8d596b0a523db",
+    "run_url": "https://github.com/danlooo/fair-geo-fm/actions/runs/50760296910",
+    "backend": "https://openeo.dataspace.copernicus.eu"
+  },
+  "benchmark": {
+    "id": "rotterdam_buildings_regression",
+    "name": "Building height in Rotterdam",
+    "description": "Estimate the mean height of the buildings in 50 m grid cells from the 3D BAG in a 4 x 4 km area of central Rotterdam (Centrum, Kop van Zuid, Kralingen and Feijenoord). The cells are those of the high-rise vs low-rise benchmark, including the mid-rise cells it leaves out. Building height is a 3D property that a 10 m image shows only indirectly, through shadows, facades and radar double bounce.",
+    "type": "regression",
+    "spatial_extent": {
+      "west": 4.45,
+      "south": 51.89,
+      "east": 4.51,
+      "north": 51.926
+    },
+    "temporal_extent": [
+      "2024-01-01",
+      "2025-01-01"
+    ],
+    "label_source": {
+      "type": "3dbag",
+      "title": "3DBAG v2025.09.03",
+      "publisher": "3D geoinformation group, TU Delft, and 3DGI",
+      "license": "CC BY 4.0",
+      "url": "https://data.3dbag.nl/v20250903/metadata.json",
+      "tile_index": "https://data.3dbag.nl/v20250903/tile_index.fgb",
+      "tile_url": "https://data.3dbag.nl/v20250903/tiles/{tile_id}/{tile_name}.gpkg.gz"
+    },
+    "skip_models": {},
+    "samples": "50 m grid cells",
+    "interior_buffer_m": 0,
+    "block_size_m": 1000,
+    "folds": 5,
+    "train_fraction": 0.2,
+    "label_draws": 20,
+    "seed": 0,
+    "probe": {
+      "inner_folds": 5,
+      "logistic_C": [
+        0.001,
+        0.01,
+        0.1,
+        1,
+        10,
+        100
+      ],
+      "logistic_max_iter": 5000,
+      "ridge_alpha": [
+        0.01,
+        0.1,
+        1,
+        10,
+        100,
+        1000,
+        10000
+      ]
+    }
+  },
+  "classifier": "in openEO: linear probe UDF with the py311-sklearn runtime; median imputation, standardization and L2 (ridge) linear regression (alpha from an inner cross-validation), trained on 20% of each fold's training parcels, drawn per quantile bin of the target; outer cross-validation over 5 folds of 1000 m spatial blocks, repeated with 20 random draws of the training parcels",
+  "total_credits": 118.0,
+  "duration_seconds": 2232,
+  "tasks": [
+    {
+      "id": "height",
+      "name": "Mean building height",
+      "description": "Estimate the mean height of the buildings in each cell, weighted by footprint area, in meters. Cells with less than 15% of their area built are left out.",
+      "unit": "m",
+      "parcels": 3596,
+      "target_mean": 17.424,
+      "target_sd": 12.8433,
+      "blocks": 25,
+      "results": [
+        {
+          "id": "alphaearth",
+          "name": "AlphaEarth",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 64,
+          "metrics": {
+            "rmse": 9.645,
+            "r2": 0.436,
+            "spearman": 0.6908,
+            "pearson": 0.6618
+          },
+          "sd": {
+            "rmse": 0.0748,
+            "r2": 0.0088,
+            "spearman": 0.0129,
+            "pearson": 0.006
+          },
+          "draws": 20
+        },
+        {
+          "id": "olmoearth_v1_3",
+          "name": "OlmoEarth v1.3",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "rmse": 9.0753,
+            "r2": 0.5006,
+            "spearman": 0.7656,
+            "pearson": 0.7087
+          },
+          "sd": {
+            "rmse": 0.1119,
+            "r2": 0.0123,
+            "spearman": 0.0104,
+            "pearson": 0.0085
+          },
+          "draws": 20
+        },
+        {
+          "id": "prithvi_eo_v2",
+          "name": "Prithvi-EO-2.0",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 768,
+          "metrics": {
+            "rmse": 11.676,
+            "r2": 0.172,
+            "spearman": 0.5538,
+            "pearson": 0.4335
+          },
+          "sd": {
+            "rmse": 0.498,
+            "r2": 0.0753,
+            "spearman": 0.026,
+            "pearson": 0.0466
+          },
+          "draws": 20
+        },
+        {
+          "id": "terramind_v1_tiny",
+          "name": "TerraMind 1.0 Tiny",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 192,
+          "metrics": {
+            "rmse": 10.7367,
+            "r2": 0.3011,
+            "spearman": 0.579,
+            "pearson": 0.5506
+          },
+          "sd": {
+            "rmse": 0.1241,
+            "r2": 0.0162,
+            "spearman": 0.0177,
+            "pearson": 0.0135
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v1",
+          "name": "TESSERA v1",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "rmse": 9.9594,
+            "r2": 0.3986,
+            "spearman": 0.6089,
+            "pearson": 0.6326
+          },
+          "sd": {
+            "rmse": 0.1183,
+            "r2": 0.0143,
+            "spearman": 0.0121,
+            "pearson": 0.0111
+          },
+          "draws": 20
+        },
+        {
+          "id": "tessera_v2",
+          "name": "TESSERA v2",
+          "kind": "model",
+          "status": "ok",
+          "error": "",
+          "features": 128,
+          "metrics": {
+            "rmse": 10.3511,
+            "r2": 0.3504,
+            "spearman": 0.5809,
+            "pearson": 0.5932
+          },
+          "sd": {
+            "rmse": 0.0889,
+            "r2": 0.0111,
+            "spearman": 0.014,
+            "pearson": 0.0095
+          },
+          "draws": 20
+        },
+        {
+          "id": "s2_baseline",
+          "name": "Baseline Sentinel 2",
+          "kind": "baseline",
+          "status": "ok",
+          "error": "",
+          "features": 40,
+          "metrics": {
+            "rmse": 12.3265,
+            "r2": 0.0787,
+            "spearman": 0.3481,
+            "pearson": 0.3116
+          },
+          "sd": {
+            "rmse": 0.1387,
+            "r2": 0.0207,
+            "spearman": 0.016,
+            "pearson": 0.0228
+          },
+          "draws": 20
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "alphaearth",
+      "name": "AlphaEarth",
+      "kind": "model",
+      "dimensions": 64,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-26122120023343e894be23dbf345e7fe",
+      "credits": 4.0,
+      "cpu": 108.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 2396160.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 142.0,
+      "job_time": 148.0
+    },
+    {
+      "id": "olmoearth_v1_3",
+      "name": "OlmoEarth v1.3",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-2612212002364444bcf6acca1391750d",
+      "credits": 5.0,
+      "cpu": 162.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 3594240.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 175.0,
+      "job_time": 183.0
+    },
+    {
+      "id": "prithvi_eo_v2",
+      "name": "Prithvi-EO-2.0",
+      "kind": "model",
+      "dimensions": 768,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-2612212002464c36b8a2d11d55ff5ca2",
+      "credits": 25.0,
+      "cpu": 2028.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 73850880.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 676.0,
+      "job_time": 686.0
+    },
+    {
+      "id": "terramind_v1_tiny",
+      "name": "TerraMind 1.0 Tiny",
+      "kind": "model",
+      "dimensions": 192,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-26122120024741d187ad5eed2d6230ed",
+      "credits": 46.0,
+      "cpu": 4488.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 139530240.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1806.0,
+      "job_time": 1821.0
+    },
+    {
+      "id": "tessera_v1",
+      "name": "TESSERA v1",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-2612212002504bce9c956b8d5038bc1d",
+      "credits": 5.0,
+      "cpu": 270.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 5990400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 372.0,
+      "job_time": 378.0
+    },
+    {
+      "id": "tessera_v2",
+      "name": "TESSERA v2",
+      "kind": "model",
+      "dimensions": 128,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-26122120025543e68f8808c93deb2dd1",
+      "credits": 22.0,
+      "cpu": 2199.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 62054400.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 1161.0,
+      "job_time": 1168.0
+    },
+    {
+      "id": "s2_baseline",
+      "name": "Baseline Sentinel 2",
+      "kind": "baseline",
+      "dimensions": 40,
+      "status": "ok",
+      "error": "",
+      "reused": false,
+      "cdse_job_id": "j-26122120030143a1b93d0dba7b367015",
+      "credits": 11.0,
+      "cpu": 1038.0,
+      "cpu_unit": "cpu-seconds",
+      "memory": 26242560.0,
+      "memory_unit": "mb-seconds",
+      "processing_time": 2069.0,
+      "job_time": 2078.0
+    }
+  ]
+}
